@@ -260,7 +260,7 @@ func houseModel() -> Model {
     b.insert(Entity(name: "Trapp 1.–2. etg", content: .parametric(.stair(StairSpec(
         kind: .uShapedWinder, origin: Vec2(9800, 6100), direction: .pi / 2, turnsLeft: true, baseZ: L1, totalRise: L2 - L1,
         width: 1000, riserCount: 15, going: 289, firstFlightSteps: 1, handrailLeft: true, handrailRight: true,
-        winderCount: 12, walkingLineOffset: 450, flightGap: 850, balusters: true)))))
+        winderCount: 12, walkingLineOffset: 450, flightGap: 850, balusters: true, wallRight: true)))))
     // 2→3: a 650 wide winder stair in the south-east corner of the living room: one step east
     // from x ≈ 8620, three balanced winders about (9150, 900), then north along the bedroom
     // wall to the loft floor edge at y = 3500. 14 risers of 175, going 297. Width and the

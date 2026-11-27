@@ -60,6 +60,10 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
     public var balusters: Bool
     public var balusterWidth: Double
     public var balusterGap: Double
+    /// Sides (seen climbing) that run along a wall: the handrail is wall-mounted there, with
+    /// no posts or balusters.
+    public var wallLeft: Bool
+    public var wallRight: Bool
     /// Heavier newel posts (90 × 90) at the ends of each flight instead of 40 × 40 posts.
     public var newelPosts: Bool
     /// Draws the required free-height volume above the treads (translucent, material slot 3).
@@ -72,7 +76,10 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
                 stringerThickness: Double = 45, stringerDepth: Double = 280, handrailLeft: Bool = false, handrailRight: Bool = true,
                 handrailHeight: Double = 900, winderCount: Int = 3, walkingLineOffset: Double = 300, flightGap: Double = 0,
                 spiralCoreDiameter: Double = 200, balusters: Bool = false, balusterWidth: Double = 25, balusterGap: Double = 95,
-                newelPosts: Bool = false, showHeadroom: Bool = false, headroomClearance: Double = 2000) {
+                newelPosts: Bool = false, showHeadroom: Bool = false, headroomClearance: Double = 2000,
+                wallLeft: Bool = false, wallRight: Bool = false) {
+        self.wallLeft = wallLeft
+        self.wallRight = wallRight
         self.kind = kind
         self.origin = origin
         self.direction = direction
@@ -108,6 +115,7 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
         case treadThickness, closedRisers, stringerThickness, stringerDepth, handrailLeft, handrailRight, handrailHeight
         case winderCount, walkingLineOffset, flightGap
         case spiralCoreDiameter, balusters, balusterWidth, balusterGap, newelPosts, showHeadroom, headroomClearance
+        case wallLeft, wallRight
     }
 
     public init(from decoder: Decoder) throws {
@@ -140,6 +148,8 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
         newelPosts = try c.decodeIfPresent(Bool.self, forKey: .newelPosts) ?? false
         showHeadroom = try c.decodeIfPresent(Bool.self, forKey: .showHeadroom) ?? false
         headroomClearance = try c.decodeIfPresent(Double.self, forKey: .headroomClearance) ?? 2000
+        wallLeft = try c.decodeIfPresent(Bool.self, forKey: .wallLeft) ?? false
+        wallRight = try c.decodeIfPresent(Bool.self, forKey: .wallRight) ?? false
     }
 
     /// Resolved step geometry.
@@ -283,22 +293,22 @@ public enum StairGenerator {
                 mesh.append(TriMesh.extrude(poly2, on: plane, height: spec.stringerThickness))
             }
             // Handrails: posts at the ends, rail at handrailHeight above the nosings.
-            let rails: [(Bool, Double)] = [(spec.handrailLeft, w - 30), (spec.handrailRight, 0)]
-            for (on, v) in rails where on {
+            let rails: [(Bool, Double, Bool)] = [(spec.handrailLeft, w - 30, spec.wallLeft), (spec.handrailRight, 0, spec.wallRight)]
+            for (on, v, wall) in rails where on {
                 let zStart = z + r + spec.handrailHeight, zEnd = z + Double(steps) * r + spec.handrailHeight
                 let a = frame.point(0, v), b = frame.point(length, v)
                 let rail = [Vec3(a.x, a.y, zStart), Vec3(b.x, b.y, zEnd), Vec3(b.x, b.y, zEnd + 40), Vec3(a.x, a.y, zStart + 40)]
                 let plane = Plane(origin: rail[0], normal: Vec3(frame.left.x, frame.left.y, 0))
                 railMesh.append(TriMesh.extrude(Polygon2(outer: rail.map { plane.to2D($0) }).normalized(), on: plane, height: 30))
-                for (u, zz) in [(0.0, z + r), (length - post, z + Double(steps) * r)] {
+                for (u, zz) in [(0.0, z + r), (length - post, z + Double(steps) * r)] where !wall {
                     let vv = v == 0 ? 0 : w - post
                     railBox(frame, u0: u, u1: u + post, v0: vv, v1: vv + post, z0: zz - t, z1: zz + spec.handrailHeight + (spec.newelPosts ? 80 : 0))
                     postCount += 1
                 }
                 let zFlight = z
-                balusterRow(frame.point(post, v + 15), frame.point(length - post, v + 15),
+                if !wall { balusterRow(frame.point(post, v + 15), frame.point(length - post, v + 15),
                             base: { s in zFlight + Double(min(steps, Int(s * Double(steps)) + 1)) * r },
-                            rail: { s in zStart + (zEnd - zStart) * s })
+                            rail: { s in zStart + (zEnd - zStart) * s }) }
                 handrail += (Vec3(b.x, b.y, zEnd) - Vec3(a.x, a.y, zStart)).length
             }
             footprint.append(Polygon2(outer: [frame.point(0, 0), frame.point(length, 0), frame.point(length, w), frame.point(0, w)]).normalized())
@@ -438,7 +448,10 @@ public enum StairGenerator {
             }
             // Handrails follow the edge ends, 30 mm in from the edge, one riser plus the rail
             // height above each riser.
+            let wallInner = turnLeft ? spec.wallLeft : spec.wallRight
+            let wallOuter = turnLeft ? spec.wallRight : spec.wallLeft
             for (on, side) in [(railInner, true), (railOuter, false)] where on {
+                let wall = side ? wallInner : wallOuter
                 var pts: [Vec3] = []
                 for j in 0...k {
                     let e = edges[j]
@@ -458,7 +471,7 @@ public enum StairGenerator {
                     railMesh.append(TriMesh.extrude(Polygon2(outer: rail.map { plane.to2D($0) }).normalized(), on: plane, height: 30))
                     handrail += (b - a).length
                     let baseZ = z + Double(i + 1) * r
-                    balusterRow(Vec2(a.x, a.y), Vec2(b.x, b.y), base: { _ in baseZ }, rail: { s in a.z + (b.z - a.z) * s })
+                    if !wall { balusterRow(Vec2(a.x, a.y), Vec2(b.x, b.y), base: { _ in baseZ }, rail: { s in a.z + (b.z - a.z) * s }) }
                 }
             }
             z += Double(k) * r

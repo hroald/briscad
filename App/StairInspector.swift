@@ -69,6 +69,8 @@ struct StairProperties: View {
                     LengthField("Spilebredde", value: spec.balusterWidth) { v in update("Balusters") { $0.balusterWidth = max(10, v) } }
                     LengthField("Åpning mellom spiler", value: spec.balusterGap) { v in update("Balusters") { $0.balusterGap = max(10, v) } }
                 }
+                Toggle("Vegg på venstre side (håndløper på vegg)", isOn: Binding(get: { spec.wallLeft }, set: { v in update("Wall side") { $0.wallLeft = v } }))
+                Toggle("Vegg på høyre side (håndløper på vegg)", isOn: Binding(get: { spec.wallRight }, set: { v in update("Wall side") { $0.wallRight = v } }))
                 Toggle("Hovedstolper 90 × 90", isOn: Binding(get: { spec.newelPosts }, set: { v in update("Newel posts") { $0.newelPosts = v } }))
             }
             Section("Fri høyde") {
