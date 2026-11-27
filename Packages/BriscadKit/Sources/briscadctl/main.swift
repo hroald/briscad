@@ -266,7 +266,9 @@ func houseModel() -> Model {
     // The loft opening runs to where the last riser meets the loft floor.
     let stairEnd23 = StairGenerator.generate(stair23).treads.flatMap(\.polygon.outer).map(\.y).max() ?? 3500
     b.insert(Entity(name: "Dekke 3. etg", content: .parametric(.slab(SlabSpec(outline: footprint, holes: [
-        [Vec2(250, 1800), Vec2(6750, 1800), Vec2(6750, 6100), Vec2(250, 6100)],           // opent over stue (X 250–6750, Y 1900–6200)
+        // Opent over stue (drawn X 250–6750): its east edge is set at the kitchen end wall's
+        // west face (X 6695) so the loft floor bears on the whole wall.
+        [Vec2(250, 1800), Vec2(6695, 1800), Vec2(6695, 6100), Vec2(250, 6100)],
         [Vec2(9800 - w23, 250), Vec2(9800, 250), Vec2(9800, stairEnd23), Vec2(9800 - w23, stairEnd23)],   // trappeåpning 2.–3. etg
     ], thickness: 150, topZ: L3)))))
 
@@ -323,10 +325,10 @@ func houseModel() -> Model {
     b.insert(Entity(name: "Rekkverk trappeåpning", content: .parametric(.railing(RailingSpec(
         path: [Vec2(9770, 6080), Vec2(7990, 6080)],
         baseZ: L2, height: 1000, infill: .balusters, location: .gallery, fallHeight: L2 - L1)))))
-    rail("Rekkverk opent nord", from: Vec2(250, 6100), to: Vec2(6790, 6100), z: L3, infill: .glass)   // glass on the loft
-    rail("Rekkverk opent øst", from: Vec2(6750, 6100), to: Vec2(6750, 1800), z: L3, infill: .glass)   // glass on the loft
-    rail("Rekkverk opent sør", from: Vec2(250, 1760), to: Vec2(6790, 1760), z: L3, infill: .glass)   // glass on the loft
-    rail("Rekkverk trapp hems", from: Vec2(9790, 250), to: Vec2(9790, stairEnd23), z: L3, infill: .glass)   // glass on the loft
+    rail("Rekkverk opent nord", from: Vec2(250, 6100), to: Vec2(6735, 6100), z: L3, infill: .framelessGlass)   // frameless glass on the loft
+    rail("Rekkverk opent øst", from: Vec2(6715, 6100), to: Vec2(6715, 1800), z: L3, infill: .framelessGlass)   // frameless glass on the loft
+    rail("Rekkverk opent sør", from: Vec2(250, 1760), to: Vec2(6735, 1760), z: L3, infill: .framelessGlass)   // frameless glass on the loft
+    rail("Rekkverk trapp hems", from: Vec2(9790, 250), to: Vec2(9790, stairEnd23), z: L3, infill: .framelessGlass)   // frameless glass on the loft
 
     // Terraces (2000 deep, from x = 3900 to the east end), the posts carrying the roof over
     // them, and the glass railing on the upper terrace between the posts.

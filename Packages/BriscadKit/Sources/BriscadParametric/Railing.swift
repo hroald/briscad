@@ -6,13 +6,14 @@ import Foundation
 /// balusters at a clear gap or glass infill. Used at galleries, stair wells and balconies.
 public struct RailingSpec: Codable, Sendable, Equatable, Hashable {
     public enum Infill: String, Codable, Sendable, CaseIterable, Identifiable {
-        case balusters, glass, horizontalBars
+        case balusters, glass, horizontalBars, framelessGlass
         public var id: String { rawValue }
         public var title: String {
             switch self {
             case .balusters: "Spiler"
             case .glass: "Glass"
             case .horizontalBars: "Liggende stag"
+            case .framelessGlass: "Rammeløst glass"
             }
         }
     }
@@ -70,6 +71,7 @@ public struct RailingSpec: Codable, Sendable, Equatable, Hashable {
         switch infill {
         case .balusters, .horizontalBars: balusterGap
         case .glass: 50
+        case .framelessGlass: 10
         }
     }
 
@@ -99,6 +101,29 @@ public enum RailingGenerator {
             m.append(TriMesh.extrude(Polygon2(outer: [p0, p1, p2, p3]).normalized(), on: Plane(origin: Vec3(0, 0, zLow), normal: .unitZ), height: zHigh - zLow))
         }
         guard spec.path.count >= 2 else { return Output(mesh: TriMesh(), posts: 0, balusters: 0, glassPanels: [], snapPoints: []) }
+        if spec.infill == .framelessGlass {
+            // Laminated panels (17.5 mm) up to 1.5 m wide with 10 mm joints, clamped in a
+            // 60 mm base profile; no posts or rail.
+            for i in 0..<(spec.path.count - 1) {
+                let a = spec.path[i], b = spec.path[i + 1]
+                let len = a.distance(to: b)
+                guard len > 1 else { continue }
+                let dir = (b - a) / len
+                column((a + b) * 0.5, dir, len, 50, z0, z0 + 60, into: &wood)
+                let count = max(1, Int((len / 1500).rounded(.up)))
+                let w = (len - Double(count - 1) * 10) / Double(count)
+                for k in 0..<count {
+                    let s0 = Double(k) * (w + 10)
+                    column(a + dir * (s0 + w / 2), dir, w, 17.5, z0 + 20, z0 + h, into: &glass)
+                    panels.append((w, h - 20))
+                }
+                snaps.append(Vec3(a.x, a.y, z0 + h)); snaps.append(Vec3(b.x, b.y, z0 + h))
+            }
+            var mesh = TriMesh()
+            mesh.append(wood, slot: 0)
+            mesh.append(glass, slot: 1)
+            return Output(mesh: mesh, posts: 0, balusters: 0, glassPanels: panels, snapPoints: snaps)
+        }
         for i in 0..<(spec.path.count - 1) {
             let a = spec.path[i], b = spec.path[i + 1]
             let len = a.distance(to: b)
@@ -139,6 +164,8 @@ public enum RailingGenerator {
                         balusters += 1
                         zz += pitch
                     }
+                case .framelessGlass:
+                    break   // handled above
                 case .glass:
                     // Framed panes: a bottom rail under the glass, posts and the top rail around it.
                     column(a + dir * ((s0 + s1) / 2), dir, clear, spec.railWidth * 0.6, z0 + 30, z0 + 70, into: &wood)
