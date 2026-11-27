@@ -112,8 +112,8 @@ func houseModel() -> Model {
         spec.openings = openings
         spec.gables = gables
         var e = Entity(name: name, content: .parametric(.wall(spec)))
-        // Facade: standing double-rebate boards (dobbelfals rettkant), grey.
-        if exterior { e.materials = [1: "dobbelfals-gra"] }
+        // Facade as built (photo): brown impregnated standing boards, black window and door frames.
+        if exterior { e.materials = [1: "dobbelfals-brun", 2: "dobbelfals-brun", 4: "glass", 5: "paint-black"] }   // glazed doors
         b.insert(e)
     }
     func win(_ seg: Int, at chain: Double, w: Double, h: Double, sill: Double, shape: OpeningShape = .rectangle,
@@ -153,7 +153,7 @@ func houseModel() -> Model {
         win(0, at: 8031, w: 800, h: 1400, sill: 870),       // stue
         door(0, at: 9081, w: 1000),                         // terrassedør stue
         win(0, at: 11281, w: 900, h: 1400, sill: 870),      // fremtidig sov; 900 wide (drawn 800) for daylight ≥ 10 % (TEK17 § 13-7)
-        win(3, at: 5650, w: 1200, h: 1400, sill: 870),      // ytter gang, vestvegg (5650–6850 from north)
+        win(3, at: 5650, w: 1200, h: 1400, sill: 870, mullions: [600]),   // ytter gang, vestvegg (5650–6850 from north); built as two casements
     ])
     let h1 = L2 - L1 - 300
     // Corridor wall (Y 3950–4050) across the whole width: five openings, the living room's a 2000 double door.
@@ -228,8 +228,9 @@ func houseModel() -> Model {
         gableWin(1, y0: 2970, y1: 3950, transoms: [1013 - frame]),
         gableWin(1, y0: 4050, y1: 5050, transoms: [1013 - frame]),
         // West gable, from the north: 2951–3951 | post at the ridge | 4051–6251 | 6251–7901.
-        gableWin(3, y0: D - 3951, y1: D - 2951),
-        gableWin(3, y0: D - 6231, y1: D - 4051, transoms: [1013 - frame]),
+        // As built (photo): the left and middle panes have two transoms, the right one.
+        gableWin(3, y0: D - 3951, y1: D - 2951, transoms: [1013 - frame, 2026 - frame]),
+        gableWin(3, y0: D - 6231, y1: D - 4051, transoms: [1013 - frame, 2026 - frame]),
         gableWin(3, y0: D - 7903, y1: D - 6271, transoms: [1013 - frame]),
     ], gables: [
         1: .init(ridgeOffset: segLen / 2, ridgeHeight: ridge),
@@ -238,7 +239,8 @@ func houseModel() -> Model {
     // The south slope continues 2 m over the terrace east of x = 3400 (section and south facade).
     b.insert(Entity(name: "Tak", content: .parametric(.roof(RoofSpec(
         origin: Vec2(0, 0), size: Vec2(W, D), ridgeAlongX: true, eaveHeight: eave, baseZ: L3, pitch: pitch,
-        overhang: 500, thickness: 250, eaveExtension: .init(side: 0, from: 3400, to: W, extra: 2000))))))
+        overhang: 500, thickness: 250, eaveExtension: .init(side: 0, from: 3400, to: W + 500, extra: 2000),   // the gable overhang carries on over the terrace
+        rainwater: .init(downpipeBottomZ: 0))))))
 
     // Floors. Ground slab in concrete; joist floors above with openings for the stair
     // wells and the double-height void over the living room (OPENT on the loft plan).
@@ -307,14 +309,17 @@ func houseModel() -> Model {
     let posts = [3901.0, 7134, 10467, 13551]
     for (i, x) in posts.enumerated() {
         let top = L3 + eave - 1875 * slope           // roof underside over the post centre
-        b.insert(Entity(name: "Stolpe \(i + 1)", transform: .translation(Vec3(x, -2000, -150)), content: .box(size: Vec3(250, 250, top + 150))))
+        // As built (photo): slim black steel columns, 120 × 120, centred where the drawing's 250 posts are.
+        var post = Entity(name: "Stolpe \(i + 1)", transform: .translation(Vec3(x + 65, -1935, -150)), content: .box(size: Vec3(120, 120, top + 150)))
+        post.materials = [0: "paint-black"]
+        b.insert(post)
     }
     for i in 0..<3 {
-        rail("Glassrekkverk terrasse \(i + 1)", from: Vec2(posts[i] + 275, -1980), to: Vec2(posts[i + 1] - 25, -1980), z: L2, h: 1000, infill: .glass, location: .balcony)   // TEK17 § 12-15: 1.0 m (drawn 900)
+        rail("Glassrekkverk terrasse \(i + 1)", from: Vec2(posts[i] + 190, -1980), to: Vec2(posts[i + 1] + 60, -1980), z: L2, h: 1000, infill: .glass, location: .balcony)   // TEK17 § 12-15: 1.0 m (drawn 900)
     }
     // TEK17 § 12-15: the terrace's open ends need guarding too, from the corner posts to the facade.
-    rail("Glassrekkverk terrasse vest", from: Vec2(posts[0] + 20, -1745), to: Vec2(posts[0] + 20, -20), z: L2, h: 1000, infill: .glass, location: .balcony)
-    rail("Glassrekkverk terrasse øst", from: Vec2(posts[3] + 230, -1745), to: Vec2(posts[3] + 230, -20), z: L2, h: 1000, infill: .glass, location: .balcony)
+    rail("Glassrekkverk terrasse vest", from: Vec2(posts[0] + 20, -1810), to: Vec2(posts[0] + 20, -20), z: L2, h: 1000, infill: .glass, location: .balcony)
+    rail("Glassrekkverk terrasse øst", from: Vec2(posts[3] + 230, -1810), to: Vec2(posts[3] + 230, -20), z: L2, h: 1000, infill: .glass, location: .balcony)
 
     // Kitchen on the second floor: U-shaped along the north wall, the west wall and the end
     // wall by the stair well, with the island in the middle. Blind corner cabinets take the
@@ -383,6 +388,11 @@ func houseModel() -> Model {
             RoomAnnotation(anchor: Vec2(12700, 2700), z: L2, name: "Garderobe", usage: .bod),
             RoomAnnotation(anchor: Vec2(10000, 5000), z: L3, name: "TV-stue", usage: .oppholdsrom),
         ]
+    }
+    // As built: the cladding runs past the floor edges and the eaves are dark.
+    for e in b.model.allEntities {
+        if e.name.hasPrefix("Dekke 2") || e.name.hasPrefix("Dekke 3") { b.setMaterial(e.id, slot: 2, "dobbelfals-brun") }
+        if e.name == "Tak" { b.setMaterial(e.id, slot: 1, "paint-black") }   // black soffits (as built)
     }
     // Stairs leave out balusters where walls and the shelves already guard their sides.
     StairGuards.update(&b)

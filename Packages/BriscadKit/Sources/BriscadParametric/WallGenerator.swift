@@ -184,6 +184,25 @@ public enum WallGenerator {
                                                Vec3(across2.x, across2.y, 0) * leafT,
                                                Vec3(0, 0, hmax - 20))
                         mesh.append(leaf, slot: 4)
+                        // Lever handles (dørvridere) on both faces, 1 m above the floor, 75 mm in
+                        // from the leaf's free edge, the lever pointing back towards the hinge.
+                        let reach = w - 2 * gap - 75
+                        let a3 = Vec3(along2.x, along2.y, 0), c3 = Vec3(across2.x, across2.y, 0)
+                        let atHandle = lift(hinge + along2 * reach, zb + 1000)
+                        for side in [1.0, -1.0] {
+                            let outward: Vec3 = c3 * side
+                            let face: Vec3 = atHandle + outward * (leafT / 2)
+                            // Boxes grow along +c3, so on the far face start them further out.
+                            let shift: (Double) -> Vec3 = { depth in side > 0 ? Vec3.zero : c3 * -depth }
+                            let up: Vec3 = Vec3(0, 0, 1)
+                            let rose: Vec3 = face - a3 * 25 - up * 25 + shift(10)
+                            mesh.append(orientedBox(origin: rose, a3 * 50, c3 * 10, up * 50), slot: 6)
+                            let neck: Vec3 = face - a3 * 8 - up * 8 + shift(50)
+                            mesh.append(orientedBox(origin: neck, a3 * 16, c3 * 50, up * 16), slot: 6)
+                            let leverBase: Vec3 = face + outward * 50
+                            let lever: Vec3 = leverBase - a3 * 130 - up * 9 + shift(18)
+                            mesh.append(orientedBox(origin: lever, a3 * 138, c3 * 18, up * 18), slot: 6)
+                        }
                     }
                 }
                 // Reveals face into the opening (towards its centre), skipping the floor edge of a door.
@@ -206,7 +225,8 @@ public enum WallGenerator {
                     // Slanted jambs (into a mitre) take their true normal.
                     let g = (quad[1] - quad[0]).cross(quad[3] - quad[0])
                     if !g.isZeroLength { normal3 = g.normalized.dot(normal3) < 0 ? -g.normalized : g.normalized }
-                    addQuad(&mesh, quad, normal: normal3)
+                    // Reveals take the "top and ends" material (trim), not the inside paint.
+                    addQuad(&mesh, quad, normal: normal3, slot: 2)
                 }
             }
 

@@ -432,7 +432,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
         enc.setDepthBias(1, slopeScale: 1, clamp: 0)
         var translucent: [(GPUMesh, GPUPart, Bool)] = []
         func hidden(_ part: GPUPart) -> Bool {
-            part.entityKind == 1 && ((part.slot == 3 && !style.showGlass) || (part.slot == 4 && !style.showDoors))
+            part.entityKind == 1 && ((part.slot == 3 && !style.showGlass) || ((part.slot == 4 || part.slot == 6) && !style.showDoors))
         }
         func drawPart(_ m: GPUMesh, _ part: GPUPart, selected: Bool) {
             guard let vb = m.vertices else { return }

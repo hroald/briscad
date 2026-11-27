@@ -21,6 +21,14 @@ public enum ModelQuantities {
                 bom.append(RailingQuantities.bill(for: railing, name: e.name))
             } else if let skirting = e.content.skirting {
                 bom.append(SkirtingQuantities.bill(for: skirting, name: e.name))
+            } else if let roof = e.content.roof, roof.rainwater != nil {
+                let q = RoofGenerator.rainwaterQuantities(roof)
+                var b = BillOfMaterials()
+                b.items.append(Item(name: "Takrenne 125 mm", unit: "m", quantity: (q.gutter / 100).rounded(.up) / 10, source: e.name))
+                b.items.append(Item(name: "Nedløpsrør 75 mm", unit: "m", quantity: (q.downpipeLength / 100).rounded(.up) / 10, notes: "\(q.downpipes) nedløp", source: e.name))
+                b.items.append(Item(name: "Rennekroker", unit: "stk", quantity: (q.gutter / 600).rounded(.up), source: e.name))
+                b.items.append(Item(name: "Nedløpsbend / svanehals", unit: "sett", quantity: Double(q.downpipes), source: e.name))
+                bom.append(b)
             } else if let finish = e.content.wallFinish {
                 var b = BillOfMaterials()
                 b.items.append(Item(name: "Veggkledning \(finish.finishName ?? "")", unit: "m²", quantity: (finish.area * 1.1 * 10).rounded(.up) / 10,
