@@ -276,7 +276,8 @@ func houseModel() -> Model {
     b.insert(Entity(name: "Trapp 2.–3. etg", content: .parametric(.stair(stair23))))
     // Shelves (HYLLER) along the loft stair, both floors.
     // Moved west with the wider stair, backs against its open side.
-    b.insert(Entity(name: "Hyller 2. etg", transform: .translation(Vec3(9800 - w23 - 255, 1150 + w23 - 650, L2)), content: .box(size: Vec3(255, 2800 - (w23 - 650), 2200))))
+    // From the stair's inner corner (its first flight ends at y = 250 + 900) north, 2800 long.
+    b.insert(Entity(name: "Hyller 2. etg", transform: .translation(Vec3(9800 - w23 - 255, inL + w23, L2)), content: .box(size: Vec3(255, 2800, 2200))))
     b.insert(Entity(name: "Hyller 3. etg", transform: .translation(Vec3(9800 - w23 - 270, 250, L3)), content: .box(size: Vec3(270, stairEnd23 - 250, 1200))))
 
     // Railings: around the stair well on the second floor, the void and the well on the loft.
@@ -380,6 +381,8 @@ func houseModel() -> Model {
             RoomAnnotation(anchor: Vec2(10000, 5000), z: L3, name: "TV-stue", usage: .oppholdsrom),
         ]
     }
+    // Stairs leave out balusters where walls and the shelves already guard their sides.
+    StairGuards.update(&b)
     model = b.model
     return model
 }

@@ -60,6 +60,9 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
     public var balusters: Bool
     public var balusterWidth: Double
     public var balusterGap: Double
+    /// Plan outlines (stair-local) of walls, shelves and tall cabinets standing beside the
+    /// stair; no balusters or posts are placed where one of these already guards the side.
+    public var guards: [[Vec2]]
     /// Width of the flight after the turn when it differs from the first (L and U stairs);
     /// it grows on the outer side, away from the turn.
     public var secondFlightWidth: Double?
@@ -80,7 +83,8 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
                 handrailHeight: Double = 900, winderCount: Int = 3, walkingLineOffset: Double = 300, flightGap: Double = 0,
                 spiralCoreDiameter: Double = 200, balusters: Bool = false, balusterWidth: Double = 25, balusterGap: Double = 95,
                 newelPosts: Bool = false, showHeadroom: Bool = false, headroomClearance: Double = 2000,
-                wallLeft: Bool = false, wallRight: Bool = false, secondFlightWidth: Double? = nil) {
+                wallLeft: Bool = false, wallRight: Bool = false, secondFlightWidth: Double? = nil, guards: [[Vec2]] = []) {
+        self.guards = guards
         self.secondFlightWidth = secondFlightWidth
         self.wallLeft = wallLeft
         self.wallRight = wallRight
@@ -119,7 +123,7 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
         case treadThickness, closedRisers, stringerThickness, stringerDepth, handrailLeft, handrailRight, handrailHeight
         case winderCount, walkingLineOffset, flightGap
         case spiralCoreDiameter, balusters, balusterWidth, balusterGap, newelPosts, showHeadroom, headroomClearance
-        case wallLeft, wallRight, secondFlightWidth
+        case wallLeft, wallRight, secondFlightWidth, guards
     }
 
     public init(from decoder: Decoder) throws {
@@ -155,6 +159,7 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
         wallLeft = try c.decodeIfPresent(Bool.self, forKey: .wallLeft) ?? false
         wallRight = try c.decodeIfPresent(Bool.self, forKey: .wallRight) ?? false
         secondFlightWidth = try c.decodeIfPresent(Double.self, forKey: .secondFlightWidth)
+        guards = try c.decodeIfPresent([[Vec2]].self, forKey: .guards) ?? []
     }
 
     /// Resolved step geometry.
@@ -246,6 +251,9 @@ public enum StairGenerator {
         var treads: [Tread] = []
         var balusterCount = 0, postCount = 0
         let post = spec.newelPosts ? 90.0 : 40.0
+        let guardPolys = spec.guards.filter { $0.count >= 3 }.map { Polygon2(outer: $0).normalized() }
+        /// True where a wall or tall fitting stands right beside this plan point.
+        func guarded(_ p: Vec2) -> Bool { guardPolys.contains { $0.contains(p) || $0.distanceToBoundary(p) <= 150 } }
         /// Balusters between two plan points; heights interpolate along the run (0…1).
         func balusterRow(_ a: Vec2, _ b: Vec2, base: (Double) -> Double, rail: (Double) -> Double) {
             guard spec.balusters else { return }
@@ -260,7 +268,7 @@ public enum StairGenerator {
                 let s = (Double(i) + 0.5) * step / len
                 let c = a + d * s
                 let z0 = base(s), z1 = rail(s)
-                guard z1 - z0 > 50 else { continue }
+                guard z1 - z0 > 50, !guarded(c) else { continue }
                 let hu: Vec2 = dir * (bw / 2), hv: Vec2 = n * (bw / 2)
                 let p0: Vec2 = c - hu - hv, p1: Vec2 = c + hu - hv, p2: Vec2 = c + hu + hv, p3: Vec2 = c - hu + hv
                 let ring: [Vec2] = [p0, p1, p2, p3]
@@ -310,6 +318,7 @@ public enum StairGenerator {
                 railMesh.append(TriMesh.extrude(Polygon2(outer: rail.map { plane.to2D($0) }).normalized(), on: plane, height: 30))
                 for (u, zz) in [(0.0, z + r), (length - post, z + Double(steps) * r)] where !wall {
                     let vv = v == 0 ? 0 : w - post
+                    guard !guarded(frame.point(u + post / 2, vv + post / 2)) else { continue }
                     railBox(frame, u0: u, u1: u + post, v0: vv, v1: vv + post, z0: zz - t, z1: zz + spec.handrailHeight + (spec.newelPosts ? 80 : 0))
                     postCount += 1
                 }
