@@ -2,6 +2,7 @@ import BriscadCore
 import BriscadGeometry
 import BriscadModel
 import BriscadParametric
+import BriscadDrawings
 import BriscadRules
 import Foundation
 
@@ -11,6 +12,7 @@ import Foundation
 ///   briscadctl house <path.briscad>    write the three-storey reference house
 ///   briscadctl info <path.briscad>     print entity tree
 ///   briscadctl rooms <path.briscad>    print rooms per level and rule results
+///   briscadctl plan <path.briscad> <out.pdf>   export floor plans, one page per level
 let args = CommandLine.arguments.dropFirst()
 guard let command = args.first else {
     print("usage: briscadctl sample|info <path.briscad>")
@@ -280,6 +282,14 @@ case "rooms":
         }
     }
     for x in results where x.status == .fail { print("AVVIK \(x.rule.source) \(x.subjectName): \(x.message)") }
+case "plan":
+    guard let path, let out = args.dropFirst(2).first else { print("usage: briscadctl plan <in.briscad> <out.pdf>"); exit(2) }
+    let model = try ModelFile.read(FileWrapper(url: path))
+    var options = PlanDrawing.Options()
+    options.projectName = path.deletingPathExtension().lastPathComponent
+    let pages = MainActor.assumeIsolated { PlanDrawing.pages(for: model, options: options) }
+    try PDFExporter.write(pages, to: URL(fileURLWithPath: out))
+    print("wrote \(out) (\(pages.count) sider)")
 case "info":
     guard let path else { print("missing path"); exit(2) }
     let model = try ModelFile.read(FileWrapper(url: path))

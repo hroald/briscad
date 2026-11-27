@@ -42,6 +42,7 @@ struct ContentView: View {
                     overlay: env.overlay,
                     isPerspective: editor.isPerspective,
                     frameAllRequest: editor.frameAllRequest,
+                    planViewRequest: editor.planViewRequest,
                     clipZ: env.clipZ
                 )
                 .overlay { RoomLabelsOverlay(env: env, rooms: analysis.rooms, results: analysis.results) }
@@ -82,6 +83,8 @@ struct ContentView: View {
                     Label("Zoom Extents", systemImage: "arrow.up.left.and.arrow.down.right")
                 }
                 .help("Frame the whole model")
+                Button { editor.planViewRequest += 1 } label: { Label("Plan", systemImage: "square.grid.3x3.topleft.filled") }
+                    .help("Top-down plan view of the active level")
                 Toggle(isOn: $editor.isPerspective) { Label("Perspective", systemImage: "perspective") }
                     .help("Toggle perspective / parallel projection")
             }

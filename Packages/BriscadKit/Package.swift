@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "BriscadModel", targets: ["BriscadModel"]),
         .library(name: "BriscadRules", targets: ["BriscadRules"]),
         .library(name: "BriscadQuantities", targets: ["BriscadQuantities"]),
+        .library(name: "BriscadDrawings", targets: ["BriscadDrawings"]),
         .library(name: "BriscadRender", targets: ["BriscadRender"]),
         .library(name: "BriscadTools", targets: ["BriscadTools"]),
         .executable(name: "briscadctl", targets: ["briscadctl"]),
@@ -29,7 +30,7 @@ let package = Package(
         .target(name: "BriscadTools", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel", "BriscadParametric", "BriscadRender"]),
         .testTarget(name: "BriscadToolsTests", dependencies: ["BriscadTools"]),
         .testTarget(name: "BriscadRenderTests", dependencies: ["BriscadRender"]),
-        .executableTarget(name: "briscadctl", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel", "BriscadParametric", "BriscadRules"]),
+        .executableTarget(name: "briscadctl", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel", "BriscadParametric", "BriscadRules", "BriscadDrawings", "BriscadQuantities"]),
         .testTarget(name: "BriscadCoreTests", dependencies: ["BriscadCore"]),
         .testTarget(name: "BriscadGeometryTests", dependencies: ["BriscadGeometry"]),
         .testTarget(name: "BriscadModelTests", dependencies: ["BriscadModel"]),
@@ -38,6 +39,8 @@ let package = Package(
         .testTarget(name: "BriscadRulesTests", dependencies: ["BriscadRules"]),
         .target(name: "BriscadQuantities", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadParametric", "BriscadModel"]),
         .testTarget(name: "BriscadQuantitiesTests", dependencies: ["BriscadQuantities"]),
+        .target(name: "BriscadDrawings", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadParametric", "BriscadModel"]),
+        .testTarget(name: "BriscadDrawingsTests", dependencies: ["BriscadDrawings"]),
     ],
     swiftLanguageModes: [.v6]
 )

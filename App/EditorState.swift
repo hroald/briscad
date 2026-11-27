@@ -12,6 +12,8 @@ final class EditorState {
     var isPerspective = true
     /// Bumped to ask the viewport to frame the whole model.
     var frameAllRequest = 0
+    /// Bumped to ask the viewport for a top-down plan view of the active level.
+    var planViewRequest = 0
     /// Value control box: what the user has typed so far.
     var vcbText = ""
     var inspectorTab: InspectorTab = .objects
