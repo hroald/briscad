@@ -13,11 +13,26 @@ public final class Document {
     public private(set) var generation: Int = 0
     public private(set) var history: [Transaction] = []
     @ObservationIgnored public weak var undoManager: UndoManager?
+    /// Copy of the model for readers off the main actor (file saving runs on a background
+    /// queue). Kept in step with every change under a lock.
+    @ObservationIgnored private let mirrorLock = NSLock()
+    @ObservationIgnored nonisolated(unsafe) private var mirror: Model
 
     /// Nonisolated so document wrappers can construct it off the main actor (file loading).
     public nonisolated init(model: Model = Model()) {
         // Assign the macro's backing storage: the observable accessor is main-actor isolated.
         self._model = model
+        self.mirror = model
+    }
+
+    /// The latest model, readable from any thread (for snapshots and saving).
+    public nonisolated var latestModel: Model {
+        mirrorLock.withLock { mirror }
+    }
+
+    private func syncMirror() {
+        let m = model
+        mirrorLock.withLock { mirror = m }
     }
 
     /// Runs `body` against a transaction builder; applies and records the result.
@@ -36,6 +51,7 @@ public final class Document {
     private func commit(_ tx: Transaction) {
         history.append(tx)
         generation += 1
+        syncMirror()
         registerUndo(for: tx)
     }
 
@@ -64,6 +80,7 @@ public final class Document {
         inverse.apply(to: &model)
         history.append(inverse)
         generation += 1
+        syncMirror()
         guard let um = undoManager else { return }
         withUndoGroup(um) {
             um.registerUndo(withTarget: self) { doc in
@@ -82,6 +99,7 @@ public final class Document {
     public func replaceModel(_ model: Model) {
         self.model = model
         generation += 1
+        syncMirror()
         history.removeAll()
         undoManager?.removeAllActions(withTarget: self)
     }

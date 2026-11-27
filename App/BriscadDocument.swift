@@ -25,7 +25,8 @@ final class BriscadDocument: ReferenceFileDocument {
     }
 
     func snapshot(contentType: UTType) throws -> Model {
-        MainActor.assumeIsolated { document.model }
+        // Autosave calls this on a background queue; the document keeps a mirror for that.
+        document.latestModel
     }
 
     func fileWrapper(snapshot: Model, configuration: WriteConfiguration) throws -> FileWrapper {
