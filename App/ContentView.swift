@@ -69,7 +69,7 @@ struct ContentView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .help("W wall, D door, V window, T stair")
+                .help("W wall, D door, V window, T stair, K cabinet")
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 LevelPicker(env: env, editor: editor)
@@ -105,6 +105,7 @@ struct ContentView: View {
         case .door: "door.left.hand.open"
         case .window: "window.horizontal"
         case .stair: "stairs"
+        case .cabinet: "cabinet"
         }
     }
 }

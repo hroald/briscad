@@ -77,3 +77,32 @@ import Testing
         #expect(m.intersect(Ray(origin: Vec3(4000, 2000, 5000), direction: Vec3(0, 0, -1))) != nil)
     }
 }
+
+
+@Suite struct CabinetTests {
+    @Test func baseCabinetPanels() {
+        let spec = CabinetSpec(kind: .base, width: 600)
+        let panels = CabinetGenerator.panels(spec)
+        let names = panels.map(\.name)
+        #expect(names.filter { $0.hasPrefix("Side") }.count == 2)
+        #expect(names.contains("Bunn") && names.contains("Bakplate") && names.contains("Hylle") && names.contains("Dør") && names.contains("Sokkel") && names.contains("Benkeplate"))
+        let side = panels.first { $0.name == "Side venstre" }!
+        #expect(side.thickness == 18 && side.width == 580 && side.length == 720)
+        let mesh = CabinetGenerator.mesh(spec)
+        #expect(abs(mesh.bounds.max.z - (150 + 720 + 30)) < 0.01)
+        #expect(abs(mesh.bounds.min.y - (-20)) < 0.01)     // worktop overhang in front
+        #expect(spec.doors == 1)
+        #expect(CabinetSpec(kind: .base, width: 800).doors == 2)
+    }
+
+    @Test func drawerAndWallCabinets() {
+        let drawers = CabinetGenerator.panels(CabinetSpec(kind: .drawerBase, width: 600))
+        #expect(drawers.filter { $0.name == "Skuffefront" }.count == 3)
+        #expect(drawers.filter { $0.name == "Skuffebunn" }.count == 3)
+        let wall = CabinetSpec(kind: .wall, width: 600)
+        let panels = CabinetGenerator.panels(wall)
+        #expect(panels.contains { $0.name == "Topp" })
+        #expect(!panels.contains { $0.name == "Sokkel" || $0.name == "Benkeplate" })
+        #expect(abs(CabinetGenerator.mesh(wall).bounds.min.z - 1400) < 0.01)
+    }
+}

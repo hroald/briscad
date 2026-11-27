@@ -8,7 +8,7 @@ import Observation
 import simd
 
 public enum ToolID: String, CaseIterable, Sendable, Identifiable {
-    case select, line, rectangle, pushPull, move, eraser, wall, door, window, stair
+    case select, line, rectangle, pushPull, move, eraser, wall, door, window, stair, cabinet
     public var id: String { rawValue }
 
     public var title: String {
@@ -23,6 +23,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .door: "Door"
         case .window: "Window"
         case .stair: "Stair"
+        case .cabinet: "Cabinet"
         }
     }
 
@@ -38,12 +39,13 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .door: "d"
         case .window: "v"
         case .stair: "t"
+        case .cabinet: "k"
         }
     }
 
     /// Drawing tools vs. building tools, for the toolbar.
     public var isArchitectural: Bool {
-        switch self { case .wall, .door, .window, .stair: true; default: false }
+        switch self { case .wall, .door, .window, .stair, .cabinet: true; default: false }
     }
 
     @MainActor func makeTool() -> Tool {
@@ -58,6 +60,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .door: OpeningTool(kind: .door)
         case .window: OpeningTool(kind: .window)
         case .stair: StairTool()
+        case .cabinet: CabinetTool()
         }
     }
 }
@@ -80,6 +83,8 @@ public struct BuildingDefaults: Sendable, Equatable {
     public var stairWidth: Double = 900
     public var stairKind: StairSpec.Kind = .straight
     public var stairTurnsLeft = false
+    public var cabinetKind: CabinetSpec.Kind = .base
+    public var cabinetWidth: Double = 600
 
     public var wallThickness: Double {
         get { wallType == .exterior ? exteriorThickness : interiorThickness }

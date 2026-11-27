@@ -8,6 +8,7 @@ public enum ParametricObject: Codable, Sendable, Equatable {
     case roof(RoofSpec)
     case stair(StairSpec)
     case slab(SlabSpec)
+    case cabinet(CabinetSpec)
 
     public var title: String {
         switch self {
@@ -15,6 +16,7 @@ public enum ParametricObject: Codable, Sendable, Equatable {
         case .roof: "Tak"
         case .stair: "Trapp"
         case .slab: "Dekke"
+        case .cabinet(let c): c.kind.title
         }
     }
 
@@ -24,6 +26,7 @@ public enum ParametricObject: Codable, Sendable, Equatable {
         case .roof(let spec): RoofGenerator.mesh(spec)
         case .stair(let spec): StairGenerator.generate(spec).mesh
         case .slab(let spec): SlabGenerator.mesh(spec)
+        case .cabinet(let spec): CabinetGenerator.mesh(spec)
         }
     }
 
@@ -34,6 +37,7 @@ public enum ParametricObject: Codable, Sendable, Equatable {
         case .roof: SIMD4(0.35, 0.33, 0.32, 1)
         case .stair: SIMD4(0.80, 0.64, 0.42, 1)
         case .slab: SIMD4(0.86, 0.78, 0.64, 1)
+        case .cabinet: SIMD4(0.96, 0.96, 0.94, 1)
         }
     }
 
@@ -45,6 +49,7 @@ public enum ParametricObject: Codable, Sendable, Equatable {
         case .roof(let spec): RoofGenerator.snapPoints(spec)
         case .stair(let spec): StairGenerator.generate(spec).snapPoints
         case .slab(let spec): SlabGenerator.snapPoints(spec)
+        case .cabinet(let spec): CabinetGenerator.snapPoints(spec)
         }
     }
 }

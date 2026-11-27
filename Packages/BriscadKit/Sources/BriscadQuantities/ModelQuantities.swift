@@ -15,6 +15,8 @@ public enum ModelQuantities {
                 bom.append(StairQuantities.bill(for: stair, name: e.name))
             } else if let slab = e.content.slab {
                 bom.append(SlabQuantities.bill(for: slab, name: e.name))
+            } else if let cabinet = e.content.cabinet {
+                bom.append(CabinetQuantities.bill(for: cabinet, name: e.name))
             }
         }
         return bom

@@ -51,6 +51,15 @@ struct ToolOptionsBar: View {
                 Toggle("Svinger venstre", isOn: $env.defaults.stairTurnsLeft)
                 OptionLength("Bredde", value: env.defaults.stairWidth) { env.defaults.stairWidth = max(300, $0) }
                 Text("Høyde: \(LengthFormatter.string(env.activeLevelRise)) til neste etasje").foregroundStyle(.secondary)
+            case .cabinet:
+                Picker("Type", selection: $env.defaults.cabinetKind) {
+                    ForEach(CabinetSpec.Kind.allCases) { Text($0.title).tag($0) }
+                }
+                .frame(width: 170)
+                OptionLength("Bredde", value: env.defaults.cabinetWidth) { env.defaults.cabinetWidth = max(150, $0) }
+                presets(["300": (300, 0), "400": (400, 0), "500": (500, 0), "600": (600, 0), "800": (800, 0), "900": (900, 0), "1000": (1000, 0), "1200": (1200, 0)]) { w, _ in
+                    env.defaults.cabinetWidth = w
+                }
             default:
                 Text(env.activeToolID.title).foregroundStyle(.secondary)
             }

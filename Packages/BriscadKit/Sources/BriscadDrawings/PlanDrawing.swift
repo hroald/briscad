@@ -197,6 +197,24 @@ public enum PlanDrawing {
             }
         }
 
+        // Furniture and cabinets on this level: thin outlines (wall cabinets dashed).
+        for e in model.allEntities {
+            let t = model.worldTransform(of: e.id)
+            var ring: [Vec2]? = nil
+            var dashed = false
+            if let c = e.content.cabinet {
+                let z = t.apply(toPoint: Vec3(0, 0, c.baseZ)).z
+                guard abs(z - level.elevation) <= 50 else { continue }
+                ring = c.footprint.outer.map { t.apply(toPoint: Vec3($0.x, $0.y, 0)).xy }
+                dashed = c.kind == .wall
+            } else if case .box(let size) = e.content {
+                let z = t.apply(toPoint: .zero).z
+                guard z >= level.elevation - 50, z < level.elevation + 2500 else { continue }
+                ring = [Vec2(0, 0), Vec2(size.x, 0), Vec2(size.x, size.y), Vec2(0, size.y)].map { t.apply(toPoint: Vec3($0.x, $0.y, 0)).xy }
+            }
+            if let ring { items.append(.polyline(ring.map(P), width: 0.18, closed: true, dashed: dashed)) }
+        }
+
         // Room labels.
         if o.showRoomLabels {
             for r in rooms {

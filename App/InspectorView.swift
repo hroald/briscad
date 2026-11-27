@@ -93,7 +93,7 @@ private struct OutlineList: View {
         )
         List(rows, selection: binding) { row in
             HStack(spacing: 6) {
-                Image(systemName: row.entity.content.isGroup ? "folder" : (row.entity.content.wall != nil ? "rectangle.split.3x1" : (row.entity.content.stair != nil ? "stairs" : (row.entity.content.slab != nil ? "square.stack" : (row.entity.content.roof != nil ? "house" : "cube")))))
+                Image(systemName: row.entity.content.isGroup ? "folder" : (row.entity.content.wall != nil ? "rectangle.split.3x1" : (row.entity.content.stair != nil ? "stairs" : (row.entity.content.slab != nil ? "square.stack" : (row.entity.content.roof != nil ? "house" : (row.entity.content.cabinet != nil ? "cabinet" : "cube"))))))
                     .foregroundStyle(.secondary)
                 Text(row.entity.name)
                 if !row.entity.geometry.isEmpty {
@@ -127,6 +127,8 @@ private struct PropertiesPane: View {
                             WallProperties(env: env, entity: e, spec: wall)
                         } else if let stair = e.content.stair {
                             StairProperties(env: env, entity: e, spec: stair)
+                        } else if let cabinet = e.content.cabinet {
+                            CabinetProperties(env: env, entity: e, spec: cabinet)
                         } else {
                             EntityProperties(document: document, entity: e)
                         }

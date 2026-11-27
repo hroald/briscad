@@ -28,6 +28,10 @@ public enum EntityContent: Sendable, Equatable, Codable {
         if case .parametric(.slab(let s)) = self { s } else { nil }
     }
 
+    public var cabinet: CabinetSpec? {
+        if case .parametric(.cabinet(let c)) = self { c } else { nil }
+    }
+
     /// Display colour, nil for the style default.
     public var defaultColor: SIMD4<Float>? {
         if case .parametric(let p) = self { p.defaultColor } else { nil }

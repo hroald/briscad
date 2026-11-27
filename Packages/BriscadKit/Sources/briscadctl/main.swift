@@ -216,18 +216,42 @@ func houseModel() -> Model {
         b.insert(Entity(name: "Stolpe \(i + 1)", transform: .translation(Vec3(x - 75, -2000, 0)), content: .box(size: Vec3(150, 150, L3 + knee))))
     }
 
-    // Kitchen on the second floor: run along the north wall, island in front of it.
-    let kitchen = b.insert(Entity(name: "Kjøkken", transform: .translation(Vec3(400, inT - 600, L2)), content: .group))
-    var x = 0.0
-    for (i, w) in [600.0, 600, 800, 600, 600, 400, 600, 800, 600].enumerated() {
-        b.insert(Entity(name: "Benkeskap \(i + 1)", transform: .translation(Vec3(x, 0, 150)), content: .box(size: Vec3(w, 580, 720))), parent: kitchen)
-        x += w
+    // Kitchen on the second floor: a run of base cabinets along the north wall (backs
+    // against the inner face at y = 7750), wall cabinets above, and an island.
+    func cabinet(_ name: String, _ spec: CabinetSpec, at p: Vec2, angle: Double, parent: EntityID) {
+        b.insert(Entity(name: name, transform: .translation(Vec3(p.x, p.y, L2)) * .rotation(angle: angle, axis: .unitZ),
+                        content: .parametric(.cabinet(spec))), parent: parent)
     }
-    b.insert(Entity(name: "Benkeplate", transform: .translation(Vec3(-20, 0, 870)), content: .box(size: Vec3(x + 40, 620, 30))), parent: kitchen)
-    b.insert(Entity(name: "Sokkel", transform: .translation(Vec3(0, 60, 0)), content: .box(size: Vec3(x, 520, 150))), parent: kitchen)
-    let island = b.insert(Entity(name: "Kjøkkenøy", transform: .translation(Vec3(1600, 4000, L2)), content: .group))
-    b.insert(Entity(name: "Øy skap", transform: .translation(Vec3(0, 0, 150)), content: .box(size: Vec3(3300, 900, 720))), parent: island)
-    b.insert(Entity(name: "Øy benkeplate", transform: .translation(Vec3(-20, -20, 870)), content: .box(size: Vec3(3340, 940, 30))), parent: island)
+    let kitchen = b.insert(Entity(name: "Kjøkken", content: .group))
+    // Along the north wall the front faces south: local +y (back) must point north, so the
+    // local x axis points west: rotate 180° and walk from east to west.
+    var x = 5500.0
+    let run: [(String, CabinetSpec)] = [
+        ("Benkeskap 600", CabinetSpec(kind: .base, width: 600)),
+        ("Skuffeskap 600", CabinetSpec(kind: .drawerBase, width: 600)),
+        ("Oppvaskskap 800", CabinetSpec(kind: .sinkBase, width: 800)),
+        ("Benkeskap 600 ", CabinetSpec(kind: .base, width: 600)),
+        ("Skuffeskap 800", CabinetSpec(kind: .drawerBase, width: 800)),
+        ("Benkeskap 400", CabinetSpec(kind: .base, width: 400)),
+        ("Benkeskap 600  ", CabinetSpec(kind: .base, width: 600)),
+        ("Høyskap 600", CabinetSpec(kind: .tall, width: 600)),
+    ]
+    for (name, spec) in run {
+        cabinet(name, spec, at: Vec2(x, inT), angle: .pi, parent: kitchen)
+        x -= spec.width
+    }
+    var wx = 5500.0
+    for w in [600.0, 800, 600, 800, 600] {
+        cabinet("Overskap \(Int(w))", CabinetSpec(kind: .wall, width: w, height: 900, mountHeight: 1450), at: Vec2(wx, inT), angle: .pi, parent: kitchen)
+        wx -= w
+    }
+    // Island: four cabinets facing south, worktop pieces joined.
+    let island = b.insert(Entity(name: "Kjøkkenøy", content: .group))
+    var ix = 1600.0
+    for w in [800.0, 800, 800, 900] {
+        cabinet("Øyskap \(Int(w))", CabinetSpec(kind: .drawerBase, width: w, depth: 900, drawers: 2), at: Vec2(ix, 4000), angle: 0, parent: island)
+        ix += w
+    }
 
     b.modifySettings { s in
         s.levels = [
