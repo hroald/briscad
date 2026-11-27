@@ -25,7 +25,7 @@ public enum Picker {
         let world = model.worldTransform(of: context)
         // In the interior view nothing above the cut is visible, so nothing above it can be
         // hit: start the ray where it enters the visible half-space and drop hits above it.
-        let ray = env.clipZ.map { Picking.ray(input.ray, below: $0) } ?? input.ray
+        let ray = env.clipZ.map { Picker.ray(input.ray, below: $0) } ?? input.ray
         let localRay = world.inverse.apply(to: ray)
         let g = ctx.geometry
         let tol = env.pixelTolerance
