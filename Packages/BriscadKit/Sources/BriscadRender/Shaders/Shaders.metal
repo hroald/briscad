@@ -89,13 +89,15 @@ fragment float4 mesh_fragment(MeshVertexOut in [[stage_in]],
     if (object.texture.y > 0.5) {
         // Triplanar projection in world space: no UVs needed, seams hidden by the blend.
         constexpr sampler s(filter::linear, address::repeat, mip_filter::linear);
+        constexpr sampler sm(filter::linear, address::mirrored_repeat, mip_filter::linear);
         float3 p = in.worldPosition / max(object.texture.x, 1.0);
         float3 an = abs(in.worldNormal);
         float3 w = pow(an, 4.0);
         w /= max(w.x + w.y + w.z, 1e-5);
-        float3 cx = tex.sample(s, p.yz).rgb;
-        float3 cy = tex.sample(s, p.xz).rgb;
-        float3 cz = tex.sample(s, p.xy).rgb;
+        bool mirrored = object.texture.w > 0.5;
+        float3 cx = mirrored ? tex.sample(sm, p.yz).rgb : tex.sample(s, p.yz).rgb;
+        float3 cy = mirrored ? tex.sample(sm, p.xz).rgb : tex.sample(s, p.xz).rgb;
+        float3 cz = mirrored ? tex.sample(sm, p.xy).rgb : tex.sample(s, p.xy).rgb;
         float3 c = cx * w.x + cy * w.y + cz * w.z;
         float back = isFront ? 1.0 : 0.85;
         return float4(c * shade * back, base.a);

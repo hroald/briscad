@@ -540,7 +540,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
             let front = selected ? style.selectedFace : base
             let back = selected ? style.selectedFace : (mode == .hiddenLine ? base : SIMD4(base.x * 0.8, base.y * 0.82, base.z * 0.88, base.w))
             var obj = ObjectUniforms(model: m.model, normalMatrix: m.normalMatrix, color: front, backColor: back,
-                                     texture: SIMD4(Float(part.material?.scale ?? 1000), textured ? 1 : 0, mode == .hiddenLine ? 1 : 0, 0))
+                                     texture: SIMD4(Float(part.material?.scale ?? 1000), textured ? 1 : 0, mode == .hiddenLine ? 1 : 0, (part.material?.mirrorTiling ?? false) ? 1 : 0))
             enc.setVertexBuffer(vb, offset: 0, index: 0)
             enc.setVertexBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
             enc.setFragmentBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)

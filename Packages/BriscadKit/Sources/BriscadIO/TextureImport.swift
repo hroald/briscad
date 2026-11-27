@@ -65,7 +65,7 @@ public enum TextureImport {
         return nil
     }
 
-    public static func load(_ url: URL, name: String? = nil, tileSize: Double? = nil) throws -> Result {
+    public static func load(_ url: URL, name: String? = nil, tileSize: Double? = nil, mirror: Bool = false) throws -> Result {
         var isDir: ObjCBool = false
         FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
         let file: URL
@@ -82,7 +82,8 @@ public enum TextureImport {
         let title = name ?? prettyName(isDir.boolValue ? url.lastPathComponent : file.deletingPathExtension().lastPathComponent)
         let id = "img-" + UUID().uuidString.prefix(8).lowercased()
         let asset = "\(id).\(file.pathExtension.lowercased())"
-        let material = Material(id: id, name: title, color: colour, scale: size ?? 2000, imageAsset: asset)
+        var material = Material(id: id, name: title, color: colour, scale: size ?? 2000, imageAsset: asset)
+        if mirror { material.mirrorTiling = true }
         return Result(material: material, assetName: asset, data: data)
     }
 

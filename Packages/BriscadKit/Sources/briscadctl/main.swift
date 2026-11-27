@@ -80,6 +80,14 @@ func sampleModel() -> Model {
 /// Ground floor 2.40 m + 0.30 m slab, second floor 2.30 m + 0.15 m slab, loft with
 /// 1.56 m knee walls under a 30° roof (eave 6.71 m). Origin at the outer south-west
 /// corner, x east, y north, mm.
+/// "path[@tile][~]": an image or scan folder, optional tile size in mm, "~" for mirrored tiling.
+func loadTexture(_ spec: String) throws -> TextureImport.Result {
+    var path = spec, mirror = false, tile: Double? = nil
+    if path.hasSuffix("~") { mirror = true; path.removeLast() }
+    if let at = path.lastIndex(of: "@"), let t = Double(path[path.index(after: at)...]) { tile = t; path = String(path[..<at]) }
+    return try TextureImport.load(URL(fileURLWithPath: path), tileSize: tile, mirror: mirror)
+}
+
 func houseModel() -> Model {
     // Geometry transcribed from the architect's vector drawings (plans 1:100, section A, four
     // facades). Model x runs east from the west outer face, y north from the south outer face.
@@ -603,7 +611,7 @@ case "texture":
     var b = TransactionBuilder.standalone(try ModelFile.read(FileWrapper(url: path)))
     for spec in rest.dropFirst() {
         let parts = spec.split(separator: "=", maxSplits: 1).map(String.init)
-        var r = try TextureImport.load(URL(fileURLWithPath: parts[0]))
+        var r = try loadTexture(parts[0])
         if let existing = b.model.settings.customMaterials.first(where: { $0.name == r.material.name }) {
             r.material = existing
         } else {
@@ -615,7 +623,8 @@ case "texture":
             let target = parts[1].split(separator: ":").map(String.init)
             let prefixes = target[0].split(separator: ",").map(String.init)
             let slots = target.count > 1 ? target[1].split(separator: ",").compactMap { Int($0) } : [0]
-            for e in b.model.allEntities where prefixes.contains(where: { e.name.hasPrefix($0) }) {
+            // "@kjøkken" targets every cabinet.
+            for e in b.model.allEntities where prefixes.contains(where: { e.name.hasPrefix($0) }) || (prefixes.contains("@kjøkken") && e.content.cabinet != nil) {
                 for slot in slots { b.setMaterial(e.id, slot: slot, r.material.id) }
                 painted += 1
             }
@@ -633,7 +642,7 @@ case "floor-finish":
     if let m = b.model.settings.material(rest[2]) {
         material = m
     } else {
-        var r = try TextureImport.load(URL(fileURLWithPath: rest[2]))
+        var r = try loadTexture(rest[2])
         if let existing = b.model.settings.customMaterials.first(where: { $0.name == r.material.name }) { r.material = existing } else {
             b.setAsset(r.assetName, r.data)
             b.modifySettings { $0.customMaterials.append(r.material) }
@@ -652,7 +661,7 @@ case "wall-finish":
     var b = TransactionBuilder.standalone(try ModelFile.read(FileWrapper(url: path)))
     let material: BriscadCore.Material
     if let m = b.model.settings.material(rest[2]) { material = m } else {
-        var r = try TextureImport.load(URL(fileURLWithPath: rest[2]))
+        var r = try loadTexture(rest[2])
         if let existing = b.model.settings.customMaterials.first(where: { $0.name == r.material.name }) { r.material = existing } else {
             b.setAsset(r.assetName, r.data)
             b.modifySettings { $0.customMaterials.append(r.material) }

@@ -17,6 +17,8 @@ public struct Material: Codable, Sendable, Equatable, Hashable, Identifiable {
     public var scale: Double
     /// Image texture (colour/albedo map): a file name in the document's assets.
     public var imageAsset: String?
+    /// Repeat the image mirrored, so a texture that is not seamless shows no hard joins.
+    public var mirrorTiling: Bool?
 
     public init(id: String, name: String, color: SIMD4<Float>, pattern: Pattern = .plain, scale: Double = 1000, imageAsset: String? = nil) {
         self.id = id
