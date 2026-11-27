@@ -41,7 +41,9 @@ public enum Picker {
         // Snap points of child entities (box corners, wall corners) and the vertices of
         // child groups' line work (imported drawings), within a sane count.
         var bestSnap: (EntityID, Double, Vec3)? = nil
-        for child in model.children(of: context) {
+        var snapSources = model.children(of: context)
+        for child in model.children(of: context) where child.content.sketch != nil { snapSources += model.children(of: child.id) }
+        for child in snapSources {
             let cw = model.worldTransform(of: child.id)
             var candidates = child.content.snapPoints()
             if child.content.isGroup, child.geometry.vertices.count <= 20_000 {
@@ -85,8 +87,11 @@ public enum Picker {
             let wp = world.apply(toPoint: hit.point)
             best = PickHit(kind: .face, entity: context, vertex: nil, edge: nil, face: hit.face, point: wp, t: input.ray.closestParameter(to: wp))
         }
-        // Child entities, picked as wholes. Hidden (clipped) ones are skipped.
-        for child in model.children(of: context) {
+        // Child entities, picked as wholes (walls generated inside a sketch entity count as
+        // children too). Hidden (clipped) ones are skipped.
+        var pickable = model.children(of: context)
+        for child in model.children(of: context) where child.content.sketch != nil { pickable += model.children(of: child.id) }
+        for child in pickable {
             if child.content.image != nil { continue }   // underlays are never picked
             if let clip = env.clipZ, model.worldBounds(of: child.id).min.z >= clip { continue }
             if let hit = pickSubtree(child.id, model: model, ray: input.ray), best == nil || hit.t < best!.t {

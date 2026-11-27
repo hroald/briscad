@@ -23,6 +23,7 @@ import Foundation
 ///   briscadctl import-dxf <in.dxf> <out.briscad> [scale]       line work as underlay groups
 ///   briscadctl report <path.briscad> <out.pdf>  TEK17 compliance report
 ///   briscadctl cutlist <path.briscad> <out.pdf> cut list with nesting
+///   briscadctl sketch <path.briscad>            rough sketch solved to exact walls
 let args = CommandLine.arguments.dropFirst()
 guard let command = args.first else {
     print("usage: briscadctl sample|info <path.briscad>")
@@ -297,6 +298,35 @@ case "house":
     let wrapper = try ModelFile.write(houseModel())
     try wrapper.write(to: path, options: .atomic, originalContentsURL: nil)
     print("wrote \(path.path)")
+case "sketch":
+    guard let path else { print("missing path"); exit(2) }
+    // Rough clicks (as a user would make them), then exact lengths typed for some sides.
+    // The solver keeps lines horizontal/vertical and the walls follow the solved sketch.
+    var sketch = Sketch2D(baseZ: 0, wallThickness: 250, wallHeight: 2400, wallsAreExterior: true)
+    let p = [Vec2(0, 0), Vec2(8040, 60), Vec2(7980, 6050), Vec2(30, 5990)]
+    var ids: [UUID] = []
+    for i in 0..<4 { ids.append(sketch.addLine(from: p[i], to: p[(i + 1) % 4])) }
+    sketch.points[0] = Sketch2D.Point(id: sketch.points[0].id, position: .zero, fixed: true)
+    sketch.setLength(ids[0], 8000)
+    sketch.setLength(ids[1], 6000)
+    // A partition drawn roughly between the bottom and top walls, 3500 from the corner.
+    let partition = sketch.addLine(from: Vec2(3480, 20), to: Vec2(3520, 5970))
+    let pl = sketch.line(partition)!
+    sketch.constrainToLine(point: pl.a, tolerance: 150)
+    sketch.constrainToLine(point: pl.b, tolerance: 150)
+    sketch.setDistance(from: sketch.points[0].id, to: pl.a, 3500)
+    let solved = MainActor.assumeIsolated { SketchSolver.solve(sketch) }
+    print("løst: \(solved.converged), maks avvik \(String(format: "%.3f", solved.maxResidual)) mm")
+    var builder = TransactionBuilder.standalone(Model())
+    let sketchEntity = builder.insert(Entity(name: "Skisse", content: .parametric(.sketch(solved.sketch))))
+    for (i, var spec) in SketchGenerator.walls(from: solved.sketch).enumerated() {
+        if spec.closed { spec.openings.append(WallOpening(kind: .door, segment: 0, offset: 1000, width: 900, height: 2100, sill: 0)) }
+        builder.insert(Entity(name: "Vegg fra skisse \(i + 1)", content: .parametric(.wall(spec))), parent: sketchEntity)
+    }
+    for l in solved.sketch.lines { print("  linje \(String(format: "%.1f", solved.sketch.lineLength(l.id))) mm") }
+    let wrapper = try ModelFile.write(builder.model)
+    try wrapper.write(to: path, options: .atomic, originalContentsURL: nil)
+    print("wrote \(path.path)")
 case "sample":
     guard let path else { print("missing path"); exit(2) }
     let wrapper = try ModelFile.write(sampleModel())
@@ -305,7 +335,17 @@ case "sample":
 case "rooms":
     guard let path else { print("missing path"); exit(2) }
     let model = try ModelFile.read(FileWrapper(url: path))
+    let t0 = Date()
     let (rooms, results) = MainActor.assumeIsolated { FactsBuilder.evaluate(model) }
+    let t1 = Date()
+    _ = MainActor.assumeIsolated { model.detectRooms() }
+    let t2 = Date()
+    _ = MainActor.assumeIsolated { FactsBuilder.build(model) }
+    let t3 = Date()
+    _ = try? RuleSet.bundled(model.settings.compliance.ruleSet)
+    let t4 = Date()
+    print(String(format: "evaluert på %.0f ms (rom %.0f, fakta %.0f, regelsett %.0f)", t1.timeIntervalSince(t0) * 1000,
+                 t2.timeIntervalSince(t1) * 1000, t3.timeIntervalSince(t2) * 1000, t4.timeIntervalSince(t3) * 1000))
     for level in model.settings.sortedLevels {
         let mine = rooms.filter { abs($0.z - level.elevation) <= 50 }
         print("\(level.name) (z=\(Int(level.elevation))): \(mine.count) rom, netto \(String(format: "%.2f", mine.reduce(0) { $0 + $1.areaSquareMetres })) m², BRA \(String(format: "%.1f", model.grossInternalArea(level: level) / 1_000_000)) m²")

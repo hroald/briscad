@@ -44,6 +44,21 @@ public enum FactsBuilder {
             }
         }
 
+        // Wall face segments in world space, generated once (not once per room).
+        struct WallFaces { var z: Double; var height: Double; var midpoints: [Vec2] }
+        let wallFaces: [WallFaces] = walls.map { w in
+            let spec = w.content.wall!
+            let t = model.worldTransform(of: w.id)
+            let out = WallGenerator.generate(spec)
+            return WallFaces(z: t.apply(toPoint: Vec3(0, 0, spec.baseZ)).z, height: spec.height,
+                             midpoints: out.faceSegments.map { seg in
+                                 let mid = (seg.0 + seg.1) * 0.5
+                                 return t.apply(toPoint: Vec3(mid.x, mid.y, spec.baseZ)).xy
+                             })
+        }
+        var ceilingSamplers: [UUID: (Vec2) -> Double] = [:]
+        let hasRoofs = !model.roofs.isEmpty
+
         var storageArea = 0.0
         var roomNames: [String] = []
         for room in rooms {
@@ -56,18 +71,8 @@ public enum FactsBuilder {
 
             // Walls bounding the room: a face segment midpoint lies on the room boundary.
             var heights: [Double] = []
-            for w in walls {
-                let spec = w.content.wall!
-                let t = model.worldTransform(of: w.id)
-                let out = WallGenerator.generate(spec)
-                let wz = t.apply(toPoint: Vec3(0, 0, spec.baseZ)).z
-                guard abs(wz - room.z) <= 50 else { continue }
-                let touches = out.faceSegments.contains { seg in
-                    let mid = (seg.0 + seg.1) * 0.5
-                    let wm = t.apply(toPoint: Vec3(mid.x, mid.y, spec.baseZ)).xy
-                    return room.polygon.distanceToBoundary(wm) <= 1
-                }
-                if touches { heights.append(spec.height) }
+            for w in wallFaces where abs(w.z - room.z) <= 50 {
+                if w.midpoints.contains(where: { room.polygon.distanceToBoundary($0) <= 1 }) { heights.append(w.height) }
             }
             var height = heights.min() ?? 2400
             // Under a roof the ceiling slopes: report the height over the main part of the
@@ -75,7 +80,9 @@ public enum FactsBuilder {
             var usableFraction = 1.0
             var maxHeight = height
             let level = settings.level(at: room.z) ?? Level(name: "", elevation: room.z)
-            if !model.roofs.isEmpty {
+            if hasRoofs {
+                let ceiling: (Vec2) -> Double
+                if let c = ceilingSamplers[level.id] { ceiling = c } else { ceiling = model.ceilingHeightSampler(level: level); ceilingSamplers[level.id] = ceiling }
                 let (lo, hi) = room.polygon.bounds
                 let step = 150.0
                 var samples = 0, usable = 0
@@ -88,7 +95,7 @@ public enum FactsBuilder {
                         let q = Vec2(x, y)
                         if room.polygon.contains(q) {
                             samples += 1
-                            let h = model.ceilingHeight(at: q, level: level)
+                            let h = ceiling(q)
                             maxHeight = max(maxHeight, h)
                             if h >= 1900 { usable += 1; sumUsable += h }
                         }

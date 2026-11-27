@@ -271,23 +271,35 @@ public struct Model: Sendable, Equatable, Codable {
     /// Ceiling height above a world point on a level: the lowest roof underside over it,
     /// else the smallest height of walls on that level, else the level height.
     public func ceilingHeight(at p: Vec2, level: Level) -> Double {
-        var best: Double? = nil
-        for (roof, t) in roofs {
-            let local = t.inverse.apply(toPoint: Vec3(p.x, p.y, level.elevation))
-            guard let h = roof.height(at: local.xy) else { continue }
-            let worldZ = t.apply(toPoint: Vec3(local.x, local.y, roof.baseZ + h)).z
-            let clear = worldZ - level.elevation
-            if clear > 0, best == nil || clear < best! { best = clear }
-        }
-        if let best { return best }
+        ceilingHeightSampler(level: level)(p)
+    }
+
+    /// A closure answering `ceilingHeight(at:level:)` for many points: roofs, their inverse
+    /// transforms and the level's wall heights are gathered once instead of per sample.
+    public func ceilingHeightSampler(level: Level) -> (Vec2) -> Double {
+        let roofs = self.roofs.map { (spec: $0.spec, transform: $0.transform, inverse: $0.transform.inverse) }
         let heights = walls.filter { abs($0.transform.apply(toPoint: Vec3(0, 0, $0.spec.baseZ)).z - level.elevation) <= 50 }.map(\.spec.height)
-        return heights.min() ?? level.height
+        let fallback = heights.min() ?? level.height
+        let elevation = level.elevation
+        return { p in
+            var best: Double? = nil
+            for (roof, t, inv) in roofs {
+                let local = inv.apply(toPoint: Vec3(p.x, p.y, elevation))
+                guard let h = roof.height(at: local.xy) else { continue }
+                let worldZ = t.apply(toPoint: Vec3(local.x, local.y, roof.baseZ + h)).z
+                let clear = worldZ - elevation
+                if clear > 0, best == nil || clear < best! { best = clear }
+            }
+            return best ?? fallback
+        }
     }
 
     /// Gross internal area (BRA, NS 3940) of a level: the area inside the exterior walls'
     /// inner faces, counting only where the ceiling is at least 1.9 m high.
     public func grossInternalArea(level: Level) -> Double {
         var total = 0.0
+        let ceiling = ceilingHeightSampler(level: level)
+        let roofs = self.roofs
         for (spec, t) in walls where spec.isExterior && spec.closed {
             guard abs(t.apply(toPoint: Vec3(0, 0, spec.baseZ)).z - level.elevation) <= 50 else { continue }
             let out = WallGenerator.generate(spec)
@@ -308,7 +320,7 @@ public struct Model: Sendable, Equatable, Codable {
                         let q = Vec2(x, y)
                         if poly.contains(q) {
                             inside += 1
-                            if ceilingHeight(at: q, level: level) >= 1900 { count += 1 }
+                            if ceiling(q) >= 1900 { count += 1 }
                         }
                         x += step
                     }

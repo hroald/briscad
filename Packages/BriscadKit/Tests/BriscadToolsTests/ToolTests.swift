@@ -310,3 +310,60 @@ struct Harness {
         #expect(h.env.selection.count == 1)
     }
 }
+
+
+@Suite @MainActor struct SketchToolTests {
+    @Test func roughRectangleBecomesExactWalls() {
+        let h = Harness()
+        h.env.defaults.wallType = .exterior
+        h.env.setTool(.sketch)
+        // Rough clicks, then exact lengths typed for the first two sides.
+        h.click(1000, 1000)
+        h.env.handle(.move(h.input(4900, 1040)))
+        h.env.handle(.typed("4000"))
+        h.env.handle(.move(h.input(5030, 3900)))
+        h.env.handle(.typed("3000"))
+        h.click(1050, 4020)
+        h.click(1000, 1000)
+        h.env.handle(.key(.enter, []))
+        let sketch = h.env.model.allEntities.first { $0.content.sketch != nil }!
+        let s = sketch.content.sketch!
+        #expect(s.lines.count == 4)
+        #expect(s.chains().first?.closed == true)
+        let walls = h.env.model.children(of: sketch.id).filter { $0.content.wall != nil }
+        #expect(walls.count == 1)
+        let w = walls[0].content.wall!
+        #expect(w.closed && w.isExterior)
+        #expect(abs(w.segmentLength(0) - 4000) < 0.1)
+        #expect(abs(w.segmentLength(1) - 3000) < 0.1)
+        #expect(abs(w.segmentLength(2) - 4000) < 0.1)
+        #expect(h.env.model.detectRooms().count == 1)
+        // Change a length in the inspector: the wall follows and the room area updates.
+        let l0 = s.lines[0].id
+        SketchWalls.update(h.env, entity: sketch.id) { $0.setLength(l0, 6000) }
+        let w2 = h.env.model.children(of: sketch.id).first { $0.content.wall != nil }!.content.wall!
+        #expect(abs(w2.segmentLength(0) - 6000) < 0.1)
+        #expect(abs(w2.segmentLength(2) - 6000) < 0.1)
+    }
+
+    @Test func partitionSnapsToWallsAndTakesTypedDistance() {
+        let h = Harness()
+        h.env.setTool(.sketch)
+        h.click(0, 0); h.click(8000, 0); h.click(8000, 6000); h.click(0, 6000); h.click(0, 0)
+        h.env.handle(.key(.enter, []))
+        // Start a partition by clicking roughly on the bottom wall, type its distance from the corner,
+        // then end it roughly on the top wall.
+        h.click(3480, 30)
+        h.env.handle(.typed("3500"))
+        h.click(3520, 5960)
+        h.env.handle(.key(.enter, []))
+        let sketch = h.env.model.allEntities.first { $0.content.sketch != nil }!.content.sketch!
+        #expect(sketch.lines.count == 5)
+        let part = sketch.lines[4]
+        let a = sketch.position(part.a), b = sketch.position(part.b)
+        #expect(abs(a.x - 3500) < 0.1 && abs(a.y) < 0.1)
+        #expect(abs(b.x - 3500) < 0.1 && abs(b.y - 6000) < 0.1)
+        let rooms = h.env.model.detectRooms()
+        #expect(rooms.count == 2)
+    }
+}

@@ -61,6 +61,15 @@ struct ToolOptionsBar: View {
                 presets(["300": (300, 0), "400": (400, 0), "500": (500, 0), "600": (600, 0), "800": (800, 0), "900": (900, 0), "1000": (1000, 0), "1200": (1200, 0)]) { w, _ in
                     env.defaults.cabinetWidth = w
                 }
+            case .sketch:
+                Picker("Vegg", selection: $env.defaults.wallType) {
+                    ForEach(WallType.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 200)
+                OptionLength("Tykkelse", value: env.defaults.wallThickness) { env.defaults.wallThickness = max(10, $0) }
+                OptionLength("Høyde", value: env.defaults.wallHeight) { env.defaults.wallHeight = max(10, $0) }
+                Toggle("Vegger følger skissen", isOn: $env.defaults.sketchAutoWalls)
             case .paint:
                 Text("Farge").foregroundStyle(.secondary)
                 ForEach(Array(palette.enumerated()), id: \.offset) { _, c in

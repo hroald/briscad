@@ -38,9 +38,12 @@ public struct Sketch2D: Codable, Sendable, Equatable, Hashable {
         /// Angle from the first line's direction to the second, degrees.
         case angle(UUID, UUID, degrees: Double)
         case equalLength(UUID, UUID)
+        /// The point lies on the infinite line through the given sketch line.
+        case pointOnLine(point: UUID, line: UUID)
 
         public var title: String {
             switch self {
+            case .pointOnLine: "Punkt på linje"
             case .horizontal: "Horisontal"
             case .vertical: "Vertikal"
             case .length(_, let v): "Lengde \(Int(v.rounded()))"
@@ -54,7 +57,7 @@ public struct Sketch2D: Codable, Sendable, Equatable, Hashable {
 
         public var lines: [UUID] {
             switch self {
-            case .horizontal(let l), .vertical(let l), .length(let l, _): [l]
+            case .horizontal(let l), .vertical(let l), .length(let l, _), .pointOnLine(_, let l): [l]
             case .parallel(let a, let b), .perpendicular(let a, let b), .angle(let a, let b, _), .equalLength(let a, let b): [a, b]
             case .distance: []
             }
@@ -124,8 +127,56 @@ public struct Sketch2D: Codable, Sendable, Equatable, Hashable {
     public mutating func removeLine(_ id: UUID) {
         lines.removeAll { $0.id == id }
         constraints.removeAll { $0.lines.contains(id) }
+        pruneUnusedPoints()
+    }
+
+    /// Drops points no line uses (and constraints that referred to them).
+    public mutating func pruneUnusedPoints() {
         let used = Set(lines.flatMap { [$0.a, $0.b] })
         points.removeAll { !used.contains($0.id) }
+        let ids = Set(points.map(\.id))
+        constraints.removeAll { c in
+            switch c {
+            case .distance(let a, let b, _): !ids.contains(a) || !ids.contains(b)
+            case .pointOnLine(let p, _): !ids.contains(p)
+            default: false
+            }
+        }
+    }
+
+    /// If the point lies within `tolerance` of a line it does not belong to, moves it onto
+    /// that line and constrains it to stay there. Returns the line.
+    @discardableResult
+    public mutating func constrainToLine(point id: UUID, tolerance: Double) -> UUID? {
+        guard let i = points.firstIndex(where: { $0.id == id }) else { return nil }
+        let p = points[i].position
+        var best: (line: Line, proj: Vec2, dist: Double)? = nil
+        for l in lines where l.a != id && l.b != id {
+            let a = position(l.a), b = position(l.b)
+            let d = b - a
+            guard d.length > 1 else { continue }
+            let t = min(max((p - a).dot(d) / d.dot(d), 0), 1)
+            let q = a + d * t
+            let dist = q.distance(to: p)
+            if dist <= tolerance, dist < (best?.dist ?? .infinity) { best = (l, q, dist) }
+        }
+        guard let best else { return nil }
+        points[i].position = best.proj
+        if !constraints.contains(.pointOnLine(point: id, line: best.line.id)) {
+            constraints.append(.pointOnLine(point: id, line: best.line.id))
+        }
+        return best.line.id
+    }
+
+    /// Nearest endpoint of a line to a point (for "distance from the corner" dimensions).
+    public func nearestEndpoint(of lineID: UUID, to p: Vec2) -> UUID? {
+        guard let l = line(lineID) else { return nil }
+        return position(l.a).distance(to: p) <= position(l.b).distance(to: p) ? l.a : l.b
+    }
+
+    public mutating func setDistance(from a: UUID, to b: UUID, _ value: Double) {
+        constraints.removeAll { if case .distance(let x, let y, _) = $0 { return Set([x, y]) == Set([a, b]) } else { return false } }
+        constraints.append(.distance(from: a, to: b, value: value))
     }
 
     /// Lines ordered into connected chains (open polylines or closed loops).
@@ -260,6 +311,8 @@ public enum SketchSolver {
                 }
             case .equalLength(let a, let b):
                 if let d1 = dir(a), let d2 = dir(b) { out.append(d1.length - d2.length) }
+            case .pointOnLine(let p, let l):
+                if let line = s.line(l), let d = dir(l) { out.append(d.cross(s.position(p) - s.position(line.a)) / max(1, d.length)) }
             }
         }
         return out

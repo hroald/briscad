@@ -8,7 +8,7 @@ import Observation
 import simd
 
 public enum ToolID: String, CaseIterable, Sendable, Identifiable {
-    case select, orbit, line, rectangle, pushPull, move, rotate, eraser, paint, tape, wall, door, window, stair, cabinet, calibrate
+    case select, orbit, line, rectangle, pushPull, move, rotate, eraser, paint, tape, wall, door, window, stair, cabinet, calibrate, sketch
     public var id: String { rawValue }
 
     public var title: String {
@@ -29,6 +29,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .stair: "Trapp"
         case .cabinet: "Skap"
         case .calibrate: "Kalibrer"
+        case .sketch: "Skisse"
         }
     }
 
@@ -50,12 +51,13 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .stair: "t"
         case .cabinet: "k"
         case .calibrate: "c"
+        case .sketch: "s"
         }
     }
 
     /// Drawing tools vs. building tools, for the toolbar.
     public var isArchitectural: Bool {
-        switch self { case .wall, .door, .window, .stair, .cabinet: true; default: false }
+        switch self { case .wall, .door, .window, .stair, .cabinet, .sketch: true; default: false }
     }
 
     @MainActor func makeTool() -> Tool {
@@ -76,6 +78,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .stair: StairTool()
         case .cabinet: CabinetTool()
         case .calibrate: CalibrateTool()
+        case .sketch: SketchTool()
         }
     }
 }
@@ -101,6 +104,8 @@ public struct BuildingDefaults: Sendable, Equatable {
     public var cabinetKind: CabinetSpec.Kind = .base
     public var cabinetWidth: Double = 600
     public var paintColor: SIMD4<Float> = SIMD4(0.85, 0.80, 0.70, 1)
+    /// Sketch tool: regenerate walls from the sketch after every change.
+    public var sketchAutoWalls = true
     /// Tape tool: create a dimension object instead of just measuring.
     public var tapeCreatesDimension = true
     public var dimensionOffset: Double = 400

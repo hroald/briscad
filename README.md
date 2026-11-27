@@ -37,13 +37,21 @@ swift run briscadctl plan   house.briscad plan.pdf # floor plans, one page per l
 swift run briscadctl dxf    house.briscad plan     # plan-1.dxf, plan-2.dxf, …
 swift run briscadctl report house.briscad tek17.pdf
 swift run briscadctl cutlist house.briscad kapp.pdf
+swift run briscadctl sketch sketch.briscad         # rough sketch solved to exact walls
 ```
 
 ## Using the app
 
 - Tools: Space select, L line, R rectangle, P push/pull, M move, E eraser, B paint,
-  Q tape measure; W wall, D door, V window, T stair, K cabinet. Type a value and press
-  Return to give the current tool an exact length (`2400`, `2.4m`, `600;400`).
+  Q tape measure; W wall, D door, V window, T stair, K cabinet, S sketch. Type a value
+  and press Return to give the current tool an exact length (`2400`, `2.4m`, `600;400`).
+- Sketch (S), Fusion style: click points roughly; nearly horizontal or vertical lines get
+  that constraint, a typed value dimensions the last line (or the one you are about to
+  draw), and the whole sketch is re-solved. A chain started on an existing sketch line
+  stays on it; type a value right after that first click to set its distance from the
+  nearest corner. Walls follow the sketch on every change ("Vegger følger skissen");
+  doors and windows placed on them survive re-solving. The sketch's inspector lists every
+  line with a lock for dimensioned lengths and lets you remove constraints.
 - Navigation: with the select tool (Space) or the orbit tool (O) a plain drag orbits;
   right-drag and control-drag orbit in any tool; option-drag, shift-right-drag or
   shift-scroll pan; scroll or pinch zooms; control-scroll orbits on a trackpad; "Plan"

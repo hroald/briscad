@@ -27,9 +27,12 @@ struct ContentView: View {
     }
 
     private var doc: Document { document.document }
+    @State private var analysisCache = AnalysisCache()
 
     var body: some View {
-        let analysis = FactsBuilder.evaluate(doc.model)
+        // Room detection and rule evaluation take hundreds of milliseconds on a real house;
+        // only redo them when the model changed, never per mouse move or orbit step.
+        let analysis = analysisCache.analysis(for: doc.model, generation: doc.generation)
         HSplitView {
             VStack(spacing: 0) {
                 ToolOptionsBar(env: env)
@@ -70,7 +73,7 @@ struct ContentView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .help("W vegg, D dør, V vindu, T trapp, K skap, C kalibrer")
+                .help("W vegg, D dør, V vindu, T trapp, K skap, S skisse, C kalibrer")
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 LevelPicker(env: env, editor: editor)
@@ -113,6 +116,7 @@ struct ContentView: View {
         case .stair: "stairs"
         case .cabinet: "cabinet"
         case .calibrate: "scope"
+        case .sketch: "pencil.and.ruler"
         }
     }
 }
@@ -143,5 +147,21 @@ private struct StatusBar: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(.bar)
+    }
+}
+
+
+/// Memoises `FactsBuilder.evaluate` per document generation.
+@MainActor
+final class AnalysisCache {
+    private var generation = Int.min
+    private var cached: (rooms: [DetectedRoom], results: [RuleResult]) = ([], [])
+
+    func analysis(for model: Model, generation: Int) -> (rooms: [DetectedRoom], results: [RuleResult]) {
+        if generation != self.generation {
+            cached = FactsBuilder.evaluate(model)
+            self.generation = generation
+        }
+        return cached
     }
 }

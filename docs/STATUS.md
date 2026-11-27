@@ -37,10 +37,16 @@ Updated 2026-11-27 (overnight session). All items below are built, tested and co
   USDA/USDZ with an own writer; facades and sections as PDF; door and window schedule.
 - **Winder stairs** (L-shaped with three winders), used for the house's main stair.
 - Mesh cache for parametric objects; UI strings in Norwegian.
+- **Constraint sketches** (`Sketch2D`, Levenberg–Marquardt `SketchSolver`): horizontal,
+  vertical, length, distance, parallel, perpendicular, angle, equal length, point on line.
+  Sketch tool (S) with automatic constraints and typed driving dimensions; walls generated
+  from the sketch's chains and regenerated on every change, openings kept by sketch line.
+- Room detection and TEK17 evaluation memoised per document change (was recomputed on
+  every mouse move; the facts builder itself went from ~860 ms to ~50 ms on the house).
 
 ## Not yet
 
-- Vector PDF underlay import; constraint sketches with driving dimensions.
+- Vector PDF underlay import; sketch arcs/circles and dragging sketch points.
 - Cabinet-run elevations with codes (sections cover the geometry).
 - SKP and IFC export; spiral stairs; openings that cross a wall corner.
 - Materials with textures; shadows; styles beyond shaded-with-edges.
@@ -48,7 +54,7 @@ Updated 2026-11-27 (overnight session). All items below are built, tested and co
 
 ## Verification
 
-- `swift test` in `Packages/BriscadKit`: 120 tests across 27 suites, including fuzz tests
+- `swift test` in `Packages/BriscadKit`: 125 tests across 29 suites, including fuzz tests
   of the sketch kernel.
 - `briscadctl rooms/plan/report/cutlist` on the reference house produce the expected
   rooms, areas, drawings and reports (PDFs rendered and inspected).
