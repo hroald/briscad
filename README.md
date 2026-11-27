@@ -53,7 +53,11 @@ swift run briscadctl cutlist house.briscad kapp.pdf
   the active floor so you look into the plan. The cut height is in the options bar.
 - Inspector tabs: Objekter (tree and properties), Rom (name and use each room),
   Kontroll (TEK17 results), Mengder (cut list, nesting, CSV export).
-- File › Eksporter: plans as PDF or DXF, TEK17 report, cut list with nesting diagrams.
+- File › Importer underlag: an image, a PDF page (rasterised) or a DXF (line work per
+  layer, snappable). Calibrate (C) scales an image underlay by two points and a typed
+  distance.
+- File › Eksporter: plans as PDF or DXF, facades, 3D model (OBJ, USDZ, STL), TEK17
+  report, cut list with nesting diagrams.
 
 Rule values in `Packages/BriscadKit/Sources/BriscadRules/Rules/tek17.json` are marked
 `verify: true`; they must be checked against the current regulation before use in an

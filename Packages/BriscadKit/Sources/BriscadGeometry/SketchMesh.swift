@@ -315,6 +315,28 @@ public struct SketchMesh: Sendable, Equatable {
         return created
     }
 
+    /// Adds many edges at once without splitting or face formation: vertices within
+    /// tolerance are merged through a grid hash. For imported line work.
+    public mutating func addEdges(_ segments: [(Vec3, Vec3)]) {
+        var grid: [SIMD3<Int>: [VertexID]] = [:]
+        let cell = Tolerance.length * 4
+        func key(_ p: Vec3) -> SIMD3<Int> { SIMD3(Int((p.x / cell).rounded(.down)), Int((p.y / cell).rounded(.down)), Int((p.z / cell).rounded(.down))) }
+        for (id, p) in vertices { grid[key(p), default: []].append(id) }
+        func vertex(_ p: Vec3) -> VertexID {
+            let k = key(p)
+            for dx in -1...1 { for dy in -1...1 { for dz in -1...1 {
+                for id in grid[SIMD3(k.x + dx, k.y + dy, k.z + dz)] ?? [] where vertices[id]!.isApproximately(p) { return id }
+            } } }
+            let id = createVertex(p)
+            grid[k, default: []].append(id)
+            return id
+        }
+        for (a, b) in segments {
+            let va = vertex(a), vb = vertex(b)
+            if va != vb { _ = createEdge(va, vb) }
+        }
+    }
+
     /// Draws a closed polyline. Returns the edges.
     @discardableResult
     public mutating func addPolygon(_ points: [Vec3]) -> [EdgeID] {

@@ -38,11 +38,16 @@ public enum Picker {
         if let (v, _, wp) = bestVertex {
             return PickHit(kind: .vertex, entity: context, vertex: v, edge: nil, face: nil, point: wp, t: input.ray.closestParameter(to: wp))
         }
-        // Snap points of child entities (box corners, wall corners).
+        // Snap points of child entities (box corners, wall corners) and the vertices of
+        // child groups' line work (imported drawings), within a sane count.
         var bestSnap: (EntityID, Double, Vec3)? = nil
         for child in model.children(of: context) {
             let cw = model.worldTransform(of: child.id)
-            for p in child.content.snapPoints() {
+            var candidates = child.content.snapPoints()
+            if child.content.isGroup, child.geometry.vertices.count <= 20_000 {
+                candidates += child.geometry.vertices.values
+            }
+            for p in candidates {
                 let wp = cw.apply(toPoint: p)
                 guard let s = env.project(wp) else { continue }
                 let d = s.distance(to: input.screen)

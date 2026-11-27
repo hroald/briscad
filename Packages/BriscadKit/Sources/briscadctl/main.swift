@@ -20,6 +20,7 @@ import Foundation
 ///   briscadctl facades <path.briscad> <out.pdf> four facades
 ///   briscadctl section <path.briscad> <out.pdf> <north|south|east|west> <distance-mm>
 ///   briscadctl export <path.briscad> <out.obj|usdz|usda|stl>  3D mesh export
+///   briscadctl import-dxf <in.dxf> <out.briscad> [scale]       line work as underlay groups
 ///   briscadctl report <path.briscad> <out.pdf>  TEK17 compliance report
 ///   briscadctl cutlist <path.briscad> <out.pdf> cut list with nesting
 let args = CommandLine.arguments.dropFirst()
@@ -351,6 +352,17 @@ case "section":
     let page = ElevationDrawing.section(for: model, direction: dir, at: dist, title: "Snitt (\(dir.title.lowercased()), \(Int(dist)) mm)", options: options)
     try PDFExporter.write([page], to: URL(fileURLWithPath: rest[0]))
     print("wrote \(rest[0])")
+case "import-dxf":
+    let rest = Array(args.dropFirst(2))
+    guard let path, let out = rest.first else { print("usage: briscadctl import-dxf <in.dxf> <out.briscad> [scale]"); exit(2) }
+    let scale = rest.count > 1 ? Double(rest[1]) ?? 1 : 1
+    let drawing = DXFImporter.parse(try String(contentsOf: path, encoding: .utf8))
+    var model = Model()
+    var b = TransactionBuilder.standalone(model)
+    for e in DXFImporter.entities(for: drawing, scale: scale) { b.insert(e) }
+    model = b.model
+    try ModelFile.write(model).write(to: URL(fileURLWithPath: out), options: .atomic, originalContentsURL: nil)
+    print("imported \(drawing.segments.count) segments on \(drawing.layers.count) layers → \(out)")
 case "export":
     guard let path, let out = args.dropFirst(2).first else { print("usage: briscadctl export <in.briscad> <out.obj|usdz>"); exit(2) }
     let model = try ModelFile.read(FileWrapper(url: path))

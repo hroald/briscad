@@ -86,10 +86,21 @@ struct BriscadApp: App {
     private func importUnderlay() {
         guard let env = focusedEnvironment else { return }
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.png, .jpeg, .tiff, .heic, .pdf]
+        panel.allowedContentTypes = [.png, .jpeg, .tiff, .heic, .pdf, UTType(filenameExtension: "dxf") ?? .data]
         panel.allowsMultipleSelection = false
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
+            if url.pathExtension.lowercased() == "dxf" {
+                guard let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+                let drawing = DXFImporter.parse(text)
+                let z = env.activeLevel.elevation
+                let entities = DXFImporter.entities(for: drawing, z: z, namePrefix: "DXF \(url.deletingPathExtension().lastPathComponent)")
+                let ctx = env.context
+                env.document.perform("Import DXF") { tx in for e in entities { tx.insert(e, parent: ctx) } }
+                env.selection = Set(entities.map { .entity($0.id) })
+                env.status = "Imported \(drawing.segments.count) segments on \(drawing.layers.count) layers. Use Calibrate (C) if the scale is wrong."
+                return
+            }
             let dpi = 150.0
             var pngData: Data?
             var pixelSize = (0, 0)
