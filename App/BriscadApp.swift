@@ -47,7 +47,11 @@ struct BriscadApp: App {
                     let lists = SkirtingBuilder.skirtings(for: env.model, z: z)
                     let root = env.model.rootID
                     env.document.perform("Gulvlister") { tx in
-                        for (name, spec) in lists { tx.insert(Entity(name: name, content: .parametric(.skirting(spec))), parent: root) }
+                        for (name, spec, anchor) in lists {
+                            var e = Entity(name: name, content: .parametric(.skirting(spec)))
+                            e.links.roomAnchor = anchor
+                            tx.insert(e, parent: root)
+                        }
                     }
                 }
                 .disabled(focusedEnvironment == nil)
@@ -62,6 +66,11 @@ struct BriscadApp: App {
                 .disabled(focusedEnvironment == nil)
                 Button("Velg ingen") { focusedEnvironment?.selection.removeAll() }
                     .keyboardShortcut("a", modifiers: [.command, .shift])
+                Button("Lag komponent") { focusedEnvironment?.setComponent() }
+                    .keyboardShortcut("g", modifiers: [.command, .option])
+                    .disabled(focusedEnvironment?.selection.entities.isEmpty ?? true)
+                Button("Gjør unik") { focusedEnvironment?.setComponent(makeUnique: true) }
+                    .disabled(focusedEnvironment?.selection.entities.isEmpty ?? true)
                 Button("Dupliser") { focusedEnvironment?.duplicateSelection(offset: Vec3(500, 500, 0)) }
                     .keyboardShortcut("d", modifiers: [.command])
                     .disabled(focusedEnvironment?.selection.entities.isEmpty ?? true)

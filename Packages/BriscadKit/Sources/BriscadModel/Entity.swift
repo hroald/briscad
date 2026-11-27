@@ -126,6 +126,8 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
     public var materials: [Int: String] = [:]
     /// Tag (layer) the entity is on; nil is untagged and always drawn.
     public var tag: UUID?
+    /// Links to other objects: component definition, host and the room it was derived from.
+    public var links = EntityLinks()
 
     public init(
         id: EntityID = EntityID(),
@@ -152,7 +154,7 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
         return m.isEmpty ? nil : m
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, parent, children, transform, content, geometry, color, materials, tag }
+    private enum CodingKeys: String, CodingKey { case id, name, parent, children, transform, content, geometry, color, materials, tag, links }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -170,6 +172,7 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
             for (k, v) in m { if let slot = Int(k) { materials[slot] = v } }
         }
         tag = try c.decodeIfPresent(UUID.self, forKey: .tag)
+        links = try c.decodeIfPresent(EntityLinks.self, forKey: .links) ?? EntityLinks()
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -183,6 +186,7 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
         if !geometry.isEmpty { try c.encode(geometry, forKey: .geometry) }
         if let color { try c.encode([color.x, color.y, color.z, color.w], forKey: .color) }
         try c.encodeIfPresent(tag, forKey: .tag)
+        if links != EntityLinks() { try c.encode(links, forKey: .links) }
         if !materials.isEmpty { try c.encode(Dictionary(uniqueKeysWithValues: materials.map { (String($0.key), $0.value) }), forKey: .materials) }
     }
 
@@ -256,5 +260,23 @@ extension EntityContent {
             }
         default: return "plaster-white"
         }
+    }
+}
+
+
+/// How an entity depends on others.
+public struct EntityLinks: Sendable, Equatable, Codable, Hashable {
+    /// Instances of one component share content, sketch geometry, colour and materials:
+    /// editing one edits them all.
+    public var componentID: UUID?
+    /// The object this one hangs on (a cabinet on a wall): it moves when the host moves.
+    public var host: EntityID?
+    /// A finish or skirting derived from the room at this point (x, y, floor z): it is
+    /// rebuilt when the walls change.
+    public var roomAnchor: Vec3?
+    public init(componentID: UUID? = nil, host: EntityID? = nil, roomAnchor: Vec3? = nil) {
+        self.componentID = componentID
+        self.host = host
+        self.roomAnchor = roomAnchor
     }
 }

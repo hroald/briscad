@@ -12,6 +12,8 @@ import Foundation
 public final class CabinetTool: Tool {
     public let id = ToolID.cabinet
     private var candidate: (spec: CabinetSpec, transform: Transform)?
+    /// The wall the candidate stands against: the cabinet will move with it.
+    private var hostWall: EntityID?
 
     public init() {}
 
@@ -26,7 +28,8 @@ public final class CabinetTool: Tool {
             update(env, input)
             guard let c = candidate else { return }
             let count = env.model.allEntities.filter { $0.content.cabinet != nil }.count
-            let entity = Entity(name: "\(c.spec.kind.title) \(count + 1)", transform: c.transform, content: .parametric(.cabinet(c.spec)))
+            var entity = Entity(name: "\(c.spec.kind.title) \(count + 1)", transform: c.transform, content: .parametric(.cabinet(c.spec)))
+            entity.links.host = hostWall
             let ctx = env.context
             env.document.perform("Cabinet") { tx in tx.insert(entity, parent: ctx) }
             env.selection = [.entity(entity.id)]
@@ -43,12 +46,14 @@ public final class CabinetTool: Tool {
         var spec = CabinetSpec(kind: d.cabinetKind, width: d.cabinetWidth)
         spec.baseZ = 0
         let snap = Inference.snap(input, in: env)
+        hostWall = nil
         let level = env.activeLevel.elevation
         var origin = Vec3(snap.point.x, snap.point.y, level)
         var angle = 0.0     // cabinet front faces −y in local space; rotate so the back meets the wall
 
         // Wall under the cursor (or the one the snapped point lies on).
         if let hit = snap.hit, let wallEntity = env.model[hit.entity], let wall = wallEntity.content.wall {
+            hostWall = wallEntity.id
             let world = env.model.worldTransform(of: hit.entity)
             let local = world.inverse.apply(toPoint: hit.point)
             if let loc = WallGenerator.locate(local.xy, on: wall) {

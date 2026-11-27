@@ -167,6 +167,17 @@ public enum KitchenBuilder {
                 tx.insert(splash, parent: runGroup)
             }
         }
+        // Tall cabinets at the open end of a wall run get a full-height end panel on that side.
+        if !run.wantsEndPanels {
+            if let first = run.items.first?.spec, first.kind.isTall {
+                let p = CabinetSpec(kind: .endPanel, width: 19, depth: first.depth, height: first.height)
+                place("Dekkside høyskap", p, at: -19, inset: 0, materials: baseMaterials)
+            }
+            if let last = run.items.last?.spec, last.kind.isTall {
+                let p = CabinetSpec(kind: .endPanel, width: 19, depth: last.depth, height: last.height)
+                place("Dekkside høyskap", p, at: offset, inset: 0, materials: baseMaterials)
+            }
+        }
         // Wall cabinets, backs on the same line as the base cabinets' backs.
         var wx = run.wallFrom
         let depthOfRun = run.items.map(\.spec.depth).max() ?? 580

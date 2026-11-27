@@ -245,6 +245,21 @@ public final class ToolEnvironment {
         activeTool.handle(event, self)
     }
 
+    /// Turns the selected entities into instances of one new component each (copies made
+    /// afterwards share it), or with `makeUnique`, detaches them from their component.
+    public func setComponent(makeUnique: Bool = false) {
+        let ids = selection.entities
+        guard !ids.isEmpty else { return }
+        let model = self.model
+        document.perform(makeUnique ? "Gjør unik" : "Lag komponent") { tx in
+            for id in ids {
+                guard var links = model[id]?.links else { continue }
+                links.componentID = makeUnique ? nil : UUID()
+                tx.setLinks(id, links)
+            }
+        }
+    }
+
     /// Duplicates the selected entities in place (offset by nothing; use Move to place).
     @discardableResult
     public func duplicateSelection(offset: Vec3 = .zero) -> Set<SelectionItem> {
@@ -258,12 +273,17 @@ public final class ToolEnvironment {
                 let copy = Entity(name: e.name, transform: Transform.translation(offset) * e.transform, content: e.content, geometry: e.geometry)
                 var c = copy
                 c.color = e.color
+                c.materials = e.materials
+                c.tag = e.tag
+                c.links = EntityLinks(componentID: e.links.componentID, host: e.links.host)   // copies stay instances of the component
                 tx.insert(c, parent: e.parent ?? model.rootID)
                 copies.insert(.entity(c.id))
                 // Children of groups are copied one level deep.
                 for child in model.children(of: id) {
                     var cc = Entity(name: child.name, transform: child.transform, content: child.content, geometry: child.geometry)
                     cc.color = child.color
+                    cc.materials = child.materials
+                    cc.links = EntityLinks(componentID: child.links.componentID)
                     tx.insert(cc, parent: c.id)
                 }
             }

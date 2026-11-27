@@ -6,7 +6,7 @@ import Foundation
 /// Skirting boards around detected rooms, with gaps where doors are.
 public enum SkirtingBuilder {
     /// One skirting spec per room on the given floor (world coordinates).
-    public static func skirtings(for model: Model, z: Double, height: Double = 58, thickness: Double = 12) -> [(name: String, spec: SkirtingSpec)] {
+    public static func skirtings(for model: Model, z: Double, height: Double = 58, thickness: Double = 12) -> [(name: String, spec: SkirtingSpec, anchor: Vec3)] {
         let rooms = model.detectRooms().filter { abs($0.z - z) <= 50 }
         // Door openings as world plan segments across the wall.
         var doors: [(Vec2, Vec2, Double)] = []
@@ -20,7 +20,7 @@ public enum SkirtingBuilder {
                 doors.append((t.apply(toPoint: Vec3(p0.x, p0.y, w.baseZ)).xy, t.apply(toPoint: Vec3(p1.x, p1.y, w.baseZ)).xy, w.thickness))
             }
         }
-        var out: [(String, SkirtingSpec)] = []
+        var out: [(String, SkirtingSpec, Vec3)] = []
         for room in rooms {
             var ring = room.polygon.outer
             if Polygon2.signedArea(ring) < 0 { ring.reverse() }      // anticlockwise: the room is on the left
@@ -42,8 +42,17 @@ public enum SkirtingBuilder {
                 s0 += len
             }
             let ann = model.settings.annotation(for: room.polygon, z: room.z)
-            out.append(("Gulvlister \(ann?.name ?? "rom \(room.id + 1)")", SkirtingSpec(path: ring, closed: true, baseZ: room.z, height: height, thickness: thickness, gaps: gaps)))
+            out.append(("Gulvlister \(ann?.name ?? "rom \(room.id + 1)")", SkirtingSpec(path: ring, closed: true, baseZ: room.z, height: height, thickness: thickness, gaps: gaps),
+                        Vec3(room.labelPoint.x, room.labelPoint.y, room.z)))
         }
         return out
+    }
+
+    /// Skirting for the one room containing `point` on the floor at `z`.
+    public static func skirting(for model: Model, at point: Vec2, z: Double, height: Double = 58, thickness: Double = 12) -> SkirtingSpec? {
+        let rooms = model.detectRooms().filter { abs($0.z - z) <= 50 }
+        guard let room = rooms.first(where: { $0.polygon.contains(point) }) else { return nil }
+        return skirtings(for: model, z: z, height: height, thickness: thickness)
+            .first { r in Polygon2(outer: r.spec.path).contains(room.labelPoint) || r.spec.path.count == room.polygon.outer.count && Polygon2(outer: r.spec.path).area - room.polygon.area < 1 }?.spec
     }
 }

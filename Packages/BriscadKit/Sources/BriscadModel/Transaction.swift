@@ -15,6 +15,7 @@ public enum Change: Sendable, Equatable {
     case setMaterial(EntityID, slot: Int, old: String?, new: String?)
     case setAsset(name: String, old: Data?, new: Data?)
     case setTag(EntityID, old: UUID?, new: UUID?)
+    case setLinks(EntityID, old: EntityLinks, new: EntityLinks)
 
     public var inverse: Change {
         switch self {
@@ -29,6 +30,7 @@ public enum Change: Sendable, Equatable {
         case .setMaterial(let id, let slot, let o, let n): .setMaterial(id, slot: slot, old: n, new: o)
         case .setAsset(let name, let o, let n): .setAsset(name: name, old: n, new: o)
         case .setTag(let id, let o, let n): .setTag(id, old: n, new: o)
+        case .setLinks(let id, let o, let n): .setLinks(id, old: n, new: o)
         }
     }
 
@@ -58,6 +60,8 @@ public enum Change: Sendable, Equatable {
             model.assets[name] = n
         case .setTag(let id, _, let n):
             model.update(id) { $0.tag = n }
+        case .setLinks(let id, _, let n):
+            model.update(id) { $0.links = n }
         }
     }
 }
@@ -134,11 +138,24 @@ public struct TransactionBuilder: ~Copyable {
     public mutating func setContent(_ id: EntityID, _ new: EntityContent) {
         guard let e = model[id], e.content != new else { return }
         record(.setContent(id, old: e.content, new: new))
+        for other in instances(of: id) where other.content != new { record(.setContent(other.id, old: other.content, new: new)) }
     }
 
     public mutating func setGeometry(_ id: EntityID, _ new: SketchMesh) {
         guard let e = model[id], e.geometry != new else { return }
         record(.setGeometry(id, old: e.geometry, new: new))
+        for other in instances(of: id) where other.geometry != new { record(.setGeometry(other.id, old: other.geometry, new: new)) }
+    }
+
+    public mutating func setLinks(_ id: EntityID, _ new: EntityLinks) {
+        guard let e = model[id], e.links != new else { return }
+        record(.setLinks(id, old: e.links, new: new))
+    }
+
+    /// Other instances of the component `id` belongs to.
+    func instances(of id: EntityID) -> [Entity] {
+        guard let c = model[id]?.links.componentID else { return [] }
+        return model.allEntities.filter { $0.id != id && $0.links.componentID == c }
     }
 
     public mutating func setAsset(_ name: String, _ data: Data?) {
@@ -154,11 +171,13 @@ public struct TransactionBuilder: ~Copyable {
     public mutating func setColor(_ id: EntityID, _ new: SIMD4<Float>?) {
         guard let e = model[id], e.color != new else { return }
         record(.setColor(id, old: e.color, new: new))
+        for other in instances(of: id) where other.color != new { record(.setColor(other.id, old: other.color, new: new)) }
     }
 
     public mutating func setMaterial(_ id: EntityID, slot: Int, _ new: String?) {
         guard let e = model[id], e.materials[slot] != new else { return }
         record(.setMaterial(id, slot: slot, old: e.materials[slot], new: new))
+        for other in instances(of: id) where other.materials[slot] != new { record(.setMaterial(other.id, slot: slot, old: other.materials[slot], new: new)) }
     }
 
     public mutating func setSettings(_ new: ModelSettings) {

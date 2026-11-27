@@ -41,6 +41,7 @@ public final class Document {
     public func perform(_ name: String, _ body: (inout TransactionBuilder) throws -> Void) rethrows -> Transaction? {
         var builder = TransactionBuilder(model: model, name: name)
         try body(&builder)
+        builder.resolveDependencies()
         let (newModel, tx) = builder.finish()
         guard !tx.isEmpty else { return nil }
         model = newModel
