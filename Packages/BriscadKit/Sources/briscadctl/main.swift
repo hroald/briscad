@@ -323,10 +323,10 @@ func houseModel() -> Model {
     b.insert(Entity(name: "Rekkverk trappeåpning", content: .parametric(.railing(RailingSpec(
         path: [Vec2(9770, 6080), Vec2(7990, 6080)],
         baseZ: L2, height: 1000, infill: .balusters, location: .gallery, fallHeight: L2 - L1)))))
-    rail("Rekkverk opent nord", from: Vec2(250, 6100), to: Vec2(6790, 6100), z: L3)
-    rail("Rekkverk opent øst", from: Vec2(6750, 6100), to: Vec2(6750, 1800), z: L3)
-    rail("Rekkverk opent sør", from: Vec2(250, 1760), to: Vec2(6790, 1760), z: L3)
-    rail("Rekkverk trapp hems", from: Vec2(9790, 250), to: Vec2(9790, stairEnd23), z: L3)
+    rail("Rekkverk opent nord", from: Vec2(250, 6100), to: Vec2(6790, 6100), z: L3, infill: .glass)   // glass on the loft
+    rail("Rekkverk opent øst", from: Vec2(6750, 6100), to: Vec2(6750, 1800), z: L3, infill: .glass)   // glass on the loft
+    rail("Rekkverk opent sør", from: Vec2(250, 1760), to: Vec2(6790, 1760), z: L3, infill: .glass)   // glass on the loft
+    rail("Rekkverk trapp hems", from: Vec2(9790, 250), to: Vec2(9790, stairEnd23), z: L3, infill: .glass)   // glass on the loft
 
     // Terraces (2000 deep, from x = 3900 to the east end), the posts carrying the roof over
     // them, and the glass railing on the upper terrace between the posts.
