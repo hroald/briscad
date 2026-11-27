@@ -518,9 +518,10 @@ case "section":
     print("wrote \(rest[0])")
 case "import-dxf":
     let rest = Array(args.dropFirst(2))
-    guard let path, let out = rest.first else { print("usage: briscadctl import-dxf <in.dxf> <out.briscad> [scale]"); exit(2) }
+    guard let path, let out = rest.first else { print("usage: briscadctl import-dxf <in.dxf|in.dwg> <out.briscad> [scale]"); exit(2) }
     let scale = rest.count > 1 ? Double(rest[1]) ?? 1 : 1
-    let drawing = DXFImporter.parse(try String(contentsOf: path, encoding: .utf8))
+    let source = path.pathExtension.lowercased() == "dwg" ? try DWGConverter.convert(path) : path
+    let drawing = DXFImporter.parse(try String(contentsOf: source, encoding: .utf8))
     var model = Model()
     var b = TransactionBuilder.standalone(model)
     for e in DXFImporter.entities(for: drawing, scale: scale) { b.insert(e) }
@@ -528,7 +529,7 @@ case "import-dxf":
     try ModelFile.write(model).write(to: URL(fileURLWithPath: out), options: .atomic, originalContentsURL: nil)
     print("imported \(drawing.segments.count) segments on \(drawing.layers.count) layers → \(out)")
 case "export":
-    guard let path, let out = args.dropFirst(2).first else { print("usage: briscadctl export <in.briscad> <out.obj|usdz>"); exit(2) }
+    guard let path, let out = args.dropFirst(2).first else { print("usage: briscadctl export <in.briscad> <out.obj|usdz|glb|gltf|ifc|stl>"); exit(2) }
     let model = try ModelFile.read(FileWrapper(url: path))
     try MeshExporter.export(model, to: URL(fileURLWithPath: out))
     print("wrote \(out)")

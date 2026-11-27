@@ -87,7 +87,7 @@ public enum ReportDrawing {
         return pages
     }
 
-    static func truncate(_ s: String, maxChars: Int) -> String {
+    public static func truncate(_ s: String, maxChars: Int) -> String {
         guard maxChars > 3, s.count > maxChars else { return s }
         return String(s.prefix(maxChars - 1)) + "…"
     }

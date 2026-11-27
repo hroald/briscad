@@ -101,10 +101,14 @@ struct BriscadApp: App {
                     Button("Fasader (PDF)…") { exportFacades() }
                     Button("Oppriss av skaprekker (PDF)…") { exportKitchenElevations() }
                     Button("Snitt gjennom kameramålet (PDF)…") { exportSection() }
-                    Button("3D-modell (OBJ, USDZ, STL)…") { exportMesh() }
+                    Button("3D-modell (USDZ, glTF, OBJ, STL)…") { exportMesh() }
+                    Button("IFC for arkitekt (IFC4)…") { exportIFC() }
                     Divider()
                     Button("Kontroll mot TEK17 (PDF)…") { exportReport() }
                     Button("Kappliste og mengder (PDF)…") { exportCutList() }
+                    Button("Mengder og kostnad (Excel)…") { exportXLSX() }
+                    Button("Kostnadsoverslag (PDF)…") { exportCost() }
+                    Button("Etiketter for deler (PDF)…") { exportLabels() }
                 }
                 .disabled(focusedDocument == nil)
             }
@@ -224,6 +228,34 @@ struct BriscadApp: App {
         guard let doc = focusedDocument else { return }
         save(name: "kappliste.pdf", type: .pdf) { url, name in
             try? PDFExporter.write(Reports.cutListPages(model: doc.document.model, projectName: name), to: url)
+        }
+    }
+
+    private func exportIFC() {
+        guard let doc = focusedDocument else { return }
+        save(name: "modell.ifc", type: UTType(filenameExtension: "ifc") ?? .data) { url, name in
+            try? IFCExporter.write(doc.document.model, to: url, projectName: name)
+        }
+    }
+
+    private func exportXLSX() {
+        guard let doc = focusedDocument else { return }
+        save(name: "mengder.xlsx", type: UTType(filenameExtension: "xlsx") ?? .data) { url, _ in
+            try? XLSXWriter.write(Reports.quantitiesWorkbook(model: doc.document.model), to: url)
+        }
+    }
+
+    private func exportCost() {
+        guard let doc = focusedDocument else { return }
+        save(name: "kostnadsoverslag.pdf", type: .pdf) { url, name in
+            try? PDFExporter.write(Reports.costPages(model: doc.document.model, projectName: name), to: url)
+        }
+    }
+
+    private func exportLabels() {
+        guard let doc = focusedDocument else { return }
+        save(name: "etiketter.pdf", type: .pdf) { url, name in
+            try? PDFExporter.write(Reports.labelPages(model: doc.document.model, projectName: name), to: url)
         }
     }
 

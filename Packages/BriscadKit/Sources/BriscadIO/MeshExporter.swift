@@ -8,7 +8,7 @@ import ModelIO
 /// for the file formats that expect it.
 public enum MeshExporter {
     public enum Format: String, CaseIterable, Sendable {
-        case obj, usdz, usda, stl
+        case obj, usdz, usda, stl, glb, gltf, ifc
         public var fileExtension: String { rawValue }
     }
 
@@ -54,6 +54,14 @@ public enum MeshExporter {
 
     public static func export(_ model: Model, to url: URL) throws {
         let ext = url.pathExtension.lowercased()
+        if ext == "glb" || ext == "gltf" {
+            try GLTFExporter.write(model, to: url)
+            return
+        }
+        if ext == "ifc" {
+            try IFCExporter.write(model, to: url)
+            return
+        }
         if ext == "usdz" || ext == "usda" {
             try USDExporter.write(model, to: url)
             return
@@ -63,6 +71,6 @@ public enum MeshExporter {
     }
 
     public static var supportedFormats: [Format] {
-        Format.allCases.filter { $0 == .usdz || $0 == .usda || MDLAsset.canExportFileExtension($0.fileExtension) }
+        Format.allCases.filter { [.usdz, .usda, .glb, .gltf, .ifc].contains($0) || MDLAsset.canExportFileExtension($0.fileExtension) }
     }
 }

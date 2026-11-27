@@ -1,5 +1,7 @@
 import AppKit
+import BriscadIO
 import BriscadModel
+import BriscadReports
 import BriscadQuantities
 import BriscadTools
 import SwiftUI
@@ -21,8 +23,13 @@ struct QuantitiesPane: View {
             } else {
                 Section {
                     Button("Eksporter kappliste (CSV)…") { export(summary.bill.csv()) }
+                    Button("Eksporter mengder og kostnad (Excel)…") { exportXLSX() }
                     LabeledContent("Deler", value: "\(parts.reduce(0) { $0 + $1.quantity }) stk i \(parts.count) linjer")
+                    let cost = CostEstimate.estimate(summary.bill, prices: env.model.settings.prices)
+                    LabeledContent("Materialkostnad (veiledende)", value: String(format: "%.0f kr", cost.total))
+                    if cost.unpriced > 0 { Text("\(cost.unpriced) linjer mangler pris.").font(.caption).foregroundStyle(.secondary) }
                 }
+                PriceListSection(env: env)
                 if !summary.linear.isEmpty {
                     Section("Lengder (kapp fra standardlengder)") {
                         ForEach(summary.linear, id: \.material) { r in
@@ -72,6 +79,17 @@ struct QuantitiesPane: View {
         .formStyle(.grouped)
     }
 
+    private func exportXLSX() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "xlsx") ?? .data]
+        panel.nameFieldStringValue = "mengder.xlsx"
+        let model = env.model
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            try? XLSXWriter.write(Reports.quantitiesWorkbook(model: model), to: url)
+        }
+    }
+
     private func export(_ csv: String) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
@@ -96,5 +114,37 @@ final class SummaryCache {
         cached = s
         self.generation = generation
         return s
+    }
+}
+
+
+/// Editable unit prices used by the cost estimate.
+private struct PriceListSection: View {
+    let env: ToolEnvironment
+    @State private var expanded = false
+
+    var body: some View {
+        Section {
+            DisclosureGroup("Prisliste (\(env.model.settings.prices.count))", isExpanded: $expanded) {
+                ForEach(env.model.settings.prices) { entry in
+                    HStack {
+                        TextField("Tekst", text: Binding(get: { entry.match }, set: { v in update(entry.id) { $0.match = v } }))
+                        TextField("kr", value: Binding(get: { entry.price }, set: { v in update(entry.id) { $0.price = v } }), format: .number)
+                            .frame(width: 70).multilineTextAlignment(.trailing)
+                        Button { env.document.perform("Price") { tx in tx.modifySettings { $0.prices.removeAll { $0.id == entry.id } } } } label: { Image(systemName: "minus.circle") }
+                            .buttonStyle(.borderless)
+                    }
+                }
+                Button("Legg til pris") { env.document.perform("Price") { tx in tx.modifySettings { $0.prices.append(PriceEntry(match: "", price: 0)) } } }
+                Text("Pris per meter for lister og virke, per m² for plater, per enhet for varer. Første tekst som finnes i materialet eller navnet gjelder.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func update(_ id: UUID, _ body: @escaping (inout PriceEntry) -> Void) {
+        env.document.perform("Price") { tx in
+            tx.modifySettings { s in if let i = s.prices.firstIndex(where: { $0.id == id }) { body(&s.prices[i]) } }
+        }
     }
 }

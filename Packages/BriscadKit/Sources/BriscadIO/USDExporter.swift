@@ -72,8 +72,8 @@ public enum USDExporter {
 }
 
 /// Minimal zip writer (stored entries, optional data alignment), enough for USDZ.
-enum ZipWriter {
-    static func write(entries: [(name: String, data: Data)], to url: URL, alignment: Int) throws {
+public enum ZipWriter {
+    public static func write(entries: [(name: String, data: Data)], to url: URL, alignment: Int) throws {
         var file = Data()
         var central = Data()
         func le16(_ v: Int) -> Data { var x = UInt16(v).littleEndian; return Data(bytes: &x, count: 2) }

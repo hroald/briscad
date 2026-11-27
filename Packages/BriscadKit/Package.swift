@@ -45,7 +45,8 @@ let package = Package(
         .testTarget(name: "BriscadDrawingsTests", dependencies: ["BriscadDrawings"]),
         .target(name: "BriscadIO", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel"], linkerSettings: [.linkedFramework("ModelIO")]),
         .testTarget(name: "BriscadIOTests", dependencies: ["BriscadIO", "BriscadDrawings", "BriscadParametric"]),
-        .target(name: "BriscadReports", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel", "BriscadParametric", "BriscadRules", "BriscadQuantities", "BriscadDrawings"]),
+        .target(name: "BriscadReports", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel", "BriscadParametric", "BriscadRules", "BriscadQuantities", "BriscadDrawings", "BriscadIO"]),
+        .testTarget(name: "BriscadReportsTests", dependencies: ["BriscadReports"]),
     ],
     swiftLanguageModes: [.v6]
 )
