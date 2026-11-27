@@ -45,8 +45,11 @@ struct ViewportView: NSViewRepresentable {
         renderer.overlay = overlay
         if let cam = env.pendingCamera {
             renderer.camera = cam
-            env.pendingCamera = nil
-            editor.isPerspective = cam.isPerspective
+            // State changes are deferred: this runs inside SwiftUI's update.
+            DispatchQueue.main.async {
+                env.pendingCamera = nil
+                editor.isPerspective = cam.isPerspective
+            }
         }
         renderer.clipZ = clipZ
         renderer.camera.isPerspective = isPerspective
@@ -58,8 +61,10 @@ struct ViewportView: NSViewRepresentable {
             renderer.camera.yaw = 0
             renderer.camera.pitch = .pi / 2 - 0.0005
             renderer.pendingFrame = bounds
-            editor.isPerspective = false
-            env.interiorView = true
+            DispatchQueue.main.async {
+                editor.isPerspective = false
+                env.interiorView = true
+            }
         }
         if frameAllRequest != c.lastFrameAllRequest {
             c.lastFrameAllRequest = frameAllRequest
@@ -68,7 +73,7 @@ struct ViewportView: NSViewRepresentable {
             c.hasFramedInitially = true
             renderer.pendingFrame = bounds
         }
-        c.syncCamera()
+        DispatchQueue.main.async { c.syncCamera() }
         view.needsDisplay = true
     }
 
