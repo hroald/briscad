@@ -302,8 +302,9 @@ func houseModel() -> Model {
     var ridgeBeam = Entity(name: "Mønebjelke limtre 140×405", transform: .translation(Vec3(-500, D / 2 - 70, ridgeUnderside - 405)), content: .box(size: Vec3(W + 1000, 140, 405)))
     ridgeBeam.materials = [0: "pine"]
     b.insert(ridgeBeam)
-    var post23 = Entity(name: "Søyle under mønebjelke", transform: .translation(Vec3(6750 - 48, D / 2 - 99, L2)),
-                        content: .box(size: Vec3(96, 198, ridgeUnderside - 405 - L2)))
+    // The 198 side runs along the beam (east–west), the 96 side across it.
+    var post23 = Entity(name: "Søyle under mønebjelke", transform: .translation(Vec3(6750 - 99, D / 2 - 48, L2)),
+                        content: .box(size: Vec3(198, 96, ridgeUnderside - 405 - L2)))
     post23.materials = [0: "pine"]
     b.insert(post23)
 
