@@ -8,7 +8,7 @@ import Observation
 import simd
 
 public enum ToolID: String, CaseIterable, Sendable, Identifiable {
-    case select, orbit, line, rectangle, pushPull, move, rotate, eraser, paint, tape, wall, door, window, stair, cabinet, calibrate, sketch
+    case select, orbit, line, rectangle, pushPull, move, rotate, eraser, paint, tape, wall, door, window, stair, cabinet, calibrate, sketch, eyeLevel
     public var id: String { rawValue }
 
     public var title: String {
@@ -30,7 +30,35 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .cabinet: "Skap"
         case .calibrate: "Kalibrer"
         case .sketch: "Skisse"
+        case .eyeLevel: "Øyehøyde"
         }
+    }
+
+    /// One-line description with the shortcut, for tooltips.
+    public var help: String {
+        let key = self == .select ? "mellomrom" : String(shortcut).uppercased()
+        let text: String
+        switch self {
+        case .select: text = "Klikk velger, dra roterer visningen, shift-dra velger med boks, dobbeltklikk åpner en gruppe."
+        case .orbit: text = "Dra roterer visningen, alt-dra panorerer, rull zoomer."
+        case .line: text = "Tegn kanter punkt for punkt; et lukket omriss blir en flate. Skriv inn lengde."
+        case .rectangle: text = "Tegn en rektangulær flate med to klikk. Skriv inn mål som 600;400."
+        case .pushPull: text = "Dra en flate ut eller inn for å lage volum. Skriv inn avstand."
+        case .move: text = "Flytt valgte objekter, flater eller punkter. Hold alt for å kopiere."
+        case .rotate: text = "Roter det valgte om et punkt du klikker. Skriv inn vinkel."
+        case .eraser: text = "Klikk eller dra over kanter og objekter for å slette dem."
+        case .paint: text = "Sett farge på flater og objekter. Fargen velges i valglinjen."
+        case .tape: text = "Mål mellom to punkter og lag målsetting i modellen."
+        case .wall: text = "Tegn vegger langs en linje; type, tykkelse og høyde i valglinjen."
+        case .door: text = "Klikk på en vegg for å sette inn en dør med valgt bredde og høyde."
+        case .window: text = "Klikk på en vegg for å sette inn et vindu med valgt mål og brystning."
+        case .stair: text = "Klikk start og retning for en trapp; type og bredde i valglinjen."
+        case .cabinet: text = "Plasser kjøkkenskap med fronten mot deg; type og bredde i valglinjen."
+        case .calibrate: text = "Skaler et bildeunderlag: klikk to punkter og skriv inn avstanden mellom dem."
+        case .sketch: text = "Skisse med automatiske betingelser; skriv inn lengder, og veggene følger skissen."
+        case .eyeLevel: text = "Klikk der en person står (dra for synsretning) for å se modellen i øyehøyde."
+        }
+        return "\(title) (\(key)). \(text)"
     }
 
     public var shortcut: Character {
@@ -52,6 +80,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .cabinet: "k"
         case .calibrate: "c"
         case .sketch: "s"
+        case .eyeLevel: "h"
         }
     }
 
@@ -79,6 +108,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .cabinet: CabinetTool()
         case .calibrate: CalibrateTool()
         case .sketch: SketchTool()
+        case .eyeLevel: EyeLevelTool()
         }
     }
 }
@@ -104,6 +134,8 @@ public struct BuildingDefaults: Sendable, Equatable {
     public var cabinetKind: CabinetSpec.Kind = .base
     public var cabinetWidth: Double = 600
     public var paintColor: SIMD4<Float> = SIMD4(0.85, 0.80, 0.70, 1)
+    /// Eye-level tool: the person's height; the eye sits 120 mm below the top of the head.
+    public var personHeight: Double = 1800
     /// Sketch tool: regenerate walls from the sketch after every change.
     public var sketchAutoWalls = true
     /// Tape tool: create a dimension object instead of just measuring.

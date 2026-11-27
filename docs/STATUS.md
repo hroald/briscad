@@ -45,6 +45,7 @@ Updated 2026-11-27 (overnight session). All items below are built, tested and co
   `flightGap` width; handrails follow the fan.
 - **Oven tower** cabinet kind (two built-in ovens, drawer below, door above) and the
   reference kitchen as a U along three walls with the island in the middle.
+- Eye-level tool (H): camera at a person's eye height with look-around and walking.
 - Room name/area labels can be hidden (toolbar, Vis menu ⇧⌘R, `BRISCAD_LABELS=0`).
 - **Mullions and transoms** on openings (`WallOpening.mullions/transoms/barWidth`) as frame
   bars at mid-wall, clipped to the opening shape; editable in the inspector.

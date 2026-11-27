@@ -60,21 +60,14 @@ struct ContentView: View {
         .focusedSceneValue(\.toolEnvironment, env)
         .toolbar {
             ToolbarItemGroup(placement: .principal) {
-                let selection = Binding(get: { env.activeToolID }, set: { env.setTool($0) })
-                Picker("Tool", selection: selection) {
-                    ForEach(ToolID.allCases.filter { !$0.isArchitectural }) { tool in
-                        Label(tool.title, systemImage: icon(for: tool)).tag(tool)
-                    }
+                // One toggle per tool so each gets its own tooltip.
+                ForEach(ToolID.allCases.filter { !$0.isArchitectural }) { tool in
+                    toolButton(tool)
                 }
-                .pickerStyle(.segmented)
-                .help("Mellomrom velg, O roter visning, L linje, R rektangel, P trykk/trekk, M flytt, X roter, E visk ut, B mal, Q målebånd")
-                Picker("Build", selection: selection) {
-                    ForEach(ToolID.allCases.filter { $0.isArchitectural }) { tool in
-                        Label(tool.title, systemImage: icon(for: tool)).tag(tool)
-                    }
+                Divider()
+                ForEach(ToolID.allCases.filter { $0.isArchitectural }) { tool in
+                    toolButton(tool)
                 }
-                .pickerStyle(.segmented)
-                .help("W vegg, D dør, V vindu, T trapp, K skap, S skisse, C kalibrer")
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 LevelPicker(env: env, editor: editor)
@@ -103,6 +96,13 @@ struct ContentView: View {
         .onChange(of: undoManager == nil) { _, _ in doc.undoManager = undoManager }
     }
 
+    private func toolButton(_ tool: ToolID) -> some View {
+        Toggle(isOn: Binding(get: { env.activeToolID == tool }, set: { if $0 { env.setTool(tool) } })) {
+            Label(tool.title, systemImage: icon(for: tool))
+        }
+        .help(tool.help)
+    }
+
     private func icon(for tool: ToolID) -> String {
         switch tool {
         case .select: "cursorarrow"
@@ -122,6 +122,7 @@ struct ContentView: View {
         case .cabinet: "cabinet"
         case .calibrate: "scope"
         case .sketch: "pencil.and.ruler"
+        case .eyeLevel: "figure.stand"
         }
     }
 }

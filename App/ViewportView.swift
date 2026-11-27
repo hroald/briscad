@@ -58,6 +58,8 @@ struct ViewportView: NSViewRepresentable {
         if planViewRequest != c.lastPlanViewRequest {
             c.lastPlanViewRequest = planViewRequest
             renderer.camera.isPerspective = false
+            renderer.camera.eyeLevel = false
+            renderer.camera.fovY = 40 * .pi / 180
             renderer.camera.yaw = 0
             renderer.camera.pitch = .pi / 2 - 0.0005
             renderer.pendingFrame = bounds
@@ -68,6 +70,8 @@ struct ViewportView: NSViewRepresentable {
         }
         if frameAllRequest != c.lastFrameAllRequest {
             c.lastFrameAllRequest = frameAllRequest
+            renderer.camera.eyeLevel = false
+            renderer.camera.fovY = 40 * .pi / 180
             renderer.pendingFrame = bounds
         } else if !c.hasFramedInitially, !bounds.isEmpty {
             c.hasFramedInitially = true
@@ -238,8 +242,12 @@ final class ViewportMetalView: MTKView {
             r.camera.pan(dx: Double(event.scrollingDeltaX), dy: Double(-event.scrollingDeltaY), viewportHeight: r.viewportSize.y)
         } else {
             let delta = Double(event.scrollingDeltaY) * (event.hasPreciseScrollingDeltas ? 0.004 : 0.08)
-            let anchor = r.groundPoint(r.ray(at: viewPoint(event)))
-            r.camera.zoom(factor: 1 + delta, anchor: anchor)
+            if r.camera.eyeLevel {
+                r.camera.walk(delta * 2500)
+            } else {
+                let anchor = r.groundPoint(r.ray(at: viewPoint(event)))
+                r.camera.zoom(factor: 1 + delta, anchor: anchor)
+            }
         }
         coordinator?.syncCamera()
         needsDisplay = true
@@ -247,8 +255,12 @@ final class ViewportMetalView: MTKView {
 
     override func magnify(with event: NSEvent) {
         guard let r = renderer else { return }
-        let anchor = r.groundPoint(r.ray(at: viewPoint(event)))
-        r.camera.zoom(factor: 1 + Double(event.magnification), anchor: anchor)
+        if r.camera.eyeLevel {
+            r.camera.walk(Double(event.magnification) * 2500)
+        } else {
+            let anchor = r.groundPoint(r.ray(at: viewPoint(event)))
+            r.camera.zoom(factor: 1 + Double(event.magnification), anchor: anchor)
+        }
         coordinator?.syncCamera()
         needsDisplay = true
     }

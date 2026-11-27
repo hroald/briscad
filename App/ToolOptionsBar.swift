@@ -61,6 +61,9 @@ struct ToolOptionsBar: View {
                 presets(["300": (300, 0), "400": (400, 0), "500": (500, 0), "600": (600, 0), "800": (800, 0), "900": (900, 0), "1000": (1000, 0), "1200": (1200, 0)]) { w, _ in
                     env.defaults.cabinetWidth = w
                 }
+            case .eyeLevel:
+                OptionLength("Personhøyde", value: env.defaults.personHeight) { env.defaults.personHeight = max(500, $0) }
+                Text("øye \(LengthFormatter.string(max(200, env.defaults.personHeight - 120)))").foregroundStyle(.secondary)
             case .sketch:
                 Picker("Vegg", selection: $env.defaults.wallType) {
                     ForEach(WallType.allCases) { Text($0.title).tag($0) }

@@ -12,6 +12,9 @@ public struct Camera: Sendable, Equatable {
     public var pitch: Double = 0.45
     public var fovY: Double = 40 * .pi / 180
     public var isPerspective: Bool = true
+    /// Eye-level mode: the camera stands at a person's eye height; dragging looks around
+    /// from the eye instead of orbiting the target, and zooming walks forward.
+    public var eyeLevel: Bool = false
 
     public init() {}
 
@@ -74,8 +77,40 @@ public struct Camera: Sendable, Equatable {
     // MARK: - Navigation
 
     public mutating func orbit(deltaYaw: Double, deltaPitch: Double) {
+        if eyeLevel { lookAround(deltaYaw: deltaYaw, deltaPitch: deltaPitch); return }
         yaw += deltaYaw
         pitch = min(Camera.maxPitch, max(Camera.minPitch, pitch + deltaPitch))
+    }
+
+    /// Turns the view about the eye (the eye stays, the target moves).
+    public mutating func lookAround(deltaYaw: Double, deltaPitch: Double) {
+        let eye = position
+        yaw += deltaYaw
+        pitch = min(Camera.maxPitch, max(Camera.minPitch, pitch + deltaPitch))
+        target = eye - eyeDirection * distance
+    }
+
+    /// Moves eye and target together along the horizontal view direction (mm).
+    public mutating func walk(_ millimetres: Double) {
+        var dir = Vec3(forward.x, forward.y, 0)
+        if dir.length < 1e-9 { dir = Vec3(sin(yaw), -cos(yaw), 0) * -1 }
+        target += dir.normalized * millimetres
+    }
+
+    /// Stands the camera at `eye` looking horizontally towards `towards` (or along the
+    /// current yaw), a few metres ahead, with a wide-angle lens.
+    public mutating func standAt(eye: Vec3, towards: Vec3?) {
+        eyeLevel = true
+        isPerspective = true
+        fovY = 60 * .pi / 180
+        distance = 4000
+        pitch = 0
+        if let t = towards {
+            let d = Vec2(t.x - eye.x, t.y - eye.y)
+            // forward = (−sin yaw, cos yaw) at pitch 0.
+            if d.length > 1 { yaw = atan2(-d.x, d.y) }
+        }
+        target = eye - eyeDirection * distance
     }
 
     /// Pans by a screen-space delta in points.
