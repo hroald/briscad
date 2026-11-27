@@ -89,6 +89,36 @@ public struct Polygon2: Sendable, Equatable, Codable {
         return !holes.contains { inside($0) }
     }
 
+    /// Distance from a point to the nearest boundary edge (outer or hole).
+    public func distanceToBoundary(_ p: Vec2) -> Double {
+        var best = Double.infinity
+        for ring in [outer] + holes {
+            for i in ring.indices {
+                let a = ring[i], b = ring[(i + 1) % ring.count]
+                let s = Segment(Vec3(a.x, a.y, 0), Vec3(b.x, b.y, 0))
+                best = min(best, s.distance(to: Vec3(p.x, p.y, 0)))
+            }
+        }
+        return best
+    }
+
+    /// Whether a circle of the given diameter fits somewhere inside (sampled on a grid).
+    public func fitsCircle(diameter: Double, step: Double = 50) -> Bool {
+        let r = diameter / 2
+        let (lo, hi) = bounds
+        var y = lo.y + r
+        while y <= hi.y - r {
+            var x = lo.x + r
+            while x <= hi.x - r {
+                let p = Vec2(x, y)
+                if contains(p), distanceToBoundary(p) >= r - Tolerance.length { return true }
+                x += step
+            }
+            y += step
+        }
+        return false
+    }
+
     /// Triangulates into index triples over `vertices` (outer ring followed by each hole, in order).
     public func triangulate() -> (vertices: [Vec2], triangles: [(Int, Int, Int)]) {
         EarClipper.triangulate(self.normalized())

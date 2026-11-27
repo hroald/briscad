@@ -1,10 +1,144 @@
 import BriscadCore
+import Foundation
 import BriscadGeometry
 import BriscadParametric
 
+/// What a room is used for. Drives TEK17 rules (daylight, escape, ventilation, UU).
+public enum RoomUsage: String, Codable, Sendable, CaseIterable, Identifiable {
+    case oppholdsrom, soverom, kjokken, bad, wc, vaskerom, bod, gang, kontor, annet
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .oppholdsrom: "Oppholdsrom"
+        case .soverom: "Soverom"
+        case .kjokken: "Kjøkken"
+        case .bad: "Bad"
+        case .wc: "WC"
+        case .vaskerom: "Vaskerom"
+        case .bod: "Bod"
+        case .gang: "Gang"
+        case .kontor: "Kontor"
+        case .annet: "Annet"
+        }
+    }
+
+    /// "Rom for varig opphold" in TEK17 terms.
+    public var isPermanentOccupancy: Bool {
+        switch self { case .oppholdsrom, .soverom, .kjokken, .kontor: true; default: false }
+    }
+}
+
+/// User data attached to a detected room, matched by the anchor point lying inside it.
+public struct RoomAnnotation: Sendable, Equatable, Codable, Identifiable {
+    public var id: UUID
+    public var anchor: Vec2
+    /// Level elevation the anchor belongs to.
+    public var z: Double
+    public var name: String
+    public var usage: RoomUsage
+    /// Number of beds for ventilation rules (soverom).
+    public var beds: Int
+
+    public init(id: UUID = UUID(), anchor: Vec2, z: Double = 0, name: String, usage: RoomUsage = .oppholdsrom, beds: Int = 1) {
+        self.id = id
+        self.anchor = anchor
+        self.z = z
+        self.name = name
+        self.usage = usage
+        self.beds = beds
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, anchor, z, name, usage, beds }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        anchor = try c.decode(Vec2.self, forKey: .anchor)
+        z = try c.decodeIfPresent(Double.self, forKey: .z) ?? 0
+        name = try c.decode(String.self, forKey: .name)
+        usage = try c.decodeIfPresent(RoomUsage.self, forKey: .usage) ?? .oppholdsrom
+        beds = try c.decodeIfPresent(Int.self, forKey: .beds) ?? 1
+    }
+}
+
+/// A storey. Walls drawn on a level start at its elevation; rooms are detected per level.
+public struct Level: Sendable, Equatable, Codable, Identifiable {
+    public var id: UUID
+    public var name: String
+    /// Finished floor elevation, mm.
+    public var elevation: Double
+    /// Floor-to-floor height, mm.
+    public var height: Double
+
+    public init(id: UUID = UUID(), name: String, elevation: Double, height: Double = 2800) {
+        self.id = id
+        self.name = name
+        self.elevation = elevation
+        self.height = height
+    }
+
+    public var top: Double { elevation + height }
+    public func contains(z: Double) -> Bool { z >= elevation - 1 && z < top - 1 }
+}
+
+public struct ComplianceSettings: Sendable, Equatable, Codable {
+    /// Whether the dwelling must satisfy "tilgjengelig boenhet" (TEK17 § 12-2).
+    public var tilgjengeligBoenhet: Bool = false
+    /// Wall opening width minus this gives the door's free width (fri bredde), mm.
+    public var doorFrameAllowance: Double = 100
+    public var ruleSet: String = "tek17"
+    public init() {}
+}
+
 public struct ModelSettings: Sendable, Equatable, Codable {
     public var displayUnit: LengthUnit = .millimetres
+    public var rooms: [RoomAnnotation] = []
+    public var compliance = ComplianceSettings()
+    public var levels: [Level] = [Level(name: "1. etasje", elevation: 0)]
+
     public init() {}
+
+    private enum CodingKeys: String, CodingKey { case displayUnit, rooms, compliance, levels }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        displayUnit = try c.decodeIfPresent(LengthUnit.self, forKey: .displayUnit) ?? .millimetres
+        rooms = try c.decodeIfPresent([RoomAnnotation].self, forKey: .rooms) ?? []
+        compliance = try c.decodeIfPresent(ComplianceSettings.self, forKey: .compliance) ?? ComplianceSettings()
+        levels = try c.decodeIfPresent([Level].self, forKey: .levels) ?? [Level(name: "1. etasje", elevation: 0)]
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(displayUnit, forKey: .displayUnit)
+        if !rooms.isEmpty { try c.encode(rooms, forKey: .rooms) }
+        try c.encode(compliance, forKey: .compliance)
+        try c.encode(levels, forKey: .levels)
+    }
+
+    public var sortedLevels: [Level] { levels.sorted { $0.elevation < $1.elevation } }
+
+    public func level(id: UUID) -> Level? { levels.first { $0.id == id } }
+
+    /// The level whose range contains `z`, else the nearest below.
+    public func level(at z: Double) -> Level? {
+        let sorted = sortedLevels
+        return sorted.last { z >= $0.elevation - 1 } ?? sorted.first
+    }
+
+    /// Adds a level stacked on top of the highest one.
+    public mutating func addLevel() -> Level {
+        let top = sortedLevels.last
+        let level = Level(name: "\(levels.count + 1). etasje", elevation: top?.top ?? 0, height: top?.height ?? 2800)
+        levels.append(level)
+        return level
+    }
+
+    /// Annotation for a room polygon on a level, if one of the anchors lies inside it.
+    public func annotation(for polygon: Polygon2, z: Double) -> RoomAnnotation? {
+        rooms.first { abs($0.z - z) < 1 && polygon.contains($0.anchor) }
+    }
 }
 
 /// The complete document state as a value. Cheap to snapshot, trivial to diff.

@@ -2,6 +2,7 @@ import BriscadCore
 import BriscadGeometry
 import BriscadModel
 import BriscadParametric
+import BriscadRules
 import BriscadTools
 import SwiftUI
 
@@ -19,9 +20,10 @@ struct ContentView: View {
     private var doc: Document { document.document }
 
     var body: some View {
-        let rooms = doc.model.detectRooms()
+        let analysis = FactsBuilder.evaluate(doc.model)
         HSplitView {
             VStack(spacing: 0) {
+                ToolOptionsBar(env: env)
                 ViewportView(
                     env: env,
                     editor: editor,
@@ -30,15 +32,17 @@ struct ContentView: View {
                     selectedEntities: env.selection.entities,
                     overlay: env.overlay,
                     isPerspective: editor.isPerspective,
-                    frameAllRequest: editor.frameAllRequest
+                    frameAllRequest: editor.frameAllRequest,
+                    clipZ: env.clipZ
                 )
-                .overlay { RoomLabelsOverlay(env: env, rooms: rooms) }
+                .overlay { RoomLabelsOverlay(env: env, rooms: analysis.rooms, results: analysis.results) }
                 .frame(minWidth: 480, minHeight: 360)
                 StatusBar(env: env, editor: editor)
             }
-            InspectorView(env: env, rooms: rooms)
-                .frame(minWidth: 240, idealWidth: 300, maxWidth: 380)
+            InspectorView(env: env, editor: editor, rooms: analysis.rooms, results: analysis.results)
+                .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
         }
+        .sheet(isPresented: $editor.showLevelsEditor) { LevelsEditor(env: env) }
         .toolbar {
             ToolbarItemGroup(placement: .principal) {
                 let selection = Binding(get: { env.activeToolID }, set: { env.setTool($0) })
@@ -58,6 +62,11 @@ struct ContentView: View {
                 .help("W wall, D door, V window")
             }
             ToolbarItemGroup(placement: .primaryAction) {
+                LevelPicker(env: env, editor: editor)
+                Toggle(isOn: Binding(get: { env.interiorView }, set: { env.interiorView = $0 })) {
+                    Label("Innvendig", systemImage: "house.lodge")
+                }
+                .help("Innvendig: skjær bort alt over aktiv etasje så du ser inn i planen. Utvendig: vis alt.")
                 Button { EditActions.addBox(to: env) } label: { Label("Add Box", systemImage: "plus.square") }
                     .help("Add a 600 mm box")
                 Button { editor.frameAllRequest += 1 } label: {

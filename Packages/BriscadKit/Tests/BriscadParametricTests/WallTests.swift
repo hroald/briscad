@@ -97,6 +97,16 @@ import Testing
         #expect(rooms.count == 2)
     }
 
+    @Test func roomsAreDetectedPerLevel() {
+        let ground = WallSpec(points: [Vec2(0, 0), Vec2(4000, 0), Vec2(4000, 3000), Vec2(0, 3000)], closed: true, thickness: 200, height: 2400, baseZ: 0)
+        let upper = WallSpec(points: [Vec2(0, 0), Vec2(4000, 0), Vec2(4000, 3000), Vec2(0, 3000)], closed: true, thickness: 200, height: 2400, baseZ: 2800)
+        let partition = WallSpec(points: [Vec2(2000, 0), Vec2(2000, 3000)], thickness: 100, height: 2400, baseZ: 2800)
+        let rooms = RoomDetector.rooms(walls: [(ground, .identity), (upper, .identity), (partition, .identity)])
+        #expect(rooms.count == 3)
+        #expect(rooms.filter { $0.z == 0 }.count == 1)
+        #expect(rooms.filter { $0.z == 2800 }.count == 2)
+    }
+
     @Test func openWallsMakeNoRoom() {
         let wall = WallSpec(points: [Vec2(0, 0), Vec2(4000, 0), Vec2(4000, 3000)], thickness: 200, height: 2400)
         #expect(RoomDetector.rooms(walls: [(wall, .identity)]).isEmpty)

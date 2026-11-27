@@ -2,6 +2,7 @@ import BriscadCore
 import BriscadGeometry
 import BriscadModel
 import BriscadParametric
+import BriscadRules
 import BriscadTools
 import SwiftUI
 
@@ -73,6 +74,12 @@ private struct OpeningRow: View {
             LengthField("Bredde", value: opening.width) { v in var o = opening; o.width = max(50, v); onChange(o) }
             LengthField("Høyde", value: opening.height) { v in var o = opening; o.height = max(50, v); onChange(o) }
             LengthField("Brystning", value: opening.sill) { v in var o = opening; o.sill = max(0, v); onChange(o) }
+            if opening.kind == .door {
+                Picker("Hengsel", selection: Binding(get: { opening.hinge }, set: { h in var o = opening; o.hinge = h; onChange(o) })) {
+                    ForEach(WallOpening.Hinge.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Toggle("Slår mot venstre side", isOn: Binding(get: { opening.opensToLeft }, set: { v in var o = opening; o.opensToLeft = v; onChange(o) }))
+            }
             LengthField("Avstand fra start", value: opening.offset) { v in
                 var o = opening; o.offset = min(max(0, v), max(0, segmentLength - o.width)); onChange(o)
             }
@@ -88,37 +95,102 @@ private struct OpeningRow: View {
     }
 }
 
-/// Rooms detected from the walls, with areas.
+/// Rooms detected from the walls, grouped by level, with editable name and usage.
 struct RoomsPane: View {
+    let env: ToolEnvironment
     let rooms: [DetectedRoom]
+    let results: [RuleResult]
 
     var body: some View {
-        if !rooms.isEmpty {
-            Form {
-                Section("Rom (\(rooms.count))") {
-                    ForEach(rooms) { room in
-                        LabeledContent("Rom \(room.id + 1)", value: String(format: "%.2f m²", room.areaSquareMetres))
+        let levels = env.model.settings.sortedLevels
+        Form {
+            if rooms.isEmpty {
+                Text("Tegn lukkede vegger for å få rom.").foregroundStyle(.secondary)
+            }
+            ForEach(levels) { level in
+                let mine = rooms.filter { abs($0.z - level.elevation) <= 50 }
+                if !mine.isEmpty {
+                    Section("\(level.name) · \(mine.count) rom · \(String(format: "%.2f m²", mine.reduce(0) { $0 + $1.areaSquareMetres }))") {
+                        ForEach(mine) { room in
+                            RoomRow(env: env, room: room, failCount: results.filter { $0.subjectID == "room-\(room.id)" && $0.status == .fail }.count)
+                        }
                     }
-                    LabeledContent("Netto gulvareal", value: String(format: "%.2f m²", rooms.reduce(0) { $0 + $1.areaSquareMetres }))
-                        .fontWeight(.semibold)
                 }
             }
-            .formStyle(.grouped)
+            if !rooms.isEmpty {
+                LabeledContent("Netto gulvareal totalt", value: String(format: "%.2f m²", rooms.reduce(0) { $0 + $1.areaSquareMetres }))
+                    .fontWeight(.semibold)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct RoomRow: View {
+    let env: ToolEnvironment
+    let room: DetectedRoom
+    let failCount: Int
+
+    private var annotation: RoomAnnotation? { env.model.settings.annotation(for: room.polygon, z: room.z) }
+
+    var body: some View {
+        DisclosureGroup {
+            TextField("Navn", text: Binding(get: { annotation?.name ?? "" }, set: { v in update { $0.name = v } }), prompt: Text("Rom \(room.id + 1)"))
+            Picker("Bruk", selection: Binding(get: { annotation?.usage ?? .oppholdsrom }, set: { u in update { $0.usage = u } })) {
+                ForEach(RoomUsage.allCases) { Text($0.title).tag($0) }
+            }
+            if annotation?.usage == .soverom {
+                Stepper("Senger: \(annotation?.beds ?? 1)", value: Binding(get: { annotation?.beds ?? 1 }, set: { v in update { $0.beds = max(1, v) } }), in: 1...6)
+            }
+            LabeledContent("Omkrets", value: String(format: "%.2f m", room.perimeter / 1000))
+        } label: {
+            HStack {
+                Text(annotation?.name ?? "Rom \(room.id + 1)")
+                if let a = annotation { Text(a.usage.title).font(.caption).foregroundStyle(.secondary) }
+                Spacer()
+                if failCount > 0 {
+                    Text("\(failCount)").font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(Capsule().fill(.red)).foregroundStyle(.white)
+                }
+                Text(String(format: "%.2f m²", room.areaSquareMetres)).monospacedDigit()
+            }
+        }
+    }
+
+    private func update(_ body: @escaping (inout RoomAnnotation) -> Void) {
+        let anchor = room.labelPoint, z = room.z, id = room.id
+        env.document.perform("Room") { tx in
+            tx.modifySettings { s in
+                if let i = s.rooms.firstIndex(where: { abs($0.z - z) < 1 && room.polygon.contains($0.anchor) }) {
+                    body(&s.rooms[i])
+                } else {
+                    var a = RoomAnnotation(anchor: anchor, z: z, name: "Rom \(id + 1)")
+                    body(&a)
+                    s.rooms.append(a)
+                }
+            }
         }
     }
 }
 
-/// Text labels projected over the viewport: room names and areas.
+/// Text labels projected over the viewport: room names, areas and problem badges.
 struct RoomLabelsOverlay: View {
     let env: ToolEnvironment
     let rooms: [DetectedRoom]
+    let results: [RuleResult]
 
     var body: some View {
         GeometryReader { geo in
             ForEach(rooms) { room in
-                if let p = env.project(Vec3(room.labelPoint.x, room.labelPoint.y, 0)) {
+                if env.clipZ.map({ room.z < $0 }) ?? true,
+                   let p = env.project(Vec3(room.labelPoint.x, room.labelPoint.y, room.z)) {
+                    let fails = results.filter { $0.subjectID == "room-\(room.id)" && $0.status == .fail }.count
+                    let name = env.model.settings.annotation(for: room.polygon, z: room.z)?.name ?? "Rom \(room.id + 1)"
                     VStack(spacing: 1) {
-                        Text("Rom \(room.id + 1)").font(.caption.weight(.semibold))
+                        HStack(spacing: 4) {
+                            Text(name).font(.caption.weight(.semibold))
+                            if fails > 0 { Image(systemName: "exclamationmark.triangle.fill").font(.caption2).foregroundStyle(.red) }
+                        }
                         Text(String(format: "%.2f m²", room.areaSquareMetres)).font(.caption2)
                     }
                     .padding(.horizontal, 6).padding(.vertical, 3)

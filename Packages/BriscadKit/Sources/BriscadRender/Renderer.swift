@@ -27,6 +27,10 @@ public final class Renderer: NSObject, MTKViewDelegate {
     public var style = RenderStyle()
     public var selectedEntities: Set<EntityID> = []
     public var overlay = RenderOverlay()
+    /// Interior view: hide everything above this world height.
+    public var clipZ: Double?
+    /// Bounds to frame on the next draw once the viewport size is known.
+    public var pendingFrame: BBox?
 
     private let queue: MTLCommandQueue
     private let meshPipeline: MTLRenderPipelineState
@@ -292,6 +296,13 @@ public final class Renderer: NSObject, MTKViewDelegate {
     }
 
     public func draw(in view: MTKView) {
+        if let box = pendingFrame, view.drawableSize.width > 1 {
+            let scale = view.window?.backingScaleFactor ?? 2
+            viewportSize = Vec2(Double(view.drawableSize.width) / scale, Double(view.drawableSize.height) / scale)
+            drawablePixels = SIMD2<Float>(Float(view.drawableSize.width), Float(view.drawableSize.height))
+            camera.frame(box, aspect: aspect)
+            pendingFrame = nil
+        }
         guard
             let drawable = view.currentDrawable,
             let pass = view.currentRenderPassDescriptor,
@@ -304,7 +315,9 @@ public final class Renderer: NSObject, MTKViewDelegate {
             viewProjection: simd_float4x4(converting: camera.viewProjection(aspect: aspect)),
             lightDirection: SIMD3<Float>(0.35, -0.5, 0.8),
             cameraPosition: camera.position.float,
-            viewportSize: drawablePixels
+            viewportSize: drawablePixels,
+            clipZ: Float(clipZ ?? 0),
+            useClip: clipZ == nil ? 0 : 1
         )
         enc.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
         enc.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)

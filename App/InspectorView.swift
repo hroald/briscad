@@ -2,24 +2,43 @@ import BriscadCore
 import BriscadGeometry
 import BriscadModel
 import BriscadParametric
+import BriscadRules
 import BriscadTools
 import SwiftUI
 
 struct InspectorView: View {
     let env: ToolEnvironment
+    @Bindable var editor: EditorState
     let rooms: [DetectedRoom]
+    let results: [RuleResult]
 
     var body: some View {
         VStack(spacing: 0) {
-            ContextBar(env: env)
+            Picker("", selection: $editor.inspectorTab) {
+                ForEach(InspectorTab.allCases) { tab in
+                    if tab == .compliance, results.contains(where: { $0.status == .fail }) {
+                        Text("\(tab.title) ⚠︎").tag(tab)
+                    } else {
+                        Text(tab.title).tag(tab)
+                    }
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(8)
             Divider()
-            OutlineList(env: env)
-            Divider()
-            PropertiesPane(env: env)
-                .frame(maxHeight: 360)
-            if !rooms.isEmpty {
+            switch editor.inspectorTab {
+            case .objects:
+                ContextBar(env: env)
                 Divider()
-                RoomsPane(rooms: rooms).frame(maxHeight: 200)
+                OutlineList(env: env)
+                Divider()
+                PropertiesPane(env: env)
+                    .frame(maxHeight: 400)
+            case .rooms:
+                RoomsPane(env: env, rooms: rooms, results: results)
+            case .compliance:
+                CompliancePane(env: env, results: results)
             }
         }
     }

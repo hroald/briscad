@@ -14,6 +14,16 @@ final class EditorState {
     var frameAllRequest = 0
     /// Value control box: what the user has typed so far.
     var vcbText = ""
+    var inspectorTab: InspectorTab = .objects
+    var showLevelsEditor = false
+}
+
+enum InspectorTab: String, CaseIterable, Identifiable {
+    case objects, rooms, compliance
+    var id: String { rawValue }
+    var title: String {
+        switch self { case .objects: "Objekter"; case .rooms: "Rom"; case .compliance: "Kontroll" }
+    }
 }
 
 /// Editing operations shared by toolbar and menus.
@@ -23,7 +33,8 @@ enum EditActions {
         let document = env.document
         let size = Vec3(600, 600, 600)
         let count = document.model.allEntities.count
-        let origin = point ?? Vec3(Double(count % 6) * 800, Double(count / 6) * 800, 0)
+        let z = env.activeLevel.elevation
+        let origin = point ?? Vec3(Double(count % 6) * 800, Double(count / 6) * 800, z)
         let entity = Entity(name: "Box \(count + 1)", transform: .translation(env.toLocal(origin)), content: .box(size: size))
         let ctx = env.context
         document.perform("Add Box") { tx in tx.insert(entity, parent: ctx) }
@@ -60,4 +71,14 @@ enum EditActions {
         }
         env.selection = [.entity(group.id)]
     }
+
+    static func addLevel(_ env: ToolEnvironment) {
+        var newID: UUID?
+        env.document.perform("Add Level") { tx in
+            tx.modifySettings { s in newID = s.addLevel().id }
+        }
+        env.activeLevelID = newID
+    }
 }
+
+import Foundation

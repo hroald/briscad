@@ -3,6 +3,7 @@ import BriscadGeometry
 import BriscadModel
 import BriscadParametric
 import BriscadRender
+import Foundation
 import Observation
 import simd
 
@@ -58,11 +59,26 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
     }
 }
 
+public enum WallType: String, Sendable, CaseIterable, Identifiable {
+    case exterior, interior
+    public var id: String { rawValue }
+    public var title: String { self == .exterior ? "Yttervegg" : "Innervegg" }
+}
+
 /// Defaults for new building objects, editable from the UI.
 public struct BuildingDefaults: Sendable, Equatable {
-    public var wallThickness: Double = 100
+    public var wallType: WallType = .interior
+    public var exteriorThickness: Double = 250
+    public var interiorThickness: Double = 100
     public var wallHeight: Double = 2400
     public var wallJustification: WallSpec.Justification = .center
+    public var doorHinge: WallOpening.Hinge = .left
+    public var doorOpensToLeft = true
+
+    public var wallThickness: Double {
+        get { wallType == .exterior ? exteriorThickness : interiorThickness }
+        set { if wallType == .exterior { exteriorThickness = newValue } else { interiorThickness = newValue } }
+    }
     public var doorWidth: Double = 900
     public var doorHeight: Double = 2100
     public var windowWidth: Double = 1200
@@ -99,6 +115,11 @@ public final class ToolEnvironment {
     public var pixelTolerance: Double = 8
     public var style = RenderStyle()
     public var defaults = BuildingDefaults()
+    /// Selected storey: new walls start at its elevation and the ground plane is its floor.
+    public var activeLevelID: UUID?
+    /// Interior view: geometry above this world height is hidden (dollhouse cut).
+    public var interiorView = true
+    public var interiorCutHeight: Double = 1400
 
     public private(set) var activeToolID: ToolID = .select
     @ObservationIgnored public private(set) var activeTool: Tool
@@ -137,6 +158,20 @@ public final class ToolEnvironment {
         body(&o)
         overlay = o
     }
+
+    // MARK: - Levels
+
+    public var activeLevel: Level {
+        let levels = model.settings.sortedLevels
+        if let id = activeLevelID, let l = levels.first(where: { $0.id == id }) { return l }
+        return levels.first ?? Level(name: "1. etasje", elevation: 0)
+    }
+
+    /// Plane new geometry lands on when nothing else is hit.
+    public var groundPlane: Plane { Plane(origin: Vec3(0, 0, activeLevel.elevation), normal: .unitZ) }
+
+    /// World height above which geometry is hidden in interior view, nil otherwise.
+    public var clipZ: Double? { interiorView ? activeLevel.elevation + interiorCutHeight : nil }
 
     // MARK: - Geometry helpers
 

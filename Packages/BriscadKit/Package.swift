@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "BriscadGeometry", targets: ["BriscadGeometry"]),
         .library(name: "BriscadParametric", targets: ["BriscadParametric"]),
         .library(name: "BriscadModel", targets: ["BriscadModel"]),
+        .library(name: "BriscadRules", targets: ["BriscadRules"]),
         .library(name: "BriscadRender", targets: ["BriscadRender"]),
         .library(name: "BriscadTools", targets: ["BriscadTools"]),
         .executable(name: "briscadctl", targets: ["briscadctl"]),
@@ -32,6 +33,8 @@ let package = Package(
         .testTarget(name: "BriscadGeometryTests", dependencies: ["BriscadGeometry"]),
         .testTarget(name: "BriscadModelTests", dependencies: ["BriscadModel"]),
         .testTarget(name: "BriscadParametricTests", dependencies: ["BriscadParametric"]),
+        .target(name: "BriscadRules", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadParametric", "BriscadModel"], resources: [.copy("Rules")]),
+        .testTarget(name: "BriscadRulesTests", dependencies: ["BriscadRules"]),
     ],
     swiftLanguageModes: [.v6]
 )

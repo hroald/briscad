@@ -12,6 +12,8 @@ public struct DetectedRoom: Sendable, Equatable, Identifiable {
     /// A point inside the room, for labels.
     public var labelPoint: Vec2
     public var perimeter: Double
+    /// Floor elevation of the level the room is on.
+    public var z: Double
 
     public var areaSquareMetres: Double { area / 1_000_000 }
 }
@@ -20,6 +22,28 @@ public enum RoomDetector {
     /// Finds rooms from walls given in world space. Regions smaller than `minimumArea`
     /// (mm², default 0.3 m²) are ignored.
     public static func rooms(walls: [(spec: WallSpec, transform: Transform)], minimumArea: Double = 300_000) -> [DetectedRoom] {
+        // Group walls by the world elevation of their base: one planar problem per level.
+        var groups: [(z: Double, walls: [(spec: WallSpec, transform: Transform)])] = []
+        for wall in walls {
+            let z = wall.transform.apply(toPoint: Vec3(0, 0, wall.spec.baseZ)).z
+            if let i = groups.firstIndex(where: { abs($0.z - z) <= 50 }) {
+                groups[i].walls.append(wall)
+            } else {
+                groups.append((z, [wall]))
+            }
+        }
+        groups.sort { $0.z < $1.z }
+        var rooms: [DetectedRoom] = []
+        for g in groups {
+            for var r in roomsOnLevel(walls: g.walls, z: g.z, minimumArea: minimumArea) {
+                r.id = rooms.count
+                rooms.append(r)
+            }
+        }
+        return rooms
+    }
+
+    static func roomsOnLevel(walls: [(spec: WallSpec, transform: Transform)], z: Double, minimumArea: Double) -> [DetectedRoom] {
         var segments: [(Vec2, Vec2)] = []
         var footprints: [Polygon2] = []
         for (spec, t) in walls {
@@ -37,10 +61,9 @@ public enum RoomDetector {
             guard poly.area >= minimumArea else { continue }
             guard let inside = interiorPoint(poly) else { continue }
             if footprints.contains(where: { $0.contains(inside) }) { continue }
-            rooms.append(DetectedRoom(id: rooms.count, polygon: poly, area: poly.area, labelPoint: inside, perimeter: poly.perimeter))
+            rooms.append(DetectedRoom(id: rooms.count, polygon: poly, area: poly.area, labelPoint: inside, perimeter: poly.perimeter, z: z))
         }
         rooms.sort { $0.area > $1.area }
-        for i in rooms.indices { rooms[i].id = i }
         return rooms
     }
 

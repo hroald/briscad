@@ -7,6 +7,8 @@ struct FrameUniforms {
     var lightDirection: SIMD3<Float>
     var cameraPosition: SIMD3<Float>
     var viewportSize: SIMD2<Float>
+    var clipZ: Float
+    var useClip: Float
 }
 
 struct ObjectUniforms {

@@ -109,7 +109,7 @@ public enum Inference {
         if let plane, let t = plane.intersect(input.ray), t > 0 {
             return Snap(point: input.ray.point(at: t), kind: .onPlane, hit: nil, anchor: nil)
         }
-        if let t = Plane.xy.intersect(input.ray), t > 0 {
+        if let t = env.groundPlane.intersect(input.ray), t > 0 {
             return Snap(point: input.ray.point(at: t), kind: .ground, hit: nil, anchor: nil)
         }
         // Looking away from the ground: use a view-facing plane through the anchor or the camera target.

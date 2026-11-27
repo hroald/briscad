@@ -18,6 +18,7 @@ struct ViewportView: NSViewRepresentable {
     var overlay: RenderOverlay
     var isPerspective: Bool
     var frameAllRequest: Int
+    var clipZ: Double?
 
     func makeCoordinator() -> Coordinator { Coordinator(env: env, editor: editor) }
 
@@ -37,15 +38,16 @@ struct ViewportView: NSViewRepresentable {
         guard let renderer = c.renderer else { return }
         renderer.selectedEntities = selectedEntities
         renderer.overlay = overlay
+        renderer.clipZ = clipZ
         renderer.camera.isPerspective = isPerspective
         renderer.prepare(model: model, generation: generation)
         let bounds = model.bounds
         if frameAllRequest != c.lastFrameAllRequest {
             c.lastFrameAllRequest = frameAllRequest
-            renderer.camera.frame(bounds, aspect: renderer.aspect)
-        } else if !c.hasFramedInitially, !bounds.isEmpty, renderer.viewportSize.x > 1 {
+            renderer.pendingFrame = bounds
+        } else if !c.hasFramedInitially, !bounds.isEmpty {
             c.hasFramedInitially = true
-            renderer.camera.frame(bounds, aspect: renderer.aspect)
+            renderer.pendingFrame = bounds
         }
         c.syncCamera()
         view.needsDisplay = true

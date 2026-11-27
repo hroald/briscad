@@ -27,7 +27,9 @@ public final class WallTool: Tool {
             draw(env, snap)
         case .up(let input):
             let snap = lastSnap ?? snapped(input, env)
-            add(env, flatten(snap.point))
+            var p = snap.point
+            if points.isEmpty, snap.kind == .ground || snap.kind == .free { p.z = env.activeLevel.elevation }
+            add(env, flatten(p))
         case .doubleClick:
             finish(env, closed: false)
         case .typed(let text):
@@ -60,10 +62,9 @@ public final class WallTool: Tool {
                               lockedAxis: input.modifiers.contains(.shift) ? lockedAxis : nil)
     }
 
-    /// Walls are drawn in the plane of their first point.
+    /// Walls are drawn on the active level's floor plane.
     private func flatten(_ p: Vec3) -> Vec3 {
-        guard let first = points.first else { return p }
-        return Vec3(p.x, p.y, first.z)
+        Vec3(p.x, p.y, points.first?.z ?? p.z)
     }
 
     private func add(_ env: ToolEnvironment, _ p: Vec3) {
@@ -81,7 +82,8 @@ public final class WallTool: Tool {
         if let extra { pts.append(extra) }
         let local = pts.map { env.toLocal($0) }
         return WallSpec(points: local.map(\.xy), closed: closed, thickness: env.defaults.wallThickness,
-                        height: env.defaults.wallHeight, baseZ: local.first?.z ?? 0, justification: env.defaults.wallJustification)
+                        height: env.defaults.wallHeight, baseZ: local.first?.z ?? 0, justification: env.defaults.wallJustification,
+                        isExterior: env.defaults.wallType == .exterior)
     }
 
     private func finish(_ env: ToolEnvironment, closed: Bool) {
@@ -94,7 +96,7 @@ public final class WallTool: Tool {
         guard points.count >= 2 else { return }
         let s = spec(env, closed: closed)
         let count = env.model.allEntities.filter { $0.content.wall != nil }.count
-        let entity = Entity(name: "Vegg \(count + 1)", content: .parametric(.wall(s)))
+        let entity = Entity(name: "\(s.isExterior ? "Yttervegg" : "Innervegg") \(count + 1)", content: .parametric(.wall(s)))
         let ctx = env.context
         env.document.perform("Wall") { tx in tx.insert(entity, parent: ctx) }
         env.selection = [.entity(entity.id)]

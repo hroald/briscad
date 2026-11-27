@@ -1,0 +1,139 @@
+{
+  "id": "tek17",
+  "name": "TEK17 – Byggteknisk forskrift",
+  "version": "2026-11 (uverifisert utkast)",
+  "rules": [
+    {
+      "id": "tek17-12-7-romhoyde",
+      "source": "TEK17 § 12-7 (veiledning)",
+      "subject": "room",
+      "title": "Romhøyde i rom for varig opphold",
+      "when": "varig_opphold",
+      "check": "height >= 2.4",
+      "severity": "preakseptert",
+      "message": "{name} har romhøyde {height:m}; preakseptert ytelse er minst 2,4 m i rom for varig opphold.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/ii/12-7",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-7-romhoyde-birom",
+      "source": "TEK17 § 12-7 (veiledning)",
+      "subject": "room",
+      "title": "Romhøyde i bod, bad og andre birom",
+      "when": "not varig_opphold",
+      "check": "height >= 2.2",
+      "severity": "preakseptert",
+      "message": "{name} har romhøyde {height:m}; birom bør ha minst 2,2 m.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/ii/12-7",
+      "verify": true
+    },
+    {
+      "id": "tek17-13-7-dagslys",
+      "source": "TEK17 § 13-7 (veiledning)",
+      "subject": "room",
+      "title": "Dagslys: glassareal minst 10 % av gulvareal",
+      "when": "varig_opphold",
+      "check": "glass_ratio >= 0.10",
+      "severity": "preakseptert",
+      "message": "{name}: glassareal {glass_area:m2} er {glass_ratio:pct} av gulvarealet {area:m2}; preakseptert ytelse er minst 10 %.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/13/ii/13-7",
+      "verify": true
+    },
+    {
+      "id": "tek17-11-13-romningsvindu",
+      "source": "TEK17 § 11-13 (veiledning)",
+      "subject": "room",
+      "title": "Rømningsvindu i soverom og oppholdsrom",
+      "when": "usage in [\"soverom\", \"oppholdsrom\"]",
+      "check": "has_escape_window",
+      "severity": "preakseptert",
+      "message": "{name} mangler vindu som kan brukes til rømning (minst 0,5 m bredt, 0,6 m høyt, bredde + høyde minst 1,5 m, underkant høyst 1,0 m over gulv).",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/11/iii/11-13",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-13-dor-innvendig",
+      "source": "TEK17 § 12-13 (2) b",
+      "subject": "opening",
+      "title": "Fri bredde innvendig dør i tilgjengelig boenhet",
+      "when": "kind == \"door\" and tilgjengelig_boenhet and not is_entrance",
+      "check": "clear_width >= 760",
+      "severity": "krav",
+      "message": "Dør i {wall} har fri bredde {clear_width:mm}; krav er minst 760 mm (0,76 m) i tilgjengelig boenhet.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iii/12-13",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-13-inngangsdor",
+      "source": "TEK17 § 12-13 (2) a",
+      "subject": "opening",
+      "title": "Fri bredde inngangsdør i tilgjengelig boenhet",
+      "when": "kind == \"door\" and tilgjengelig_boenhet and is_entrance",
+      "check": "clear_width >= 860",
+      "severity": "krav",
+      "message": "Inngangsdør i {wall} har fri bredde {clear_width:mm}; krav er minst 860 mm (0,86 m).",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iii/12-13",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-9-bad-snusirkel",
+      "source": "TEK17 § 12-9 (2)",
+      "subject": "room",
+      "title": "Snusirkel 1,5 m i bad i tilgjengelig boenhet",
+      "when": "usage in [\"bad\", \"wc\"] and tilgjengelig_boenhet",
+      "check": "turning_circle_fits",
+      "severity": "krav",
+      "message": "{name} har ikke plass til snusirkel med diameter 1,5 m (målt mellom veggflater, uten innredning).",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/ii/12-9",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-7-kjokken-snusirkel",
+      "source": "TEK17 § 12-7 (4)",
+      "subject": "room",
+      "title": "Snusirkel 1,5 m foran kjøkkeninnredning",
+      "when": "usage == \"kjokken\" and tilgjengelig_boenhet",
+      "check": "turning_circle_fits",
+      "severity": "krav",
+      "message": "{name} har ikke plass til snusirkel med diameter 1,5 m (kontroller mot innredning).",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/ii/12-7",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-10-bod",
+      "source": "TEK17 § 12-10 (veiledning)",
+      "subject": "model",
+      "title": "Innvendig oppbevaringsplass",
+      "when": "room_count > 0",
+      "check": "storage_area >= 3.0",
+      "severity": "preakseptert",
+      "message": "Boenheten har {storage_area:m2} innvendig bod; preakseptert ytelse er minst 3 m² (1,5 m² for boenhet under 50 m²).",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/ii/12-10",
+      "verify": true
+    },
+    {
+      "id": "tek17-13-2-avtrekk",
+      "source": "TEK17 § 13-2 (3)",
+      "subject": "room",
+      "title": "Avtrekk fra kjøkken, bad, WC og vaskerom",
+      "when": "required_extract > 0",
+      "check": "true",
+      "severity": "info",
+      "message": "{name} ({usage}) skal ha avtrekk minst {required_extract} m³/h (forsert {required_extract_forced} m³/h).",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/13/i/13-2",
+      "verify": true
+    },
+    {
+      "id": "tek17-13-2-soverom",
+      "source": "TEK17 § 13-2 (2)",
+      "subject": "room",
+      "title": "Frisklufttilførsel til soverom",
+      "when": "usage == \"soverom\"",
+      "check": "true",
+      "severity": "info",
+      "message": "{name} skal ha frisklufttilførsel minst 26 m³/h per seng ({beds} senger: {beds} × 26 m³/h), og minst 1,2 m³/h per m² gulvareal.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/13/i/13-2",
+      "verify": true
+    }
+  ]
+}

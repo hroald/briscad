@@ -1,0 +1,84 @@
+import BriscadModel
+import BriscadRules
+import BriscadTools
+import SwiftUI
+
+/// TEK17 results for the whole model.
+struct CompliancePane: View {
+    let env: ToolEnvironment
+    let results: [RuleResult]
+
+    private var fails: [RuleResult] { results.filter { $0.status == .fail } }
+    private var passes: [RuleResult] { results.filter { $0.status == .pass } }
+    private var infos: [RuleResult] { results.filter { $0.status == .info || $0.status == .error } }
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Tilgjengelig boenhet (TEK17 § 12-2)", isOn: Binding(
+                    get: { env.model.settings.compliance.tilgjengeligBoenhet },
+                    set: { v in env.document.perform("Compliance") { tx in tx.modifySettings { $0.compliance.tilgjengeligBoenhet = v } } }
+                ))
+                LabeledContent("Regelsett", value: (try? RuleSet.bundled(env.model.settings.compliance.ruleSet))?.version ?? "–")
+                Text("Tallene i regelsettet er foreløpige og må kontrolleres mot gjeldende TEK17 og veiledning fra DiBK før bruk i søknad.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if results.isEmpty {
+                Section { Text("Tegn vegger og sett romtype under Rom for å få kontroll.").foregroundStyle(.secondary) }
+            }
+            if !fails.isEmpty {
+                Section("Avvik (\(fails.count))") { ForEach(fails) { ResultRow(result: $0) } }
+            }
+            if !infos.isEmpty {
+                Section("Informasjon (\(infos.count))") { ForEach(infos) { ResultRow(result: $0) } }
+            }
+            if !passes.isEmpty {
+                Section("Oppfylt (\(passes.count))") { ForEach(passes) { ResultRow(result: $0) } }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct ResultRow: View {
+    let result: RuleResult
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: icon).foregroundStyle(color)
+                Text(result.rule.title).fontWeight(.medium)
+                Spacer()
+                Text(result.subjectName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            if result.status != .pass {
+                Text(result.message).font(.caption)
+            }
+            HStack {
+                Text("\(result.rule.source) · \(result.rule.severity.title)").font(.caption2).foregroundStyle(.tertiary)
+                if let ref = result.rule.reference, let url = URL(string: ref) {
+                    Link("DiBK", destination: url).font(.caption2)
+                }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var icon: String {
+        switch result.status {
+        case .pass: "checkmark.circle.fill"
+        case .fail: "xmark.octagon.fill"
+        case .info: "info.circle"
+        case .error: "exclamationmark.triangle"
+        }
+    }
+
+    private var color: Color {
+        switch result.status {
+        case .pass: .green
+        case .fail: .red
+        case .info: .blue
+        case .error: .orange
+        }
+    }
+}

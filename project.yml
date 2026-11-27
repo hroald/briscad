@@ -26,7 +26,7 @@ targets:
         excludes: ["Info.plist"]
     dependencies:
       - package: BriscadKit
-        products: [BriscadCore, BriscadGeometry, BriscadModel, BriscadRender, BriscadTools]
+        products: [BriscadCore, BriscadGeometry, BriscadModel, BriscadParametric, BriscadRules, BriscadRender, BriscadTools]
     info:
       path: App/Info.plist
       properties:

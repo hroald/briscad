@@ -54,7 +54,8 @@ public final class OpeningTool: Tool {
         let sill = kind == .door ? 0 : d.windowSill
         let len = spec.segmentLength(loc.segment)
         let offset = min(max(loc.distance - width / 2, 0), max(0, len - width))
-        let opening = WallOpening(kind: kind, segment: loc.segment, offset: offset, width: width, height: height, sill: sill)
+        let opening = WallOpening(kind: kind, segment: loc.segment, offset: offset, width: width, height: height, sill: sill,
+                                  hinge: d.doorHinge, opensToLeft: d.doorOpensToLeft)
         candidate = (hit.entity, opening)
 
         // Preview rectangle on the wall's left face.

@@ -21,8 +21,18 @@ public struct WallOpening: Codable, Sendable, Equatable, Identifiable {
     public var height: Double
     /// Bottom of the opening above the wall base, mm.
     public var sill: Double
+    /// Door hinge side seen from the wall's left face (direction of drawing).
+    public var hinge: Hinge
+    /// Doors: opens towards the left face of the wall.
+    public var opensToLeft: Bool
 
-    public init(id: UUID = UUID(), kind: Kind, segment: Int, offset: Double, width: Double, height: Double, sill: Double) {
+    public enum Hinge: String, Codable, Sendable, CaseIterable {
+        case left, right
+        public var title: String { self == .left ? "Venstre" : "Høyre" }
+    }
+
+    public init(id: UUID = UUID(), kind: Kind, segment: Int, offset: Double, width: Double, height: Double, sill: Double,
+                hinge: Hinge = .left, opensToLeft: Bool = true) {
         self.id = id
         self.kind = kind
         self.segment = segment
@@ -30,6 +40,23 @@ public struct WallOpening: Codable, Sendable, Equatable, Identifiable {
         self.width = width
         self.height = height
         self.sill = sill
+        self.hinge = hinge
+        self.opensToLeft = opensToLeft
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, kind, segment, offset, width, height, sill, hinge, opensToLeft }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        kind = try c.decode(Kind.self, forKey: .kind)
+        segment = try c.decode(Int.self, forKey: .segment)
+        offset = try c.decode(Double.self, forKey: .offset)
+        width = try c.decode(Double.self, forKey: .width)
+        height = try c.decode(Double.self, forKey: .height)
+        sill = try c.decodeIfPresent(Double.self, forKey: .sill) ?? 0
+        hinge = try c.decodeIfPresent(Hinge.self, forKey: .hinge) ?? .left
+        opensToLeft = try c.decodeIfPresent(Bool.self, forKey: .opensToLeft) ?? true
     }
 
     public static func door(segment: Int, offset: Double, width: Double = 900, height: Double = 2100) -> WallOpening {
@@ -63,9 +90,12 @@ public struct WallSpec: Codable, Sendable, Equatable {
     public var openings: [WallOpening]
     /// Catalog id of the construction (studs, cladding); used by quantities.
     public var construction: String?
+    /// Exterior (yttervegg) or interior (innervegg). Drives rules and quantities.
+    public var isExterior: Bool
 
     public init(points: [Vec2], closed: Bool = false, thickness: Double = 100, height: Double = 2400,
-                baseZ: Double = 0, justification: Justification = .center, openings: [WallOpening] = [], construction: String? = nil) {
+                baseZ: Double = 0, justification: Justification = .center, openings: [WallOpening] = [],
+                construction: String? = nil, isExterior: Bool = false) {
         self.points = points
         self.closed = closed
         self.thickness = thickness
@@ -74,6 +104,22 @@ public struct WallSpec: Codable, Sendable, Equatable {
         self.justification = justification
         self.openings = openings
         self.construction = construction
+        self.isExterior = isExterior
+    }
+
+    private enum CodingKeys: String, CodingKey { case points, closed, thickness, height, baseZ, justification, openings, construction, isExterior }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        points = try c.decode([Vec2].self, forKey: .points)
+        closed = try c.decodeIfPresent(Bool.self, forKey: .closed) ?? false
+        thickness = try c.decodeIfPresent(Double.self, forKey: .thickness) ?? 100
+        height = try c.decodeIfPresent(Double.self, forKey: .height) ?? 2400
+        baseZ = try c.decodeIfPresent(Double.self, forKey: .baseZ) ?? 0
+        justification = try c.decodeIfPresent(Justification.self, forKey: .justification) ?? .center
+        openings = try c.decodeIfPresent([WallOpening].self, forKey: .openings) ?? []
+        construction = try c.decodeIfPresent(String.self, forKey: .construction)
+        isExterior = try c.decodeIfPresent(Bool.self, forKey: .isExterior) ?? false
     }
 
     public var segmentCount: Int { closed ? points.count : max(0, points.count - 1) }

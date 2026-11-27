@@ -6,6 +6,8 @@ struct FrameUniforms {
     float3 lightDirection;   // towards the light, world space
     float3 cameraPosition;
     float2 viewportSize;     // drawable pixels
+    float clipZ;             // world height above which geometry is hidden
+    float useClip;           // 1 = clipping on
 };
 
 struct ObjectUniforms {
@@ -43,6 +45,7 @@ fragment float4 mesh_fragment(MeshVertexOut in [[stage_in]],
                               bool isFront [[front_facing]],
                               constant FrameUniforms &frame [[buffer(1)]],
                               constant ObjectUniforms &object [[buffer(2)]]) {
+    if (frame.useClip > 0.5 && in.worldPosition.z > frame.clipZ) discard_fragment();
     float3 n = isFront ? in.worldNormal : -in.worldNormal;
     float3 l = normalize(frame.lightDirection);
     float diffuse = max(dot(n, l), 0.0);
@@ -57,6 +60,7 @@ fragment float4 mesh_fragment(MeshVertexOut in [[stage_in]],
 fragment float4 flat_fragment(MeshVertexOut in [[stage_in]],
                               constant FrameUniforms &frame [[buffer(1)]],
                               constant ObjectUniforms &object [[buffer(2)]]) {
+    if (frame.useClip > 0.5 && in.worldPosition.z > frame.clipZ) discard_fragment();
     return object.color;
 }
 
@@ -70,6 +74,8 @@ struct LineVertexIn {
 struct LineVertexOut {
     float4 position [[position]];
     float4 color;
+    float worldZ;
+    float clipped;   // 1 = subject to the clip plane
 };
 
 vertex LineVertexOut line_vertex(LineVertexIn in [[stage_in]],
@@ -78,10 +84,14 @@ vertex LineVertexOut line_vertex(LineVertexIn in [[stage_in]],
     LineVertexOut out;
     out.position = frame.viewProjection * object.model * float4(in.position, 1.0);
     out.color = in.color * object.color;
+    out.worldZ = 0.0;
+    out.clipped = 0.0;
     return out;
 }
 
-fragment float4 line_fragment(LineVertexOut in [[stage_in]]) {
+fragment float4 line_fragment(LineVertexOut in [[stage_in]],
+                              constant FrameUniforms &frame [[buffer(1)]]) {
+    if (in.clipped > 0.5 && frame.useClip > 0.5 && in.worldZ > frame.clipZ) discard_fragment();
     return in.color;
 }
 
@@ -90,8 +100,11 @@ vertex LineVertexOut edge_vertex(MeshVertexIn in [[stage_in]],
                                  constant FrameUniforms &frame [[buffer(1)]],
                                  constant ObjectUniforms &object [[buffer(2)]]) {
     LineVertexOut out;
-    out.position = frame.viewProjection * object.model * float4(in.position, 1.0);
+    float4 world = object.model * float4(in.position, 1.0);
+    out.position = frame.viewProjection * world;
     out.color = object.color;
+    out.worldZ = world.z;
+    out.clipped = 1.0;
     return out;
 }
 
@@ -125,6 +138,8 @@ vertex LineVertexOut thick_vertex(ThickVertexIn in [[stage_in]],
     LineVertexOut out;
     out.position = base;
     out.color = in.color;
+    out.worldZ = 0.0;
+    out.clipped = 0.0;
     return out;
 }
 
