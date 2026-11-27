@@ -154,6 +154,8 @@ public final class ToolEnvironment {
     public var activeLevelID: UUID?
     /// Interior view: geometry above this world height is hidden (dollhouse cut).
     public var interiorView = true
+    /// Room name and area labels over the viewport.
+    public var showRoomLabels = true
     public var interiorCutHeight: Double = 1400
     /// Camera the viewport should adopt (set when restoring a saved scene).
     public var pendingCamera: Camera?

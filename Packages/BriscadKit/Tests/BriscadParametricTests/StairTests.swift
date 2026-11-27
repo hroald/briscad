@@ -75,6 +75,31 @@ import Testing
         #expect(abs(out.mesh.bounds.max.z - (2700 - r + spec.handrailHeight + 40)) < 1)
     }
 
+    @Test func halfTurnWinderReturnsBesideItself() {
+        // The reference house's main stair: up the east side, 12 turning treads around an
+        // 850 core, back down the west side; one straight tread at each end.
+        let spec = StairSpec(kind: .uShapedWinder, origin: Vec2(9800, 6100), direction: .pi / 2, turnsLeft: true, totalRise: 2670,
+                             width: 1000, riserCount: 15, going: 289, firstFlightSteps: 1, winderCount: 12, walkingLineOffset: 450, flightGap: 850)
+        let out = StairGenerator.generate(spec)
+        #expect(out.solution.flightSteps == [1, 1])
+        #expect(out.footprint.count == 14)
+        let b = out.footprint.reduce(BBox.empty) { bb, p in var bb = bb; for q in p.outer { bb.expand(Vec3(q.x, q.y, 0)) }; return bb }
+        // Well: x 6950–9800, y 6100–7750.
+        #expect(abs(b.min.x - 6950) < 1 && abs(b.max.x - 9800) < 1)
+        #expect(abs(b.min.y - 6100) < 1 && abs(b.max.y - 7750) < 2)
+        // The second flight's last tread sits one riser below the floor at the west side.
+        let r = out.solution.riserHeight
+        let hit = out.mesh.intersect(Ray(origin: Vec3(7450, 6250, 5000), direction: Vec3(0, 0, -1)))
+        #expect(hit != nil)
+        if let hit { #expect(abs((5000 - hit.t) - (2670 - r)) < 1) }
+        // Treads climb monotonically around the core.
+        let tops = out.footprint.map { p -> Double in
+            let c = p.outer.reduce(Vec2.zero, +) / Double(p.outer.count)
+            return out.mesh.intersect(Ray(origin: Vec3(c.x, c.y, 5000), direction: Vec3(0, 0, -1))).map { 5000 - $0.t } ?? -1
+        }
+        #expect(tops.allSatisfy { $0 > 0 })
+    }
+
     @Test func uShapedStairReturns() {
         let spec = StairSpec(kind: .uShaped, origin: Vec2(0, 0), direction: 0, turnsLeft: true, totalRise: 2700, width: 900)
         let out = StairGenerator.generate(spec)

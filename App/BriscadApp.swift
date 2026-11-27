@@ -40,6 +40,8 @@ struct BriscadApp: App {
             CommandMenu("Vis") {
                 Button("Innvendig / utvendig") { focusedEnvironment.map { $0.interiorView.toggle() } }
                     .keyboardShortcut("i", modifiers: [.command])
+                Button("Romnavn og areal") { focusedEnvironment.map { $0.showRoomLabels.toggle() } }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
                 Menu("Verktøy") {
                     ForEach(ToolID.allCases) { tool in
                         Button(tool.title) { focusedEnvironment?.setTool(tool) }

@@ -241,26 +241,22 @@ func houseModel() -> Model {
     let footprint = [Vec2(0, 0), Vec2(W, 0), Vec2(W, D), Vec2(0, D)]
     b.insert(Entity(name: "Gulv 1. etg", content: .parametric(.slab(SlabSpec(outline: footprint, thickness: 300, topZ: L1, construction: .concrete)))))
     b.insert(Entity(name: "Dekke 2. etg", content: .parametric(.slab(SlabSpec(outline: footprint, holes: [
-        // Stair well 1→2: the upper flight along the north wall (X 6800–9800, Y 250–1250) and
-        // the headroom over the lower flight (X 8800–9800, Y 1250–1900).
-        [Vec2(6800, 7750), Vec2(9800, 7750), Vec2(9800, 6100), Vec2(8800, 6100), Vec2(8800, 6750), Vec2(6800, 6750)],
+        // Stair well 1→2: the whole half-turn stair (X 6950–9800, Y 250–1900).
+        [Vec2(6950, 7750), Vec2(9800, 7750), Vec2(9800, 6100), Vec2(6950, 6100)],
     ], thickness: 300, topZ: L2)))))
     b.insert(Entity(name: "Dekke 3. etg", content: .parametric(.slab(SlabSpec(outline: footprint, holes: [
         [Vec2(250, 1800), Vec2(6750, 1800), Vec2(6750, 6100), Vec2(250, 6100)],           // opent over stue (X 250–6750, Y 1900–6200)
         [Vec2(8850, 250), Vec2(9800, 250), Vec2(9800, 3500), Vec2(8850, 3500)],           // trappeåpning 2.–3. etg (Y 4500–7750)
     ], thickness: 150, topZ: L3)))))
 
-    // Stairs. 1→2: 1000 wide, climbing north along the east side of the well (X 8800–9800),
-    // balanced winders (five turning treads) in the north-east corner, then west along the
-    // north wall to x = 6800. 15 risers of 178, going 276 (2R + G = 632). The turning set is
-    // centred on the corner; its walking line is as far out as the going allows.
-    let g12 = 275.7, k12 = 5
-    let wl12 = Double(k12) * g12 / .pi - 1
-    let uSq12 = Double(k12) * g12 / 2 - wl12 * .pi / 4      // first turning riser this far before the square
+    // Stairs. 1→2: a half-turn winder, 1000 wide: up the east side of the well (X 8800–9800)
+    // from Y 1900, twelve turning treads fanning around the 850 × 650 core, back down the
+    // west side (X 6950–7950) to the floor edge at Y 1900. 15 risers of 178, going 289 along
+    // a walking line 450 from the inner edge. One straight tread at each end.
     b.insert(Entity(name: "Trapp 1.–2. etg", content: .parametric(.stair(StairSpec(
-        kind: .lShapedWinder, origin: Vec2(9800, 6750 - 3 * g12 - uSq12), direction: .pi / 2, turnsLeft: true, baseZ: L1, totalRise: L2 - L1,
-        width: 1000, riserCount: 15, going: g12, firstFlightSteps: 3, handrailLeft: true, handrailRight: false,
-        winderCount: k12, walkingLineOffset: wl12)))))
+        kind: .uShapedWinder, origin: Vec2(9800, 6100), direction: .pi / 2, turnsLeft: true, baseZ: L1, totalRise: L2 - L1,
+        width: 1000, riserCount: 15, going: 289, firstFlightSteps: 1, handrailLeft: true, handrailRight: true,
+        winderCount: 12, walkingLineOffset: 450, flightGap: 850)))))
     // 2→3: a 650 wide winder stair in the south-east corner of the living room: one step east
     // from x ≈ 8620, three balanced winders about (9150, 900), then north along the bedroom
     // wall to the loft floor edge at y = 3500. 14 risers of 175, going 297. Width and the
@@ -282,9 +278,11 @@ func houseModel() -> Model {
         b.insert(Entity(name: name, transform: .translation(Vec3(a.x, a.y, z)) * .rotation(angle: atan2(d.y, d.x), axis: .unitZ),
                         content: .box(size: Vec3(len, 40, h))))
     }
-    rail("Rekkverk trappeåpning sør", from: Vec2(7925, 6060), to: Vec2(9800, 6060), z: L2)
-    rail("Rekkverk trappeåpning øst", from: Vec2(8760, 6100), to: Vec2(8760, 6750), z: L2)
-    rail("Rekkverk trappeåpning nord", from: Vec2(6800, 6710), to: Vec2(8800, 6710), z: L2)
+    // The well's south edge east of the arriving flight, and the open core between the flights.
+    rail("Rekkverk trappeåpning sør", from: Vec2(7950, 6060), to: Vec2(9800, 6060), z: L2)
+    rail("Rekkverk kjerne vest", from: Vec2(7970, 6100), to: Vec2(7970, 6750), z: L2)
+    rail("Rekkverk kjerne nord", from: Vec2(7950, 6730), to: Vec2(8800, 6730), z: L2)
+    rail("Rekkverk kjerne øst", from: Vec2(8780, 6100), to: Vec2(8780, 6750), z: L2)
     rail("Rekkverk opent nord", from: Vec2(250, 6100), to: Vec2(6790, 6100), z: L3)
     rail("Rekkverk opent øst", from: Vec2(6750, 6100), to: Vec2(6750, 1800), z: L3)
     rail("Rekkverk opent sør", from: Vec2(250, 1760), to: Vec2(6790, 1760), z: L3)
@@ -303,39 +301,68 @@ func houseModel() -> Model {
         rail("Glassrekkverk terrasse \(i + 1)", from: Vec2(posts[i] + 275, -1980), to: Vec2(posts[i + 1] - 25, -1980), z: L2, h: 900)
     }
 
-    // Kitchen on the second floor: a run of base cabinets along the north wall (backs
-    // against the inner face at y = 7750), wall cabinets above, and the island (X 1300–4300,
-    // Y 1850–2850 on the plan).
+    // Kitchen on the second floor, U-shaped along the north wall, the west wall and the end
+    // wall by the stair well, with the island in the middle. A cabinet's local origin is its
+    // front-left corner and its back is +y, so the angle turns the back towards the wall.
     func cabinet(_ name: String, _ spec: CabinetSpec, at p: Vec2, angle: Double, parent: EntityID) {
         b.insert(Entity(name: name, transform: .translation(Vec3(p.x, p.y, L2)) * .rotation(angle: angle, axis: .unitZ),
                         content: .parametric(.cabinet(spec))), parent: parent)
     }
+    let depth = 580.0
     let kitchen = b.insert(Entity(name: "Kjøkken", content: .group))
-    // Along the north wall the front faces south: local +y (back) must point north, so the
-    // local x axis points west: rotate 180° and walk from east to west.
-    var x = 5500.0
-    let run: [(String, CabinetSpec)] = [
+    // West run (back on x = 250, fronts east): from the corner down to the kitchen door; a tall
+    // fridge/pantry cabinet at the door end.
+    let west = b.insert(Entity(name: "Vestvegg", content: .group), parent: kitchen)
+    var wy = inT - depth                                     // the north run's depth takes the corner
+    for (name, spec) in [
         ("Benkeskap 600", CabinetSpec(kind: .base, width: 600)),
-        ("Skuffeskap 600", CabinetSpec(kind: .drawerBase, width: 600)),
-        ("Oppvaskskap 800", CabinetSpec(kind: .sinkBase, width: 800)),
-        ("Benkeskap 600 ", CabinetSpec(kind: .base, width: 600)),
         ("Skuffeskap 800", CabinetSpec(kind: .drawerBase, width: 800)),
-        ("Benkeskap 400", CabinetSpec(kind: .base, width: 400)),
-        ("Benkeskap 600  ", CabinetSpec(kind: .base, width: 600)),
+        ("Høyskap kjøl/frys 600", CabinetSpec(kind: .tall, width: 600, doors: 2)),
+    ] {
+        wy -= spec.width
+        cabinet(name, spec, at: Vec2(inL + depth, wy), angle: .pi / 2, parent: west)
+    }
+    for (i, w) in [700.0, 700].enumerated() {
+        cabinet("Overskap \(Int(w))", CabinetSpec(kind: .wall, width: w, height: 900, mountHeight: 1450),
+                at: Vec2(inL + 320, inT - depth - 1400 + Double(i) * 700), angle: .pi / 2, parent: west)
+    }
+    // North run (back on y = 7750, fronts south), from the west corner to the end wall.
+    let north = b.insert(Entity(name: "Nordvegg", content: .group), parent: kitchen)
+    var nx = inL + depth
+    for (name, spec) in [
+        ("Benkeskap 600", CabinetSpec(kind: .base, width: 600)),
+        ("Skuffeskap 800", CabinetSpec(kind: .drawerBase, width: 800)),
+        ("Oppvaskskap 800", CabinetSpec(kind: .sinkBase, width: 800)),
+        ("Oppvaskmaskin 600", CabinetSpec(kind: .base, width: 600, doors: 1)),
+        ("Skuffeskap 600", CabinetSpec(kind: .drawerBase, width: 600)),
+        ("Benkeskap 800", CabinetSpec(kind: .base, width: 800)),
+        ("Skuffeskap 800 ", CabinetSpec(kind: .drawerBase, width: 800)),
+        ("Benkeskap 600 ", CabinetSpec(kind: .base, width: 600)),
+    ] {
+        cabinet(name, spec, at: Vec2(nx, inT - depth), angle: 0, parent: north)
+        nx += spec.width
+    }
+    var wx = inL + depth
+    for w in [800.0, 800, 800, 800, 800, 800, 500] {
+        cabinet("Overskap \(Int(w))", CabinetSpec(kind: .wall, width: w, height: 900, mountHeight: 1450), at: Vec2(wx, inT - 320), angle: 0, parent: north)
+        wx += w
+    }
+    // East run (back on the end wall at x = 6695, fronts west): the oven tower with two ovens
+    // and a tall pantry at the open end, a base cabinet in the corner.
+    let east = b.insert(Entity(name: "Østvegg", content: .group), parent: kitchen)
+    var ey = inT - depth
+    for (name, spec) in [
+        ("Benkeskap 570", CabinetSpec(kind: .base, width: 570)),
         ("Høyskap 600", CabinetSpec(kind: .tall, width: 600)),
-    ]
-    for (name, spec) in run {
-        cabinet(name, spec, at: Vec2(x, inT), angle: .pi, parent: kitchen)
-        x -= spec.width
+        ("Høyskap med to ovner 600", CabinetSpec(kind: .ovenTower, width: 600)),
+    ] {
+        cabinet(name, spec, at: Vec2(6695 - depth, ey), angle: -.pi / 2, parent: east)
+        ey -= spec.width
     }
-    var wx = 5500.0
-    for w in [600.0, 800, 600, 800, 600] {
-        cabinet("Overskap \(Int(w))", CabinetSpec(kind: .wall, width: w, height: 900, mountHeight: 1450), at: Vec2(wx, inT), angle: .pi, parent: kitchen)
-        wx -= w
-    }
-    // Island: four drawer cabinets facing south, 1000 deep, 3000 long.
-    let island = b.insert(Entity(name: "Kjøkkenøy", content: .group))
-    var ix = 1300.0
+    cabinet("Overskap 570", CabinetSpec(kind: .wall, width: 570, height: 900, mountHeight: 1450), at: Vec2(6695 - 320, inT - depth), angle: -.pi / 2, parent: east)
+    // Island: four drawer cabinets facing south, 1000 deep, 3000 long, a metre from every run.
+    let island = b.insert(Entity(name: "Kjøkkenøy", content: .group), parent: kitchen)
+    var ix = 2000.0
     for w in [800.0, 700, 800, 700] {
         cabinet("Øyskap \(Int(w))", CabinetSpec(kind: .drawerBase, width: w, depth: 1000, drawers: 2), at: Vec2(ix, 5150), angle: 0, parent: island)
         ix += w

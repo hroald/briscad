@@ -39,9 +39,13 @@ Updated 2026-11-27 (overnight session). All items below are built, tested and co
 - Mesh cache for parametric objects; UI strings in Norwegian.
 - **Openings across wall corners** (glass corners): each face is cut to its own extent
   and the jamb follows the mitre. Touching openings are kept apart by a hair.
-- **Balanced winders**: `StairSpec.winderCount` turning treads whose risers rotate evenly
-  and keep the going along a walking line (`walkingLineOffset`) that continues into both
-  flights; handrails follow the fan.
+- **Balanced winders**, quarter and half turn: `StairSpec.winderCount` turning treads whose
+  risers rotate evenly and keep the going along a walking line (`walkingLineOffset`) that
+  continues into both flights; `.uShapedWinder` fans 180° around an open core of
+  `flightGap` width; handrails follow the fan.
+- **Oven tower** cabinet kind (two built-in ovens, drawer below, door above) and the
+  reference kitchen as a U along three walls with the island in the middle.
+- Room name/area labels can be hidden (toolbar, Vis menu ⇧⌘R, `BRISCAD_LABELS=0`).
 - **Mullions and transoms** on openings (`WallOpening.mullions/transoms/barWidth`) as frame
   bars at mid-wall, clipped to the opening shape; editable in the inspector.
 - **Constraint sketches** (`Sketch2D`, Levenberg–Marquardt `SketchSolver`): horizontal,
@@ -61,8 +65,8 @@ strings. Measured: floors at 0 / 2670 / 5120, walls 2370 / 2300 / knee 1445 outs
 floor windows 800 × 1400 with the sill at 870, bath windows 800 × 1300 at 900, the second
 floor's glass corner and west windows floor to ceiling, east window 1000 × 2000 from the
 floor, loft gable glazing in three panes per gable with a post at the ridge. Stair 1→2 is a
-1000 wide winder (north along x 8800–9800, left turn, west along the north wall to 6800;
-15 risers); stair 2→3 a 650 wide winder from x ≈ 8860 east, turning north along the
+1000 wide half-turn winder (north along x 8800–9800, twelve treads fanning around the
+850 × 650 core, back south along x 6950–7950; 15 risers); stair 2→3 a 650 wide winder from x ≈ 8860 east, turning north along the
 bedroom wall to y = 3500 (14 risers). Room areas agree with the drawing labels within
 0.3 m². The glass corner's openings run into the wall mitre (100 post as drawn), both stairs
 use balanced winders, and the gable glazing and east window carry their transoms. The only

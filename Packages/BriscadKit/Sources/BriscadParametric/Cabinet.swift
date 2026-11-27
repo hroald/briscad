@@ -7,7 +7,7 @@ import Foundation
 /// corner at floor level; the cabinet extends along +x (width) and +y (depth, towards the wall).
 public struct CabinetSpec: Codable, Sendable, Equatable, Hashable {
     public enum Kind: String, Codable, Sendable, CaseIterable, Identifiable {
-        case base, drawerBase, sinkBase, wall, tall
+        case base, drawerBase, sinkBase, wall, tall, ovenTower
         public var id: String { rawValue }
         public var title: String {
             switch self {
@@ -16,8 +16,10 @@ public struct CabinetSpec: Codable, Sendable, Equatable, Hashable {
             case .sinkBase: "Oppvaskskap"
             case .wall: "Overskap"
             case .tall: "Høyskap"
+            case .ovenTower: "Høyskap med to ovner"
             }
         }
+        public var isTall: Bool { self == .tall || self == .ovenTower }
         public var isBase: Bool { self == .base || self == .drawerBase || self == .sinkBase }
     }
 
@@ -51,14 +53,14 @@ public struct CabinetSpec: Codable, Sendable, Equatable, Hashable {
         self.kind = kind
         self.width = width
         self.depth = depth ?? (kind == .wall ? 320 : 580)
-        self.height = height ?? (kind == .wall ? 720 : (kind == .tall ? 2100 : 720))
+        self.height = height ?? (kind == .wall ? 720 : (kind.isTall ? 2100 : 720))
         self.plinthHeight = kind == .wall ? 0 : plinthHeight
         self.mountHeight = mountHeight
         self.panelThickness = panelThickness
         self.backThickness = backThickness
-        self.doors = doors ?? (kind == .drawerBase ? 0 : (width > 600 ? 2 : 1))
-        self.drawers = drawers ?? (kind == .drawerBase ? 3 : 0)
-        self.shelves = shelves ?? (kind == .drawerBase || kind == .sinkBase ? 0 : (kind == .tall ? 4 : 1))
+        self.doors = doors ?? (kind == .drawerBase ? 0 : (kind == .ovenTower ? 1 : (width > 600 ? 2 : 1)))
+        self.drawers = drawers ?? (kind == .drawerBase ? 3 : (kind == .ovenTower ? 1 : 0))
+        self.shelves = shelves ?? (kind == .drawerBase || kind == .sinkBase || kind == .ovenTower ? 0 : (kind == .tall ? 4 : 1))
         self.frontGap = frontGap
         self.worktopThickness = worktopThickness
         self.worktopOverhang = worktopOverhang
@@ -68,6 +70,10 @@ public struct CabinetSpec: Codable, Sendable, Equatable, Hashable {
         self.worktopMaterial = worktopMaterial
         self.baseZ = baseZ
     }
+
+    /// Oven tower layout: the lower oven's bottom above the carcass bottom, and oven height.
+    public static let ovenBottom = 600.0
+    public static let ovenHeight = 595.0
 
     /// Bottom of the carcass above the floor.
     public var carcassBottom: Double { kind == .wall ? mountHeight : plinthHeight }
@@ -124,6 +130,17 @@ public enum CabinetGenerator {
         // Fronts: doors side by side, or drawer fronts stacked. Overlay with gaps.
         let g = spec.frontGap
         let frontDepth = -t
+        if spec.kind == .ovenTower {
+            // Drawer front below the ovens, a door above the upper oven; the ovens themselves
+            // are appliances (see `appliances`), not panels.
+            let drawerH = CabinetSpec.ovenBottom - 2 * g
+            panel("Skuffefront", spec.frontMaterial, origin: Vec3(g, frontDepth, z0 + g), size: Vec3(w - 2 * g, t, drawerH), banding: "4 sider")
+            let doorZ = z0 + CabinetSpec.ovenBottom + 2 * CabinetSpec.ovenHeight + 2 * g
+            let doorH = z0 + h - g - doorZ
+            if doorH > 50 { panel("Dør", spec.frontMaterial, origin: Vec3(g, frontDepth, doorZ), size: Vec3(w - 2 * g, t, doorH), banding: "4 sider") }
+            if spec.kind.isTall { panel("Sokkel", spec.carcassMaterial, origin: Vec3(0, 60, spec.baseZ), size: Vec3(w, t, spec.plinthHeight)) }
+            return out
+        }
         if spec.doors > 0 {
             let dw = (w - g * Double(spec.doors + 1)) / Double(spec.doors)
             for i in 0..<spec.doors {
@@ -144,7 +161,7 @@ public enum CabinetGenerator {
             }
         }
         // Plinth.
-        if spec.kind.isBase || spec.kind == .tall {
+        if spec.kind.isBase || spec.kind.isTall {
             panel("Sokkel", spec.carcassMaterial, origin: Vec3(0, 60, spec.baseZ), size: Vec3(w, t, spec.plinthHeight))
         }
         // Worktop.
@@ -157,7 +174,20 @@ public enum CabinetGenerator {
     public static func mesh(_ spec: CabinetSpec) -> TriMesh {
         var mesh = TriMesh()
         for p in panels(spec) { mesh.append(TriMesh.box(origin: p.origin, size: p.size)) }
+        for a in appliances(spec) { mesh.append(TriMesh.box(origin: a.origin, size: a.size)) }
         return mesh
+    }
+
+    /// Built-in appliances as boxes (local coordinates): two ovens in an oven tower.
+    public static func appliances(_ spec: CabinetSpec) -> [(name: String, origin: Vec3, size: Vec3)] {
+        guard spec.kind == .ovenTower else { return [] }
+        let t = spec.panelThickness, z0 = spec.baseZ + spec.carcassBottom
+        var out: [(String, Vec3, Vec3)] = []
+        for i in 0..<2 {
+            let z = z0 + CabinetSpec.ovenBottom + Double(i) * (CabinetSpec.ovenHeight + spec.frontGap)
+            out.append(("Innbyggingsovn", Vec3(t, -t, z), Vec3(spec.width - 2 * t, min(spec.depth, 560), CabinetSpec.ovenHeight)))
+        }
+        return out
     }
 
     public static func snapPoints(_ spec: CabinetSpec) -> [Vec3] {
@@ -170,6 +200,7 @@ public enum CabinetGenerator {
     /// Hardware for the cut list.
     public static func hardware(_ spec: CabinetSpec) -> [(name: String, quantity: Double, unit: String)] {
         var out: [(String, Double, String)] = []
+        if spec.kind == .ovenTower { out.append(("Innbyggingsovn 60 cm", 2, "stk")) }
         if spec.doors > 0 { out.append(("Hengsler 110° med demping", Double(spec.doors * (spec.height > 900 ? 3 : 2)), "stk")) }
         if spec.drawers > 0 { out.append(("Skuffeskinner fullt uttrekk (par)", Double(spec.drawers), "par")) }
         out.append(("Håndtak", Double(spec.doors + spec.drawers), "stk"))

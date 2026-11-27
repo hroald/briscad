@@ -62,9 +62,11 @@ swift run briscadctl sketch sketch.briscad         # rough sketch solved to exac
   the active floor so you look into the plan. The cut height is in the options bar.
 - Openings may run into a wall corner (glass corners); the jamb follows the mitre. Each
   opening can carry mullions and transoms ("Sprosser", "Tverrposter": comma-separated mm).
-- Winder stairs: "Svingtrinn" sets how many treads turn (3 = plain winders, 5 or more =
-  balanced winders reaching into the flights); "Ganglinje" is the walking line's distance
-  from the inner edge along which the going is kept.
+- Winder stairs (L and U): "Svingtrinn" sets how many treads turn (3 = plain winders, more
+  = balanced winders reaching into the flights); "Ganglinje" is the walking line's distance
+  from the inner edge along which the going is kept; a U-stair also takes the open core
+  width between its flights.
+- "Romareal" in the toolbar (or Vis › Romnavn og areal, ⇧⌘R) hides the room labels.
 - Inspector tabs: Objekter (tree and properties), Rom (name and use each room),
   Kontroll (TEK17 results), Mengder (cut list, nesting, CSV export).
 - File › Importer underlag: an image, a PDF page (rasterised) or a DXF (line work per

@@ -19,6 +19,7 @@ struct ContentView: View {
         // Test hooks: BRISCAD_INTERIOR=0/1, BRISCAD_LEVEL=<index> for scripted screenshots.
         let environment = ProcessInfo.processInfo.environment
         if let v = environment["BRISCAD_INTERIOR"] { env.interiorView = v != "0" }
+        if let v = environment["BRISCAD_LABELS"] { env.showRoomLabels = v != "0" }
         if let v = environment["BRISCAD_LEVEL"], let i = Int(v) {
             let levels = document.document.model.settings.sortedLevels
             if levels.indices.contains(i) { env.activeLevelID = levels[i].id }
@@ -82,6 +83,10 @@ struct ContentView: View {
                     Label("Innvendig", systemImage: "house.lodge")
                 }
                 .help("Innvendig: skjær bort alt over aktiv etasje så du ser inn i planen. Utvendig: vis alt.")
+                Toggle(isOn: Binding(get: { env.showRoomLabels }, set: { env.showRoomLabels = $0 })) {
+                    Label("Romareal", systemImage: "textformat.size")
+                }
+                .help("Vis eller skjul romnavn og areal i 3D-visningen")
                 Button { EditActions.addBox(to: env) } label: { Label("Legg til boks", systemImage: "plus.square") }
                     .help("Legg til en boks på 600 mm")
                 Button { editor.frameAllRequest += 1 } label: {

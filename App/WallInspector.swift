@@ -216,7 +216,7 @@ struct RoomLabelsOverlay: View {
                 }
             }
             // Interior view: only the active level's rooms; exterior: everything.
-            let visible = env.interiorView ? rooms.filter { abs($0.z - env.activeLevel.elevation) <= 50 } : rooms
+            let visible = env.showRoomLabels ? (env.interiorView ? rooms.filter { abs($0.z - env.activeLevel.elevation) <= 50 } : rooms) : []
             ForEach(visible) { room in
                 if let p = env.project(Vec3(room.labelPoint.x, room.labelPoint.y, room.z)) {
                     let fails = results.filter { $0.subjectID == "room-\(room.id)" && $0.status == .fail }.count
