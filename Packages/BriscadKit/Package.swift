@@ -1,0 +1,30 @@
+// swift-tools-version: 6.1
+import PackageDescription
+
+let package = Package(
+    name: "BriscadKit",
+    platforms: [.macOS(.v15)],
+    products: [
+        .library(name: "BriscadCore", targets: ["BriscadCore"]),
+        .library(name: "BriscadGeometry", targets: ["BriscadGeometry"]),
+        .library(name: "BriscadModel", targets: ["BriscadModel"]),
+        .library(name: "BriscadRender", targets: ["BriscadRender"]),
+        .executable(name: "briscadctl", targets: ["briscadctl"]),
+    ],
+    targets: [
+        .target(name: "BriscadCore"),
+        .target(name: "BriscadGeometry", dependencies: ["BriscadCore"]),
+        .target(name: "BriscadModel", dependencies: ["BriscadCore", "BriscadGeometry"]),
+        .target(
+            name: "BriscadRender",
+            dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel"],
+            resources: [.copy("Shaders")],
+            linkerSettings: [.linkedFramework("Metal"), .linkedFramework("MetalKit")]
+        ),
+        .executableTarget(name: "briscadctl", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel"]),
+        .testTarget(name: "BriscadCoreTests", dependencies: ["BriscadCore"]),
+        .testTarget(name: "BriscadGeometryTests", dependencies: ["BriscadGeometry"]),
+        .testTarget(name: "BriscadModelTests", dependencies: ["BriscadModel"]),
+    ],
+    swiftLanguageModes: [.v6]
+)

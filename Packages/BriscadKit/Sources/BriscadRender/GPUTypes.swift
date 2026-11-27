@@ -1,0 +1,35 @@
+import simd
+
+// Layouts must match Shaders.metal exactly.
+
+struct FrameUniforms {
+    var viewProjection: simd_float4x4
+    var lightDirection: SIMD3<Float>
+    var cameraPosition: SIMD3<Float>
+}
+
+struct ObjectUniforms {
+    var model: simd_float4x4
+    var normalMatrix: simd_float4x4
+    var color: SIMD4<Float>
+    var backColor: SIMD4<Float>
+}
+
+struct MeshVertex {
+    var position: SIMD3<Float>
+    var normal: SIMD3<Float>
+}
+
+struct LineVertex {
+    var position: SIMD3<Float>
+    var color: SIMD4<Float>
+}
+
+extension simd_float4x4 {
+    init(converting d: simd_double4x4) {
+        self.init(columns: (
+            SIMD4<Float>(d.columns.0), SIMD4<Float>(d.columns.1),
+            SIMD4<Float>(d.columns.2), SIMD4<Float>(d.columns.3)
+        ))
+    }
+}

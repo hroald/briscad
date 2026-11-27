@@ -1,0 +1,68 @@
+name: Briscad
+options:
+  bundleIdPrefix: no.briscad
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+packages:
+  BriscadKit:
+    path: Packages/BriscadKit
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    ENABLE_HARDENED_RUNTIME: false
+targets:
+  Briscad:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes: ["Info.plist"]
+    dependencies:
+      - package: BriscadKit
+        products: [BriscadCore, BriscadGeometry, BriscadModel, BriscadRender]
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Briscad
+        CFBundleName: Briscad
+        LSApplicationCategoryType: public.app-category.graphics-design
+        NSHumanReadableCopyright: ""
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Briscad Document
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSTypeIsPackage: true
+            LSItemContentTypes: [no.briscad.document]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: no.briscad.document
+            UTTypeDescription: Briscad Document
+            UTTypeConformsTo: [com.apple.package, public.composite-content]
+            UTTypeTagSpecification:
+              public.filename-extension: [briscad]
+    entitlements:
+      path: App/Briscad.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.files.user-selected.read-write: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: no.briscad.app
+        INFOPLIST_KEY_NSPrincipalClass: NSApplication
+        GENERATE_INFOPLIST_FILE: false
+schemes:
+  Briscad:
+    build:
+      targets:
+        Briscad: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets: []
