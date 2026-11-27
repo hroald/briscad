@@ -28,6 +28,16 @@ public enum ModelQuantities {
         public var sheets: [SheetNesting.Result]
     }
 
+    /// Stock sheet size for a material to be cut: melamine and MDF boards come 2070 × 2800,
+    /// plywood/HDF 1220 × 2440, worktops as 600/900 × 4100 lengths.
+    public static func stockSheet(for material: String) -> (width: Double, height: Double) {
+        let m = material.lowercased()
+        if m.contains("melamin") || m.contains("mdf") { return (2070, 2800) }
+        if m.contains("benkeplate") { return (600, 4100) }
+        if m.contains("skuffe") { return (1220, 2440) }
+        return (1220, 2440)
+    }
+
     /// Bill plus nesting per material.
     public static func summary(for model: Model) -> Summary {
         let bom = bill(for: model)
@@ -35,8 +45,16 @@ public enum ModelQuantities {
         let sheetMaterials = Array(Set(bom.parts.filter { $0.isSheet }.map(\.material))).sorted()
         let linear = linearMaterials.map { LinearNesting.nest(bom.mergedParts, material: $0) }
         let sheets = sheetMaterials.map { m -> SheetNesting.Result in
-            let sample = bom.parts.first { $0.material == m && $0.isSheet }
-            return SheetNesting.nest(bom.mergedParts, material: m, sheetWidth: sample?.width ?? 1200, sheetHeight: sample?.length ?? 2400)
+            let mine = bom.mergedParts.filter { $0.material == m && $0.isSheet }
+            if mine.allSatisfy(\.isStockSheet), let first = mine.first {
+                // Whole boards: one placement per sheet, nothing to nest.
+                let count = mine.reduce(0) { $0 + $1.quantity }
+                let sheet = SheetNesting.Sheet(width: first.width, height: first.length,
+                                               placements: [SheetNesting.Placement(partName: first.name, x: 0, y: 0, width: first.width, height: first.length)])
+                return SheetNesting.Result(material: m, sheets: Array(repeating: sheet, count: count))
+            }
+            let (w, h) = stockSheet(for: m)
+            return SheetNesting.nest(mine, material: m, sheetWidth: w, sheetHeight: h)
         }
         return Summary(bill: bom, linear: linear, sheets: sheets)
     }

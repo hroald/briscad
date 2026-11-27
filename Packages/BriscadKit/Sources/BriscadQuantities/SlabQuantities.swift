@@ -19,7 +19,7 @@ public enum SlabQuantities {
                                   notes: "c/c 600, spenn \(Int(span)) mm", source: name))
             bom.parts.append(Part(name: "Kantbjelke", material: "Konstruksjonsvirke C24 48×198", thickness: 48, width: 198, length: run, quantity: 2, source: name))
             let boards = (area / (0.62 * 2.42) * 1.05).rounded(.up)
-            bom.parts.append(Part(name: "Gulvsponplate 22 mm", material: "Sponplate 22 mm 620×2420", thickness: 22, width: 620, length: 2420, quantity: Int(boards), isSheet: true, source: name))
+            bom.parts.append(Part(name: "Gulvsponplate 22 mm", material: "Sponplate 22 mm 620×2420", thickness: 22, width: 620, length: 2420, quantity: Int(boards), isSheet: true, isStockSheet: true, source: name))
             bom.items.append(Item(name: "Mineralull 200 mm (570 mm bredde)", unit: "stk", quantity: (area / (0.57 * 1.2) * 1.05).rounded(.up), source: name))
             bom.items.append(Item(name: "Gulvskruer 4,2×55", unit: "stk", quantity: (area * 25).rounded(.up), source: name))
             bom.items.append(Item(name: "Bjelkesko / beslag", unit: "stk", quantity: Double(count * 2), source: name))

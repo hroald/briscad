@@ -12,6 +12,7 @@ let package = Package(
         .library(name: "BriscadRules", targets: ["BriscadRules"]),
         .library(name: "BriscadQuantities", targets: ["BriscadQuantities"]),
         .library(name: "BriscadDrawings", targets: ["BriscadDrawings"]),
+        .library(name: "BriscadReports", targets: ["BriscadReports"]),
         .library(name: "BriscadRender", targets: ["BriscadRender"]),
         .library(name: "BriscadTools", targets: ["BriscadTools"]),
         .executable(name: "briscadctl", targets: ["briscadctl"]),
@@ -30,7 +31,7 @@ let package = Package(
         .target(name: "BriscadTools", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel", "BriscadParametric", "BriscadRender"]),
         .testTarget(name: "BriscadToolsTests", dependencies: ["BriscadTools"]),
         .testTarget(name: "BriscadRenderTests", dependencies: ["BriscadRender"]),
-        .executableTarget(name: "briscadctl", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel", "BriscadParametric", "BriscadRules", "BriscadDrawings", "BriscadQuantities"]),
+        .executableTarget(name: "briscadctl", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel", "BriscadParametric", "BriscadRules", "BriscadDrawings", "BriscadQuantities", "BriscadReports"]),
         .testTarget(name: "BriscadCoreTests", dependencies: ["BriscadCore"]),
         .testTarget(name: "BriscadGeometryTests", dependencies: ["BriscadGeometry"]),
         .testTarget(name: "BriscadModelTests", dependencies: ["BriscadModel"]),
@@ -41,6 +42,7 @@ let package = Package(
         .testTarget(name: "BriscadQuantitiesTests", dependencies: ["BriscadQuantities"]),
         .target(name: "BriscadDrawings", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadParametric", "BriscadModel"]),
         .testTarget(name: "BriscadDrawingsTests", dependencies: ["BriscadDrawings"]),
+        .target(name: "BriscadReports", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel", "BriscadParametric", "BriscadRules", "BriscadQuantities", "BriscadDrawings"]),
     ],
     swiftLanguageModes: [.v6]
 )

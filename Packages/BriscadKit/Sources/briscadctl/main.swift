@@ -3,6 +3,8 @@ import BriscadGeometry
 import BriscadModel
 import BriscadParametric
 import BriscadDrawings
+import BriscadQuantities
+import BriscadReports
 import BriscadRules
 import Foundation
 
@@ -13,6 +15,9 @@ import Foundation
 ///   briscadctl info <path.briscad>     print entity tree
 ///   briscadctl rooms <path.briscad>    print rooms per level and rule results
 ///   briscadctl plan <path.briscad> <out.pdf>   export floor plans, one page per level
+///   briscadctl dxf <path.briscad> <out-prefix>  export floor plans as DXF (model mm), one file per level
+///   briscadctl report <path.briscad> <out.pdf>  TEK17 compliance report
+///   briscadctl cutlist <path.briscad> <out.pdf> cut list with nesting
 let args = CommandLine.arguments.dropFirst()
 guard let command = args.first else {
     print("usage: briscadctl sample|info <path.briscad>")
@@ -298,7 +303,7 @@ case "rooms":
     let (rooms, results) = MainActor.assumeIsolated { FactsBuilder.evaluate(model) }
     for level in model.settings.sortedLevels {
         let mine = rooms.filter { abs($0.z - level.elevation) <= 50 }
-        print("\(level.name) (z=\(Int(level.elevation))): \(mine.count) rom, \(String(format: "%.2f", mine.reduce(0) { $0 + $1.areaSquareMetres })) m²")
+        print("\(level.name) (z=\(Int(level.elevation))): \(mine.count) rom, netto \(String(format: "%.2f", mine.reduce(0) { $0 + $1.areaSquareMetres })) m², BRA \(String(format: "%.1f", model.grossInternalArea(level: level) / 1_000_000)) m²")
         for r in mine {
             let a = model.settings.annotation(for: r.polygon, z: r.z)
             let fails = results.filter { $0.subjectID == "room-\(r.id)" && $0.status == .fail }.count
@@ -312,6 +317,27 @@ case "plan":
     var options = PlanDrawing.Options()
     options.projectName = path.deletingPathExtension().lastPathComponent
     let pages = MainActor.assumeIsolated { PlanDrawing.pages(for: model, options: options) }
+    try PDFExporter.write(pages, to: URL(fileURLWithPath: out))
+    print("wrote \(out) (\(pages.count) sider)")
+case "dxf":
+    guard let path, let out = args.dropFirst(2).first else { print("usage: briscadctl dxf <in.briscad> <out-prefix>"); exit(2) }
+    let model = try ModelFile.read(FileWrapper(url: path))
+    let pages = MainActor.assumeIsolated { PlanDrawing.pages(for: model) }
+    for (i, page) in pages.enumerated() {
+        let url = URL(fileURLWithPath: "\(out)-\(i + 1).dxf")
+        try DXFExporter.write(page, to: url, scale: 100)
+        print("wrote \(url.path)")
+    }
+case "report":
+    guard let path, let out = args.dropFirst(2).first else { print("usage: briscadctl report <in.briscad> <out.pdf>"); exit(2) }
+    let model = try ModelFile.read(FileWrapper(url: path))
+    let pages = MainActor.assumeIsolated { Reports.compliancePages(model: model, projectName: path.deletingPathExtension().lastPathComponent) }
+    try PDFExporter.write(pages, to: URL(fileURLWithPath: out))
+    print("wrote \(out) (\(pages.count) sider)")
+case "cutlist":
+    guard let path, let out = args.dropFirst(2).first else { print("usage: briscadctl cutlist <in.briscad> <out.pdf>"); exit(2) }
+    let model = try ModelFile.read(FileWrapper(url: path))
+    let pages = Reports.cutListPages(model: model, projectName: path.deletingPathExtension().lastPathComponent)
     try PDFExporter.write(pages, to: URL(fileURLWithPath: out))
     print("wrote \(out) (\(pages.count) sider)")
 case "info":

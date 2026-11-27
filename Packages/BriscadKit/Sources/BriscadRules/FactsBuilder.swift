@@ -69,7 +69,38 @@ public enum FactsBuilder {
                 }
                 if touches { heights.append(spec.height) }
             }
-            let height = heights.min() ?? 2400
+            var height = heights.min() ?? 2400
+            // Under a roof the ceiling slopes: report the height over the main part of the
+            // room (the area at least 1.9 m high) and how much of the floor that is.
+            var usableFraction = 1.0
+            var maxHeight = height
+            let level = settings.level(at: room.z) ?? Level(name: "", elevation: room.z)
+            if !model.roofs.isEmpty {
+                let (lo, hi) = room.polygon.bounds
+                let step = 150.0
+                var samples = 0, usable = 0
+                var sumUsable = 0.0
+                maxHeight = 0
+                var y = lo.y + step / 2
+                while y < hi.y {
+                    var x = lo.x + step / 2
+                    while x < hi.x {
+                        let q = Vec2(x, y)
+                        if room.polygon.contains(q) {
+                            samples += 1
+                            let h = model.ceilingHeight(at: q, level: level)
+                            maxHeight = max(maxHeight, h)
+                            if h >= 1900 { usable += 1; sumUsable += h }
+                        }
+                        x += step
+                    }
+                    y += step
+                }
+                if samples > 0 {
+                    usableFraction = Double(usable) / Double(samples)
+                    height = usable > 0 ? sumUsable / Double(usable) : maxHeight
+                }
+            }
 
             let mine = openings.filter { abs($0.z - room.z) <= 50 && (room.polygon.contains($0.sideA) || room.polygon.contains($0.sideB)) }
             let windows = mine.filter { $0.opening.kind == .window }
@@ -84,6 +115,9 @@ public enum FactsBuilder {
                 "area": .number(area),
                 "perimeter": .number(room.perimeter / 1000),
                 "height": .number(height / 1000),
+                "max_height": .number(maxHeight / 1000),
+                "usable_fraction": .number(usableFraction),
+                "usable_area": .number(area * usableFraction),
                 "volume": .number(area * height / 1000),
                 "glass_area": .number(glass),
                 "glass_ratio": .number(area > 0 ? glass / area : 0),

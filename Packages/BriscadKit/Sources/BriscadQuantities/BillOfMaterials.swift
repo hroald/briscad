@@ -12,11 +12,13 @@ public struct Part: Sendable, Equatable, Identifiable {
     public var quantity: Int
     /// Sheet goods are nested in 2D, linear stock in 1D.
     public var isSheet: Bool
+    /// A whole stock sheet (cladding board) rather than a piece to be cut from one.
+    public var isStockSheet: Bool
     public var notes: String
     public var source: String
 
     public init(id: String = UUID().uuidString, name: String, material: String, thickness: Double, width: Double, length: Double,
-                quantity: Int, isSheet: Bool = false, notes: String = "", source: String) {
+                quantity: Int, isSheet: Bool = false, isStockSheet: Bool = false, notes: String = "", source: String) {
         self.id = id
         self.name = name
         self.material = material
@@ -25,6 +27,7 @@ public struct Part: Sendable, Equatable, Identifiable {
         self.length = length
         self.quantity = quantity
         self.isSheet = isSheet
+        self.isStockSheet = isStockSheet
         self.notes = notes
         self.source = source
     }

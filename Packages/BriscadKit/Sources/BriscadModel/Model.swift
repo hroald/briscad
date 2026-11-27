@@ -232,6 +232,63 @@ public struct Model: Sendable, Equatable, Codable {
     /// Rooms enclosed by the model's walls.
     public func detectRooms() -> [DetectedRoom] { RoomDetector.rooms(walls: walls) }
 
+    /// All roofs with their world transforms.
+    public var roofs: [(spec: RoofSpec, transform: Transform)] {
+        allEntities.compactMap { e in e.content.roof.map { (spec: $0, transform: worldTransform(of: e.id)) } }
+    }
+
+    /// Ceiling height above a world point on a level: the lowest roof underside over it,
+    /// else the smallest height of walls on that level, else the level height.
+    public func ceilingHeight(at p: Vec2, level: Level) -> Double {
+        var best: Double? = nil
+        for (roof, t) in roofs {
+            let local = t.inverse.apply(toPoint: Vec3(p.x, p.y, level.elevation))
+            guard let h = roof.height(at: local.xy) else { continue }
+            let worldZ = t.apply(toPoint: Vec3(local.x, local.y, roof.baseZ + h)).z
+            let clear = worldZ - level.elevation
+            if clear > 0, best == nil || clear < best! { best = clear }
+        }
+        if let best { return best }
+        let heights = walls.filter { abs($0.transform.apply(toPoint: Vec3(0, 0, $0.spec.baseZ)).z - level.elevation) <= 50 }.map(\.spec.height)
+        return heights.min() ?? level.height
+    }
+
+    /// Gross internal area (BRA, NS 3940) of a level: the area inside the exterior walls'
+    /// inner faces, counting only where the ceiling is at least 1.9 m high.
+    public func grossInternalArea(level: Level) -> Double {
+        var total = 0.0
+        for (spec, t) in walls where spec.isExterior && spec.closed {
+            guard abs(t.apply(toPoint: Vec3(0, 0, spec.baseZ)).z - level.elevation) <= 50 else { continue }
+            let out = WallGenerator.generate(spec)
+            guard let inner = out.footprint.holes.first else { continue }
+            let ring = inner.map { t.apply(toPoint: Vec3($0.x, $0.y, spec.baseZ)).xy }
+            let poly = Polygon2(outer: ring).normalized()
+            if roofs.isEmpty {
+                total += poly.area
+            } else {
+                // Sample on a 100 mm grid for the 1.9 m rule.
+                let (lo, hi) = poly.bounds
+                let step = 100.0
+                var count = 0, inside = 0
+                var y = lo.y + step / 2
+                while y < hi.y {
+                    var x = lo.x + step / 2
+                    while x < hi.x {
+                        let q = Vec2(x, y)
+                        if poly.contains(q) {
+                            inside += 1
+                            if ceilingHeight(at: q, level: level) >= 1900 { count += 1 }
+                        }
+                        x += step
+                    }
+                    y += step
+                }
+                total += inside > 0 ? poly.area * Double(count) / Double(inside) : poly.area
+            }
+        }
+        return total
+    }
+
     /// Entities that have something to draw, root included when it has loose geometry.
     public var drawableEntities: [Entity] {
         var out: [Entity] = []

@@ -111,7 +111,7 @@ public enum WallQuantities {
                     let columns = Int((len / sheet.width).rounded(.up))
                     let rows = Int((spec.height / sheet.length).rounded(.up))
                     bom.parts.append(Part(name: "\(sheet.name) \(sideName)", material: sheet.name, thickness: sheet.thickness, width: sheet.width, length: sheet.length,
-                                          quantity: columns * rows, isSheet: true, notes: "\(columns) × \(rows) plater, kappes ved åpninger", source: segName))
+                                          quantity: columns * rows, isSheet: true, isStockSheet: true, notes: "\(columns) × \(rows) plater, kappes ved åpninger", source: segName))
                     bom.items.append(Item(name: "Skruer til \(sheet.name.lowercased())", unit: "stk",
                                           quantity: (len * spec.height / 1_000_000 * sheet.screwsPerSquareMetre).rounded(.up), source: segName))
                 }

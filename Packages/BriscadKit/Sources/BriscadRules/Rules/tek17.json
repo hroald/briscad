@@ -11,7 +11,7 @@
       "when": "varig_opphold",
       "check": "height >= 2.4",
       "severity": "preakseptert",
-      "message": "{name} har romhøyde {height:m}; preakseptert ytelse er minst 2,4 m i rom for varig opphold.",
+      "message": "{name} har romhøyde {height:m} (gjennomsnitt der høyden er over 1,9 m, høyest {max_height:m}); preakseptert ytelse er minst 2,4 m i rom for varig opphold.",
       "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/ii/12-7",
       "verify": true
     },
