@@ -249,7 +249,7 @@ extension EntityContent {
                 default: return "melamine-white"
                 }
             case .dimension, .sketch: return "paint-anthracite"
-            case .railing: return slot == 1 ? "glass" : "paint-white"
+            case .railing(let r): return slot == 1 ? "glass" : (r.infill == .glass ? "paint-black" : "paint-white")
             case .skirting: return "paint-white"
             case .wallFinish: return "tiles-white"
             }

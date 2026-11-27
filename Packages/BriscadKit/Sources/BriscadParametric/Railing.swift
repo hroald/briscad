@@ -140,7 +140,9 @@ public enum RailingGenerator {
                         zz += pitch
                     }
                 case .glass:
-                    let gz0 = z0 + 50, gz1 = z0 + h - spec.railDepth - 20
+                    // Framed panes: a bottom rail under the glass, posts and the top rail around it.
+                    column(a + dir * ((s0 + s1) / 2), dir, clear, spec.railWidth * 0.6, z0 + 30, z0 + 70, into: &wood)
+                    let gz0 = z0 + 70, gz1 = z0 + h - spec.railDepth
                     column(a + dir * ((s0 + s1) / 2), dir, clear - 20, 12, gz0, gz1, into: &glass)
                     panels.append((clear - 20, gz1 - gz0))
                 }
