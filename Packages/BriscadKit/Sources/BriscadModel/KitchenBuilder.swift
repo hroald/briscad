@@ -165,7 +165,7 @@ public enum KitchenPresets {
     private static func drawers(_ w: Double) -> (String, CabinetSpec) { ("Skuffeskap \(Int(w))", CabinetSpec(kind: .drawerBase, width: w)) }
     private static func sink(_ w: Double) -> (String, CabinetSpec) { ("Oppvaskskap \(Int(w))", CabinetSpec(kind: .sinkBase, width: w)) }
     private static func hob(_ w: Double) -> (String, CabinetSpec) { ("Platetopp \(Int(w))", CabinetSpec(kind: .hobBase, width: w)) }
-    private static func dishwasher() -> (String, CabinetSpec) { ("Oppvaskmaskin 600", CabinetSpec(kind: .base, width: 600, doors: 1, shelves: 0)) }
+    private static func dishwasher() -> (String, CabinetSpec) { ("Oppvaskmaskin 600", CabinetSpec(kind: .dishwasher, width: 600)) }
     private static func fridge() -> (String, CabinetSpec) { ("Høyskap kjøl/frys 600", CabinetSpec(kind: .tall, width: 600, doors: 2)) }
     private static func pantry() -> (String, CabinetSpec) { ("Høyskap 600", CabinetSpec(kind: .tall, width: 600)) }
     private static func ovens() -> (String, CabinetSpec) { ("Høyskap to ovner 600", CabinetSpec(kind: .ovenTower, width: 600)) }

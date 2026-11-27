@@ -311,7 +311,7 @@ func houseModel() -> Model {
         ("Hjørneskap 1180", CabinetSpec(kind: .blindCornerLeft, width: 1180)),
         ("Skuffeskap 600", CabinetSpec(kind: .drawerBase, width: 600)),
         ("Oppvaskskap 800", CabinetSpec(kind: .sinkBase, width: 800)),
-        ("Oppvaskmaskin 600", CabinetSpec(kind: .base, width: 600, doors: 1, shelves: 0)),
+        ("Oppvaskmaskin 600", CabinetSpec(kind: .dishwasher, width: 600)),
         ("Skuffeskap 800", CabinetSpec(kind: .drawerBase, width: 800)),
         ("Skuffeskap 600 ", CabinetSpec(kind: .drawerBase, width: 600)),
         ("Benkeskap 685", CabinetSpec(kind: .base, width: 685)),
