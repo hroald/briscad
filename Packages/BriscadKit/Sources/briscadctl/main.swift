@@ -615,9 +615,32 @@ case "floor-finish":
         }
         material = r.material
     }
-    guard FloorFinish.apply(material, roomNamed: rest[1], into: &b) != nil else { print("fant ikke rommet «\(rest[1])»"); exit(1) }
+    let rooms = b.model.settings.rooms.filter { $0.name == rest[1] }
+    guard !rooms.isEmpty else { print("fant ikke rommet «\(rest[1])»"); exit(1) }
+    for a in rooms { FloorFinish.apply(material, at: a.anchor, z: a.z, into: &b) }
     try ModelFile.write(b.model).write(to: URL(fileURLWithPath: rest[0]), options: .atomic, originalContentsURL: nil)
     print("«\(material.name)» i \(rest[1]) → \(rest[0])")
+case "wall-finish":
+    // briscadctl wall-finish <in.briscad> <out.briscad> <room name> <scan folder | image | material id> [height]
+    let rest = Array(args.dropFirst(2))
+    guard let path, rest.count >= 3 else { print("usage: briscadctl wall-finish <in> <out> <room name> <folder|image|material-id> [height]"); exit(2) }
+    var b = TransactionBuilder.standalone(try ModelFile.read(FileWrapper(url: path)))
+    let material: BriscadCore.Material
+    if let m = b.model.settings.material(rest[2]) { material = m } else {
+        var r = try TextureImport.load(URL(fileURLWithPath: rest[2]))
+        if let existing = b.model.settings.customMaterials.first(where: { $0.name == r.material.name }) { r.material = existing } else {
+            b.setAsset(r.assetName, r.data)
+            b.modifySettings { $0.customMaterials.append(r.material) }
+        }
+        material = r.material
+    }
+    let height = rest.count > 3 ? Double(rest[3]) : nil
+    // Several rooms may share a name (Bad on two floors): finish each of them.
+    let anns = b.model.settings.rooms.filter { $0.name == rest[1] }
+    guard !anns.isEmpty else { print("fant ikke rommet «\(rest[1])»"); exit(1) }
+    for a in anns { WallFinish.apply(material, at: a.anchor, z: a.z, height: height, into: &b) }
+    try ModelFile.write(b.model).write(to: URL(fileURLWithPath: rest[0]), options: .atomic, originalContentsURL: nil)
+    print("«\(material.name)» på veggene i \(anns.count) rom «\(rest[1])» → \(rest[0])")
 case "kitchen-elevations":
     guard let path, let out = args.dropFirst(2).first else { print("usage: briscadctl kitchen-elevations <in.briscad> <out.pdf>"); exit(2) }
     let model = try ModelFile.read(FileWrapper(url: path))

@@ -153,6 +153,13 @@ private struct RoomRow: View {
             LabeledContent("Gulvbelegg") {
                 MaterialMenu(selection: finish?.materialID(slot: 0), custom: env.model.settings.customMaterials) { id in setFinish(id) }
             }
+            LabeledContent("Veggkledning") {
+                MaterialMenu(selection: wallFinish?.materialID(slot: 0), custom: env.model.settings.customMaterials) { id in setWallFinish(id, height: wallFinish?.content.wallFinish?.height) }
+            }
+            if let wf = wallFinish?.content.wallFinish {
+                LengthField("Kledning opp til", value: wf.height) { v in setWallFinish(wallFinish?.materialID(slot: 0), height: max(100, v)) }
+                LabeledContent("Kledning", value: String(format: "%.1f m²", wf.area))
+            }
         } label: {
             HStack {
                 Text(annotation?.name ?? "Rom \(room.id + 1)")
@@ -172,6 +179,25 @@ private struct RoomRow: View {
         env.model.allEntities.first { e in
             guard let s = e.content.slab, s.construction == .finish, abs(s.topZ - FloorFinish.thickness - room.z) < 1 else { return false }
             return room.polygon.contains(s.polygon.outer.reduce(Vec2.zero, +) / Double(max(1, s.polygon.outer.count))) || s.outline == room.polygon.outer
+        }
+    }
+
+    /// This room's wall finish, if it has one.
+    private var wallFinish: Entity? {
+        env.model.allEntities.first { e in
+            guard let w = e.content.wallFinish, abs(w.baseZ - room.z) < 1, w.outline.count >= 3 else { return false }
+            let c = w.outline.reduce(Vec2.zero, +) / Double(w.outline.count)
+            return room.polygon.contains(c)
+        }
+    }
+
+    private func setWallFinish(_ id: String?, height: Double?) {
+        let old = wallFinish?.id
+        let point = room.labelPoint, z = room.z
+        let material = id.flatMap { env.model.settings.material($0) }
+        env.document.perform("Veggkledning") { tx in
+            if let old { tx.remove(old) }
+            if let material { WallFinish.apply(material, at: point, z: z, height: height, into: &tx) }
         }
     }
 
