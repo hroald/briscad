@@ -1,6 +1,7 @@
 import BriscadCore
 import BriscadGeometry
 import BriscadModel
+import Foundation
 import BriscadParametric
 import BriscadRules
 import BriscadTools
@@ -14,7 +15,15 @@ struct ContentView: View {
 
     init(document: BriscadDocument) {
         self.document = document
-        _env = State(initialValue: ToolEnvironment(document: document.document))
+        let env = ToolEnvironment(document: document.document)
+        // Test hooks: BRISCAD_INTERIOR=0/1, BRISCAD_LEVEL=<index> for scripted screenshots.
+        let environment = ProcessInfo.processInfo.environment
+        if let v = environment["BRISCAD_INTERIOR"] { env.interiorView = v != "0" }
+        if let v = environment["BRISCAD_LEVEL"], let i = Int(v) {
+            let levels = document.document.model.settings.sortedLevels
+            if levels.indices.contains(i) { env.activeLevelID = levels[i].id }
+        }
+        _env = State(initialValue: env)
     }
 
     private var doc: Document { document.document }

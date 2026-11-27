@@ -74,6 +74,7 @@ private struct OpeningRow: View {
             LengthField("Bredde", value: opening.width) { v in var o = opening; o.width = max(50, v); onChange(o) }
             LengthField("Høyde", value: opening.height) { v in var o = opening; o.height = max(50, v); onChange(o) }
             LengthField("Brystning", value: opening.sill) { v in var o = opening; o.sill = max(0, v); onChange(o) }
+            ShapePicker(shape: opening.shape, width: opening.width, height: opening.height) { s in var o = opening; o.shape = s; onChange(o) }
             if opening.kind == .door {
                 Picker("Hengsel", selection: Binding(get: { opening.hinge }, set: { h in var o = opening; o.hinge = h; onChange(o) })) {
                     ForEach(WallOpening.Hinge.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -200,5 +201,60 @@ struct RoomLabelsOverlay: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+
+/// Shape of an opening with its parameters.
+struct ShapePicker: View {
+    let shape: OpeningShape
+    let width: Double
+    let height: Double
+    let onChange: (OpeningShape) -> Void
+
+    private var kind: String {
+        switch shape {
+        case .rectangle: "rectangle"
+        case .trapezoid: "trapezoid"
+        case .triangle: "triangle"
+        case .circle: "circle"
+        case .arch: "arch"
+        case .gable: "gable"
+        }
+    }
+
+    var body: some View {
+        Picker("Form", selection: Binding(get: { kind }, set: { k in onChange(defaultShape(k)) })) {
+            Text("Rektangel").tag("rectangle")
+            Text("Trapes (skrå topp)").tag("trapezoid")
+            Text("Trekant").tag("triangle")
+            Text("Rund").tag("circle")
+            Text("Bue").tag("arch")
+            Text("Gavl (møne)").tag("gable")
+        }
+        switch shape {
+        case .trapezoid(let l, let r):
+            LengthField("Høyde venstre", value: l) { v in onChange(.trapezoid(leftHeight: v, rightHeight: r)) }
+            LengthField("Høyde høyre", value: r) { v in onChange(.trapezoid(leftHeight: l, rightHeight: v)) }
+        case .triangle(let apex):
+            LengthField("Topp fra venstre", value: apex * width) { v in onChange(.triangle(apex: max(0, min(1, v / width)))) }
+        case .gable(let l, let r, let peak):
+            LengthField("Høyde venstre", value: l) { v in onChange(.gable(leftHeight: v, rightHeight: r, peak: peak)) }
+            LengthField("Høyde høyre", value: r) { v in onChange(.gable(leftHeight: l, rightHeight: v, peak: peak)) }
+            LengthField("Møne fra venstre", value: peak * width) { v in onChange(.gable(leftHeight: l, rightHeight: r, peak: max(0, min(1, v / width)))) }
+        default:
+            EmptyView()
+        }
+    }
+
+    private func defaultShape(_ k: String) -> OpeningShape {
+        switch k {
+        case "trapezoid": .trapezoid(leftHeight: height, rightHeight: height * 0.6)
+        case "triangle": .triangle(apex: 0.5)
+        case "circle": .circle
+        case "arch": .arch
+        case "gable": .gable(leftHeight: height * 0.6, rightHeight: height * 0.6, peak: 0.5)
+        default: .rectangle
+        }
     }
 }

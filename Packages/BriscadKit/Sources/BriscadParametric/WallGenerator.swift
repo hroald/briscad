@@ -40,50 +40,88 @@ public enum WallGenerator {
             let (oL, oR) = spec.faceOffsets
             let openings = spec.openings.filter { $0.segment == i }
 
-            // Opening rectangles in 3D on both faces, plus reveals. Openings that reach
-            // the floor become notches in the face outline instead of holes.
-            struct Cut { var l: [Vec3]; var r: [Vec3]; var s0: Double; var s1: Double; var floor: Bool }
+            // Openings as polygons on both faces, plus one reveal per outline edge.
+            // Openings that reach the floor become notches in the face outline instead of holes.
+            struct Cut { var l: [Vec3]; var r: [Vec3]; var s0: Double; var floor: Bool }
             var cuts: [Cut] = []
             for o in openings {
                 let margin = 1.0
                 let w = min(o.width, len - 2 * margin)
                 guard w > 10 else { continue }
                 let s0 = min(max(o.offset, margin), len - margin - w)
-                let s1 = s0 + w
                 let floor = o.sill <= Tolerance.length
                 let zb = floor ? z0 : z0 + o.sill
-                let zt = min(z1 - 1, z0 + o.sill + o.height)
-                guard zt - zb > 10 else { continue }
-                let c0 = ca + dir * s0, c1 = ca + dir * s1
-                let l0 = c0 + n * oL, l1 = c1 + n * oL
-                let r0 = c0 + n * oR, r1 = c1 + n * oR
-                let cut = Cut(l: [lift(l0, zb), lift(l1, zb), lift(l1, zt), lift(l0, zt)],
-                              r: [lift(r0, zb), lift(r1, zb), lift(r1, zt), lift(r0, zt)], s0: s0, s1: s1, floor: floor)
-                cuts.append(cut)
-                // Reveals: sill (up, unless at floor level), head (down), jambs (facing into the opening).
-                if !floor { addQuad(&mesh, [cut.l[0], cut.r[0], cut.r[1], cut.l[1]], normal: .unitZ) }
-                addQuad(&mesh, [cut.l[3], cut.l[2], cut.r[2], cut.r[3]], normal: -.unitZ)
-                let jambN = Vec3(dir.x, dir.y, 0)
-                addQuad(&mesh, [cut.l[0], cut.l[3], cut.r[3], cut.r[0]], normal: jambN)
-                addQuad(&mesh, [cut.r[1], cut.r[2], cut.l[2], cut.l[1]], normal: -jambN)
+                // Keep the opening below the wall top along its whole width.
+                let topAtOpening = min(spec.topHeight(segment: i, at: s0), spec.topHeight(segment: i, at: s0 + w),
+                                       spec.topHeight(segment: i, at: s0 + w / 2))
+                let h = min(o.height, z0 + topAtOpening - 1 - zb)
+                guard h > 10 else { continue }
+                let shape = o.shape.outline(width: w, height: h)
+                func point(_ q: Vec2, _ off: Double) -> Vec3 {
+                    let c2 = ca + dir * (s0 + q.x) + n * off
+                    return lift(c2, zb + q.y)
+                }
+                let lpts = shape.map { point($0, oL) }, rpts = shape.map { point($0, oR) }
+                cuts.append(Cut(l: lpts, r: rpts, s0: s0, floor: floor))
+                // Reveals face into the opening (towards its centre), skipping the floor edge of a door.
+                let centre = shape.reduce(Vec2.zero, +) / Double(shape.count)
+                for i in shape.indices {
+                    let j = (i + 1) % shape.count
+                    let a = shape[i], b = shape[j]
+                    if floor, abs(a.y) < 1e-6, abs(b.y) < 1e-6 { continue }
+                    let mid = (a + b) * 0.5
+                    let inward = (centre - mid)
+                    let edgeDir = (b - a).normalized
+                    // Perpendicular to the edge, pointing towards the centre.
+                    var nrm = Vec2(-edgeDir.y, edgeDir.x)
+                    if nrm.dot(inward) < 0 { nrm = -nrm }
+                    let normal3 = Vec3(dir.x * nrm.x, dir.y * nrm.x, nrm.y)
+                    addQuad(&mesh, [lpts[i], lpts[j], rpts[j], rpts[i]], normal: normal3)
+                }
             }
-            cuts.sort { $0.s0 < $1.s0 }
 
             let leftNormal = Vec3(n.x, n.y, 0)
             let L0 = left[i], L1 = left[(i + 1) % left.count]
             let R0 = right[i], R1 = right[(i + 1) % right.count]
-            // Face outline along the bottom, with floor-level openings notched out.
-            func outline(_ start: Vec2, _ end: Vec2, corners: (Cut) -> [Vec3]) -> [Vec3] {
-                var ring: [Vec3] = [lift(start, z0)]
-                for c in cuts where c.floor {
-                    let q = corners(c)
-                    ring += [q[0], q[3], q[2], q[1]]
+            // Face outlines along the bottom with floor-level openings notched out. The left
+            // face runs with s, the right face against it.
+            // Top edge: flat, or rising to a ridge for gable segments. Offset faces are
+            // parametrised by the centreline distance, so the ridge sits at the same s.
+            let gable = spec.gables[i].flatMap { $0.ridgeHeight > spec.height ? $0 : nil }
+            func top(_ s: Double) -> Double { z0 + spec.topHeight(segment: i, at: s) }
+            let ridgeL = gable.map { lift(ca + dir * $0.ridgeOffset + n * oL, top($0.ridgeOffset)) }
+            let ridgeR = gable.map { lift(ca + dir * $0.ridgeOffset + n * oR, top($0.ridgeOffset)) }
+            let leftOutline: [Vec3] = {
+                var ring: [Vec3] = [lift(L0, z0)]
+                for c in cuts.filter(\.floor).sorted(by: { $0.s0 < $1.s0 }) {
+                    ring.append(c.l[0])
+                    ring += c.l.dropFirst().reversed()
                 }
-                ring += [lift(end, z0), lift(end, z1), lift(start, z1)]
+                ring += [lift(L1, z0), lift(L1, z1)]
+                if let r = ridgeL { ring.append(r) }
+                ring.append(lift(L0, z1))
                 return ring
+            }()
+            let rightOutline: [Vec3] = {
+                var ring: [Vec3] = [lift(R1, z0)]
+                for c in cuts.filter(\.floor).sorted(by: { $0.s0 > $1.s0 }) {
+                    ring += c.r.dropFirst()
+                    ring.append(c.r[0])
+                }
+                ring += [lift(R0, z0), lift(R0, z1)]
+                if let r = ridgeR { ring.append(r) }
+                ring.append(lift(R1, z1))
+                return ring
+            }()
+            // Top cap per segment (sloped for gables).
+            if let rl = ridgeL, let rr = ridgeR {
+                let up0 = (rl - lift(L0, z1)).cross(lift(R0, z1) - lift(L0, z1)).normalized
+                addQuad(&mesh, [lift(L0, z1), rl, rr, lift(R0, z1)], normal: up0.z < 0 ? -up0 : up0)
+                let up1 = (lift(L1, z1) - rl).cross(rr - rl).normalized
+                addQuad(&mesh, [rl, lift(L1, z1), lift(R1, z1), rr], normal: up1.z < 0 ? -up1 : up1)
+            } else {
+                addQuad(&mesh, [lift(L0, z1), lift(L1, z1), lift(R1, z1), lift(R0, z1)], normal: .unitZ)
             }
-            let leftOutline = outline(L0, L1) { $0.l }
-            let rightOutline = outline(R1, R0) { c in [c.r[1], c.r[0], c.r[3], c.r[2]] }
             addFace(&mesh, outer: leftOutline, holes: cuts.filter { !$0.floor }.map(\.l), normal: leftNormal)
             addFace(&mesh, outer: rightOutline, holes: cuts.filter { !$0.floor }.map(\.r), normal: -leftNormal)
             faceSegments.append((L0, L1))
@@ -102,13 +140,17 @@ public enum WallGenerator {
             faceSegments.append((ll, rl))
         }
 
-        // Top and bottom.
+        // Bottom (the top is capped per segment above).
         let footprint = footprintPolygon(left: left, right: right, closed: spec.closed)
-        mesh.addFace(footprint, on: Plane(origin: Vec3(0, 0, z1), normal: .unitZ))
         mesh.addFace(footprint, on: Plane(origin: Vec3(0, 0, z0), normal: .unitZ), flip: true)
 
         var snaps: [Vec3] = []
         for p in left + right { snaps.append(lift(p, z0)); snaps.append(lift(p, z1)) }
+        for (i, g) in spec.gables where i < spec.segmentCount {
+            let (a, b) = spec.segment(i)
+            let d = (b - a).normalized
+            snaps.append(lift(a + d * g.ridgeOffset, z0 + g.ridgeHeight))
+        }
         for p in spec.points { snaps.append(lift(p, z0)) }
         return Output(mesh: mesh, left: left, right: right, footprint: footprint, snapPoints: snaps, faceSegments: faceSegments)
     }

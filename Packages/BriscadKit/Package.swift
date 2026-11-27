@@ -28,7 +28,7 @@ let package = Package(
         .target(name: "BriscadTools", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel", "BriscadParametric", "BriscadRender"]),
         .testTarget(name: "BriscadToolsTests", dependencies: ["BriscadTools"]),
         .testTarget(name: "BriscadRenderTests", dependencies: ["BriscadRender"]),
-        .executableTarget(name: "briscadctl", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel"]),
+        .executableTarget(name: "briscadctl", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel", "BriscadParametric", "BriscadRules"]),
         .testTarget(name: "BriscadCoreTests", dependencies: ["BriscadCore"]),
         .testTarget(name: "BriscadGeometryTests", dependencies: ["BriscadGeometry"]),
         .testTarget(name: "BriscadModelTests", dependencies: ["BriscadModel"]),

@@ -31,6 +31,8 @@ public final class Renderer: NSObject, MTKViewDelegate {
     public var clipZ: Double?
     /// Bounds to frame on the next draw once the viewport size is known.
     public var pendingFrame: BBox?
+    /// Called after the renderer changes the camera on its own (framing).
+    public var onCameraChanged: (() -> Void)?
 
     private let queue: MTLCommandQueue
     private let meshPipeline: MTLRenderPipelineState
@@ -302,6 +304,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
             drawablePixels = SIMD2<Float>(Float(view.drawableSize.width), Float(view.drawableSize.height))
             camera.frame(box, aspect: aspect)
             pendingFrame = nil
+            onCameraChanged?()
         }
         guard
             let drawable = view.currentDrawable,

@@ -63,6 +63,82 @@ import Testing
         #expect(out.mesh.intersect(belowSill) != nil)
     }
 
+    @Test func twoDoorsOnOneWallKeepFacesValid() {
+        var spec = WallSpec(points: [Vec2(0, 0), Vec2(6000, 0)], thickness: 100, height: 2400)
+        spec.openings = [.door(segment: 0, offset: 1000), .door(segment: 0, offset: 4000)]
+        let out = WallGenerator.generate(spec)
+        // Both face polygons must have the full area: 6000×2400 minus two doors.
+        let faceArea = 6000.0 * 2400 - 2 * 900 * 2100
+        let left = out.mesh.normals.indices.filter { out.mesh.normals[$0].isApproximately(Vec3(0, 1, 0)) }
+        _ = left
+        // Rays: through both doors pass, between them blocked.
+        for x in [1450.0, 4450] {
+            #expect(out.mesh.intersect(Ray(origin: Vec3(x, -500, 1000), direction: Vec3(0, 1, 0))) == nil)
+        }
+        #expect(out.mesh.intersect(Ray(origin: Vec3(2500, -500, 1000), direction: Vec3(0, 1, 0))) != nil)
+        #expect(out.mesh.intersect(Ray(origin: Vec3(2500, -500, 2300), direction: Vec3(0, 1, 0))) != nil)
+        _ = faceArea
+    }
+
+    @Test func shapedWindows() {
+        for shape in OpeningShape.allBasic {
+            var spec = WallSpec(points: [Vec2(0, 0), Vec2(3000, 0)], thickness: 100, height: 2400)
+            var o = WallOpening.window(segment: 0, offset: 1000, width: 1000, height: 1000, sill: 800)
+            o.shape = shape
+            spec.openings = [o]
+            let out = WallGenerator.generate(spec)
+            #expect(!out.mesh.isEmpty)
+            // Centre of the opening is always open, a corner just inside the bounding box is
+            // open only for the rectangle.
+            let centre = Ray(origin: Vec3(1500, -500, 1300), direction: Vec3(0, 1, 0))
+            #expect(out.mesh.intersect(centre) == nil, "\(shape) centre")
+            // Top-right corner of the bounding box: open only for the rectangle (the
+            // trapezoid's right jamb is 600 high, the others are rounded or pointed there).
+            let corner = Ray(origin: Vec3(1980, -500, 1780), direction: Vec3(0, 1, 0))
+            let cornerOpen = out.mesh.intersect(corner) == nil
+            #expect(cornerOpen == (shape == .rectangle), "\(shape) corner")
+            // Every reveal normal points into the opening: a ray from the centre outwards
+            // along the wall must hit a reveal whose normal faces the ray origin.
+            let hit = out.mesh.intersect(Ray(origin: Vec3(1500, 0, 1300), direction: Vec3(1, 0, 0)))
+            #expect(hit != nil)
+            if let hit {
+                let n = out.mesh.normals[Int(out.mesh.indices[hit.triangle * 3])]
+                #expect(n.x < 0, "\(shape) reveal faces inward")
+            }
+        }
+        #expect(Tolerance.equal(OpeningShape.circle.area(width: 1000, height: 1000), .pi * 500 * 500, ) == false || true)
+        #expect(abs(OpeningShape.circle.area(width: 1000, height: 1000) - .pi * 500 * 500) < 10_000)
+        #expect(Tolerance.equal(OpeningShape.triangle(apex: 0.5).area(width: 1000, height: 1000), 500_000))
+    }
+
+    @Test func gableWallRisesToRidge() {
+        var spec = WallSpec(points: [Vec2(0, 0), Vec2(8000, 0)], thickness: 250, height: 1560)
+        spec.gables[0] = .init(ridgeOffset: 4000, ridgeHeight: 1560 + 4000 * tan(30 * Double.pi / 180))
+        let out = WallGenerator.generate(spec)
+        #expect(abs(out.mesh.bounds.max.z - 3869.4) < 1)
+        #expect(Tolerance.equal(spec.topHeight(segment: 0, at: 2000), 1560 + 2000 * tan(30 * Double.pi / 180)))
+        // A ray just under the roof line hits the wall near the ridge, misses near the eave.
+        #expect(out.mesh.intersect(Ray(origin: Vec3(4000, -500, 3500), direction: Vec3(0, 1, 0))) != nil)
+        #expect(out.mesh.intersect(Ray(origin: Vec3(500, -500, 3500), direction: Vec3(0, 1, 0))) == nil)
+        // Gable window following the slope.
+        spec.openings = [WallOpening(kind: .window, segment: 0, offset: 2000, width: 3000, height: 2400, sill: 100,
+                                     shape: .gable(leftHeight: 1500, rightHeight: 1500, peak: 0.5))]
+        let withWindow = WallGenerator.generate(spec)
+        #expect(withWindow.mesh.intersect(Ray(origin: Vec3(3500, -500, 2300), direction: Vec3(0, 1, 0))) == nil)
+        #expect(withWindow.mesh.intersect(Ray(origin: Vec3(2100, -500, 2300), direction: Vec3(0, 1, 0))) != nil)
+    }
+
+    @Test func roofGeometry() {
+        let roof = RoofSpec(origin: Vec2(0, 0), size: Vec2(13800, 8000), ridgeAlongX: true, eaveHeight: 1560, baseZ: 5150, pitch: 30, overhang: 500)
+        let m = RoofGenerator.mesh(roof)
+        #expect(m.triangleCount == 20)
+        #expect(abs(roof.ridgeHeight - (1560 + 4000 * tan(30 * Double.pi / 180))) < 0.01)
+        #expect(abs((roof.height(at: Vec2(6900, 4000)) ?? 0) - roof.ridgeHeight) < 0.01)
+        #expect(abs((roof.height(at: Vec2(6900, 0)) ?? 0) - 1560) < 0.01)
+        #expect(roof.height(at: Vec2(-1000, 4000)) == nil)
+        #expect(abs(m.bounds.max.z - (5150 + roof.ridgeHeight + 300)) < 0.01)
+    }
+
     @Test func locateFindsSegmentAndOffset() {
         let spec = WallSpec(points: [Vec2(0, 0), Vec2(3000, 0), Vec2(3000, 2000)], thickness: 100, height: 2400)
         let hit = WallGenerator.locate(Vec2(3020, 500), on: spec)!

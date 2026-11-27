@@ -28,50 +28,64 @@ enum EarClipper {
         ring.map { v[$0].x }.max() ?? -.infinity
     }
 
-    /// Connects `hole` to `ring` with a zero-width bridge, returning the merged ring.
+    /// Connects `hole` to `ring` with a zero-width bridge, returning the merged ring
+    /// (Eberly, "Triangulation by Ear Clipping", section 5).
     private static func bridge(hole: [Int], into ring: [Int], vertices v: [Vec2]) -> [Int] {
-        // Right-most hole vertex M.
-        let mPos = hole.indices.max { v[hole[$0]].x < v[hole[$1]].x }!
+        // Right-most hole vertex M (lowest y among ties, for determinism).
+        let mPos = hole.indices.max { (i, j) in
+            let a = v[hole[i]], b = v[hole[j]]
+            return a.x < b.x || (a.x == b.x && a.y > b.y)
+        }!
         let m = v[hole[mPos]]
 
-        // Cast ray from M in +x; find closest edge intersection on the outer ring.
+        // Closest intersection of the ray from M towards +x with the ring's edges.
         var bestT = Double.infinity
         var bestEdge = -1
         var bestPoint = Vec2.zero
         for i in ring.indices {
             let a = v[ring[i]], b = v[ring[(i + 1) % ring.count]]
-            guard (a.y <= m.y && b.y >= m.y) || (b.y <= m.y && a.y >= m.y) else { continue }
-            guard abs(b.y - a.y) > 1e-12 else { continue }
+            // Edge must straddle the ray's y (half-open to count shared vertices once).
+            guard (a.y <= m.y && b.y > m.y) || (b.y <= m.y && a.y > m.y) else { continue }
             let t = (m.y - a.y) / (b.y - a.y)
             let x = a.x + t * (b.x - a.x)
-            if x >= m.x - Tolerance.length, x - m.x < bestT {
-                bestT = x - m.x
+            guard x >= m.x - Tolerance.length else { continue }
+            let dist = x - m.x
+            if dist < bestT {
+                bestT = dist
                 bestEdge = i
                 bestPoint = Vec2(x, m.y)
             }
         }
-        guard bestEdge >= 0 else {
-            // Degenerate input; just concatenate.
-            return ring + hole
-        }
-        // Candidate bridge vertex: the edge endpoint with the larger x.
+        guard bestEdge >= 0 else { return ring + hole }
+
+        // Visible candidate P: the intersection itself if it is a vertex, else the edge
+        // endpoint with the larger x.
         let i0 = bestEdge, i1 = (bestEdge + 1) % ring.count
-        var pIdx = v[ring[i0]].x > v[ring[i1]].x ? i0 : i1
-        let p = v[ring[pIdx]]
-        // Any reflex outer vertex inside triangle (M, bestPoint, P) is a better, closer candidate.
-        var bestAngle = Double.infinity
-        for i in ring.indices where i != pIdx {
-            let q = v[ring[i]]
-            if pointInTriangle(q, m, bestPoint, p) {
+        var pIdx: Int
+        if v[ring[i0]].isApproximately(bestPoint) {
+            pIdx = i0
+        } else if v[ring[i1]].isApproximately(bestPoint) {
+            pIdx = i1
+        } else {
+            pIdx = v[ring[i0]].x > v[ring[i1]].x ? i0 : i1
+            // Any ring vertex strictly inside triangle (M, I, P) blocks the view; among
+            // those take the one with the smallest angle to the ray (closest to M).
+            let p = v[ring[pIdx]]
+            var bestAngle = Double.infinity
+            for i in ring.indices where i != pIdx {
+                let q = v[ring[i]]
+                guard q.x >= m.x, q.x <= max(p.x, bestPoint.x) + Tolerance.length else { continue }
+                guard strictlyInTriangle(q, m, bestPoint, p) else { continue }
                 let d = q - m
                 let angle = abs(atan2(d.y, d.x))
-                if angle < bestAngle {
+                let dist = d.length
+                if angle < bestAngle - 1e-12 || (abs(angle - bestAngle) <= 1e-12 && dist < v[ring[pIdx]].distance(to: m)) {
                     bestAngle = angle
                     pIdx = i
                 }
             }
         }
-        // Rotate hole so it starts at M, then splice: ring[0...p], hole..., M, P, ring[p+1...]
+        // Splice: ring[0...P], M, hole..., M, P, ring[P+1...]
         let rotatedHole = Array(hole[mPos...] + hole[..<mPos])
         var merged: [Int] = []
         merged.append(contentsOf: ring[...pIdx])
@@ -80,6 +94,14 @@ enum EarClipper {
         merged.append(ring[pIdx])
         merged.append(contentsOf: ring[(pIdx + 1)...])
         return merged
+    }
+
+    private static func strictlyInTriangle(_ p: Vec2, _ a: Vec2, _ b: Vec2, _ c: Vec2) -> Bool {
+        let d1 = (b - a).cross(p - a)
+        let d2 = (c - b).cross(p - b)
+        let d3 = (a - c).cross(p - c)
+        let eps = 1e-9
+        return (d1 > eps && d2 > eps && d3 > eps) || (d1 < -eps && d2 < -eps && d3 < -eps)
     }
 
     private static func clip(ring input: [Int], vertices v: [Vec2]) -> [(Int, Int, Int)] {
@@ -109,14 +131,15 @@ enum EarClipper {
                 }
             }
             if !clipped {
-                // Numerically degenerate remainder: drop the most collinear vertex and keep going.
+                // No ear: remove a vertex that lies on the line through its neighbours (does
+                // not change the shape), or as a last resort the most collinear one.
                 guardCount += 1
-                if guardCount > ring.count { break }
+                if guardCount > ring.count * 2 { break }
                 var worst = 0
                 var worstCross = Double.infinity
                 for i in ring.indices {
                     let a = v[ring[(i + ring.count - 1) % ring.count]], b = v[ring[i]], c = v[ring[(i + 1) % ring.count]]
-                    let cr = abs((b - a).cross(c - b))
+                    let cr = abs((b - a).cross(c - b)) / max(1e-9, (b - a).length * (c - b).length)
                     if cr < worstCross { worstCross = cr; worst = i }
                 }
                 ring.remove(at: worst)

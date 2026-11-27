@@ -2,6 +2,73 @@ import BriscadCore
 import BriscadGeometry
 import Foundation
 
+/// Outline of an opening. Dimensions come from the opening's width and height.
+public enum OpeningShape: Codable, Sendable, Equatable, Hashable {
+    case rectangle
+    /// Sloped top, e.g. under a roof: heights of the left and right jambs.
+    case trapezoid(leftHeight: Double, rightHeight: Double)
+    /// Gable window: apex at `apex` × width from the left (0.5 = centred).
+    case triangle(apex: Double)
+    case circle
+    /// Rectangle with a semicircular top.
+    case arch
+    /// Pentagon following a roof: jamb heights left and right, peak at `peak` × width.
+    case gable(leftHeight: Double, rightHeight: Double, peak: Double)
+
+    public var title: String {
+        switch self {
+        case .rectangle: "Rektangel"
+        case .trapezoid: "Trapes"
+        case .triangle: "Trekant"
+        case .circle: "Rund"
+        case .arch: "Bue"
+        case .gable: "Gavl"
+        }
+    }
+
+    public static let allBasic: [OpeningShape] = [
+        .rectangle, .trapezoid(leftHeight: 1000, rightHeight: 600), .triangle(apex: 0.5), .circle, .arch,
+        .gable(leftHeight: 600, rightHeight: 600, peak: 0.5),
+    ]
+
+    /// Counter-clockwise outline in (s, z) coordinates: s along the wall from the opening's
+    /// left edge, z up from its bottom.
+    public func outline(width w: Double, height h: Double) -> [Vec2] {
+        switch self {
+        case .rectangle:
+            return [Vec2(0, 0), Vec2(w, 0), Vec2(w, h), Vec2(0, h)]
+        case .trapezoid(let l, let r):
+            return [Vec2(0, 0), Vec2(w, 0), Vec2(w, min(r, h)), Vec2(0, min(l, h))]
+        case .triangle(let apex):
+            return [Vec2(0, 0), Vec2(w, 0), Vec2(w * min(max(apex, 0), 1), h)]
+        case .circle:
+            let n = 32
+            let cx = w / 2, cz = h / 2
+            return (0..<n).map { i in
+                let a = Double(i) / Double(n) * 2 * .pi
+                return Vec2(cx + cos(a) * w / 2, cz + sin(a) * h / 2)
+            }
+        case .arch:
+            let r = min(w / 2, h / 2)
+            let base = h - r
+            var pts = [Vec2(0, 0), Vec2(w, 0), Vec2(w, base)]
+            let n = 16
+            for i in 1..<n {
+                let a = Double(i) / Double(n) * .pi
+                pts.append(Vec2(w / 2 + cos(a) * w / 2, base + sin(a) * r))
+            }
+            pts.append(Vec2(0, base))
+            return pts
+        case .gable(let l, let r, let peak):
+            return [Vec2(0, 0), Vec2(w, 0), Vec2(w, min(r, h)), Vec2(w * min(max(peak, 0), 1), h), Vec2(0, min(l, h))]
+        }
+    }
+
+    public func area(width w: Double, height h: Double) -> Double {
+        abs(Polygon2.signedArea(outline(width: w, height: h)))
+    }
+}
+
 /// A door, window or plain opening in a wall segment.
 public struct WallOpening: Codable, Sendable, Equatable, Identifiable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
@@ -25,6 +92,7 @@ public struct WallOpening: Codable, Sendable, Equatable, Identifiable {
     public var hinge: Hinge
     /// Doors: opens towards the left face of the wall.
     public var opensToLeft: Bool
+    public var shape: OpeningShape
 
     public enum Hinge: String, Codable, Sendable, CaseIterable {
         case left, right
@@ -32,7 +100,7 @@ public struct WallOpening: Codable, Sendable, Equatable, Identifiable {
     }
 
     public init(id: UUID = UUID(), kind: Kind, segment: Int, offset: Double, width: Double, height: Double, sill: Double,
-                hinge: Hinge = .left, opensToLeft: Bool = true) {
+                hinge: Hinge = .left, opensToLeft: Bool = true, shape: OpeningShape = .rectangle) {
         self.id = id
         self.kind = kind
         self.segment = segment
@@ -42,9 +110,10 @@ public struct WallOpening: Codable, Sendable, Equatable, Identifiable {
         self.sill = sill
         self.hinge = hinge
         self.opensToLeft = opensToLeft
+        self.shape = shape
     }
 
-    private enum CodingKeys: String, CodingKey { case id, kind, segment, offset, width, height, sill, hinge, opensToLeft }
+    private enum CodingKeys: String, CodingKey { case id, kind, segment, offset, width, height, sill, hinge, opensToLeft, shape }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -57,6 +126,7 @@ public struct WallOpening: Codable, Sendable, Equatable, Identifiable {
         sill = try c.decodeIfPresent(Double.self, forKey: .sill) ?? 0
         hinge = try c.decodeIfPresent(Hinge.self, forKey: .hinge) ?? .left
         opensToLeft = try c.decodeIfPresent(Bool.self, forKey: .opensToLeft) ?? true
+        shape = try c.decodeIfPresent(OpeningShape.self, forKey: .shape) ?? .rectangle
     }
 
     public static func door(segment: Int, offset: Double, width: Double = 900, height: Double = 2100) -> WallOpening {
@@ -68,7 +138,10 @@ public struct WallOpening: Codable, Sendable, Equatable, Identifiable {
     }
 
     /// Glass area for daylight rules, mm².
-    public var glassArea: Double { kind == .window ? width * height : 0 }
+    public var glassArea: Double { kind == .window ? shape.area(width: width, height: height) : 0 }
+
+    /// Outline in (s, z) wall coordinates, counter-clockwise.
+    public var outline: [Vec2] { shape.outline(width: width, height: height) }
 }
 
 /// A wall run: a centreline polyline with thickness, height and openings.
@@ -92,6 +165,30 @@ public struct WallSpec: Codable, Sendable, Equatable {
     public var construction: String?
     /// Exterior (yttervegg) or interior (innervegg). Drives rules and quantities.
     public var isExterior: Bool
+    /// Gable profiles per segment index: the top edge rises from `height` at both ends
+    /// to `ridgeHeight` at `ridgeOffset` along the segment.
+    public var gables: [Int: Gable]
+
+    public struct Gable: Codable, Sendable, Equatable {
+        public var ridgeOffset: Double
+        public var ridgeHeight: Double
+        public init(ridgeOffset: Double, ridgeHeight: Double) {
+            self.ridgeOffset = ridgeOffset
+            self.ridgeHeight = ridgeHeight
+        }
+    }
+
+    /// Height of the wall top at distance `s` along segment `i` (above baseZ).
+    public func topHeight(segment i: Int, at s: Double) -> Double {
+        guard let g = gables[i], g.ridgeHeight > height else { return height }
+        let len = segmentLength(i)
+        guard len > 0 else { return height }
+        if s <= g.ridgeOffset {
+            return g.ridgeOffset > 0 ? height + (g.ridgeHeight - height) * (s / g.ridgeOffset) : g.ridgeHeight
+        }
+        let rest = len - g.ridgeOffset
+        return rest > 0 ? g.ridgeHeight - (g.ridgeHeight - height) * ((s - g.ridgeOffset) / rest) : g.ridgeHeight
+    }
 
     public init(points: [Vec2], closed: Bool = false, thickness: Double = 100, height: Double = 2400,
                 baseZ: Double = 0, justification: Justification = .center, openings: [WallOpening] = [],
@@ -105,9 +202,10 @@ public struct WallSpec: Codable, Sendable, Equatable {
         self.openings = openings
         self.construction = construction
         self.isExterior = isExterior
+        self.gables = [:]
     }
 
-    private enum CodingKeys: String, CodingKey { case points, closed, thickness, height, baseZ, justification, openings, construction, isExterior }
+    private enum CodingKeys: String, CodingKey { case points, closed, thickness, height, baseZ, justification, openings, construction, isExterior, gables }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -120,6 +218,22 @@ public struct WallSpec: Codable, Sendable, Equatable {
         openings = try c.decodeIfPresent([WallOpening].self, forKey: .openings) ?? []
         construction = try c.decodeIfPresent(String.self, forKey: .construction)
         isExterior = try c.decodeIfPresent(Bool.self, forKey: .isExterior) ?? false
+        let g = try c.decodeIfPresent([String: Gable].self, forKey: .gables) ?? [:]
+        gables = Dictionary(uniqueKeysWithValues: g.compactMap { k, v in Int(k).map { ($0, v) } })
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(points, forKey: .points)
+        try c.encode(closed, forKey: .closed)
+        try c.encode(thickness, forKey: .thickness)
+        try c.encode(height, forKey: .height)
+        try c.encode(baseZ, forKey: .baseZ)
+        try c.encode(justification, forKey: .justification)
+        try c.encode(openings, forKey: .openings)
+        try c.encodeIfPresent(construction, forKey: .construction)
+        try c.encode(isExterior, forKey: .isExterior)
+        if !gables.isEmpty { try c.encode(Dictionary(uniqueKeysWithValues: gables.map { (String($0.key), $0.value) }), forKey: .gables) }
     }
 
     public var segmentCount: Int { closed ? points.count : max(0, points.count - 1) }

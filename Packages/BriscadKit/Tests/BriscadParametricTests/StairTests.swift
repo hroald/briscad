@@ -1,0 +1,66 @@
+import BriscadCore
+import BriscadGeometry
+import BriscadParametric
+import Foundation
+import Testing
+
+@Suite struct StairTests {
+    @Test func solverPicksComfortableSteps() {
+        let s = StairSpec(totalRise: 2700).solve()
+        #expect(s.risers == 15)
+        #expect(abs(s.riserHeight - 180) < 0.01)
+        #expect(s.going >= 250 && s.going <= 320)
+        #expect(s.formula >= 600 && s.formula <= 660)
+        #expect(s.angleDegrees > 28 && s.angleDegrees < 38)
+        let forced = StairSpec(totalRise: 2450, riserCount: 14, going: 254).solve()
+        #expect(abs(forced.riserHeight - 175) < 0.01)
+        #expect(forced.flightSteps == [13])
+    }
+
+    @Test func straightStairGeometry() {
+        let spec = StairSpec(kind: .straight, origin: Vec2(0, 0), direction: 0, totalRise: 2700, width: 900)
+        let out = StairGenerator.generate(spec)
+        let sol = out.solution
+        #expect(!out.mesh.isEmpty)
+        #expect(abs(out.run - Double(sol.risers - 1) * sol.going) < 0.01)
+        #expect(abs(out.mesh.bounds.max.z - (2700 - sol.riserHeight + spec.handrailHeight + 40)) < 1)
+        for i in 0..<(sol.risers - 1) {
+            let u = Double(i) * sol.going + sol.going / 2
+            let ray = Ray(origin: Vec3(u, 450, 5000), direction: Vec3(0, 0, -1))
+            let hit = out.mesh.intersect(ray)!
+            let z = 5000 - hit.t
+            #expect(abs(z - Double(i + 1) * sol.riserHeight) < 0.5, "step \(i)")
+        }
+        #expect(out.footprint.count == 1)
+    }
+
+    @Test func lShapedStairTurnsAndClimbs() {
+        let spec = StairSpec(kind: .lShaped, origin: Vec2(0, 0), direction: .pi / 2, turnsLeft: false, totalRise: 2700, width: 900, firstFlightSteps: 6)
+        let out = StairGenerator.generate(spec)
+        #expect(out.solution.flightSteps == [6, 7])
+        #expect(out.footprint.count == 3)
+        let b = out.mesh.bounds
+        #expect(b.max.x > 1800)      // second flight runs along +x after a right turn from +y
+        #expect(b.max.y > 2000)
+        #expect(abs(b.max.z - (2700 - out.solution.riserHeight + spec.handrailHeight + 40)) < 1)
+        // The landing is at the top of flight one and the second flight starts on it.
+        let landingTop = 7 * out.solution.riserHeight
+        // Flight one climbs +y with its right edge on x = 0; the landing sits at x ∈ [-900, 0].
+        let hit = out.mesh.intersect(Ray(origin: Vec3(-450, 6 * out.solution.going + 450, 5000), direction: Vec3(0, 0, -1)))
+        #expect(hit != nil)
+        if let hit { #expect(abs((5000 - hit.t) - landingTop) < 0.5) }
+        // The second flight occupies y ∈ [L, L + 900] east of the landing.
+        let second = out.mesh.intersect(Ray(origin: Vec3(500, 6 * out.solution.going + 450, 5000), direction: Vec3(0, 0, -1)))
+        #expect(second != nil)
+    }
+
+    @Test func uShapedStairReturns() {
+        let spec = StairSpec(kind: .uShaped, origin: Vec2(0, 0), direction: 0, turnsLeft: true, totalRise: 2700, width: 900)
+        let out = StairGenerator.generate(spec)
+        #expect(out.footprint.count == 3)
+        let b = out.mesh.bounds
+        #expect(b.max.y > 1700)
+        #expect(b.max.x < 3500)
+        #expect(b.min.x >= -400)     // the longer return flight may overshoot the first
+    }
+}

@@ -28,6 +28,10 @@ struct ViewportView: NSViewRepresentable {
             renderer.configure(view)
             context.coordinator.renderer = renderer
             view.renderer = renderer
+            // The renderer may frame the model during its draw; keep the environment's
+            // camera in step so labels and inference use the camera that was drawn.
+            let coordinator = context.coordinator
+            renderer.onCameraChanged = { [weak coordinator] in coordinator?.syncCamera() }
         }
         view.coordinator = context.coordinator
         return view
@@ -85,6 +89,7 @@ final class ViewportMetalView: MTKView {
 
     override var acceptsFirstResponder: Bool { true }
     override var isFlipped: Bool { false }
+
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
