@@ -212,8 +212,8 @@ func houseModel() -> Model {
     // Stairs. 1→2: L-shaped in the 3.0 × 2.3 m well (x 680–980, y 545–775), climbing north
     // along the west side then east along the north wall; 15 risers of 180, going 280.
     b.insert(Entity(name: "Trapp 1.–2. etg", content: .parametric(.stair(StairSpec(
-        kind: .lShaped, origin: Vec2(7700, 5450), direction: .pi / 2, turnsLeft: false, baseZ: L1, totalRise: L2 - L1,
-        width: 900, riserCount: 15, going: 280, firstFlightSteps: 5, handrailLeft: true, handrailRight: true)))))
+        kind: .lShapedWinder, origin: Vec2(7700, 5450), direction: .pi / 2, turnsLeft: false, baseZ: L1, totalRise: L2 - L1,
+        width: 900, riserCount: 15, going: 280, firstFlightSteps: 4, handrailLeft: true, handrailRight: true)))))
     // 2→3: straight bitrapp 800 wide along the bath wall (x 900–980), from y ≈ 40 northwards.
     b.insert(Entity(name: "Trapp 2.–3. etg", content: .parametric(.stair(StairSpec(
         kind: .straight, origin: Vec2(9800, 400), direction: .pi / 2, baseZ: L2, totalRise: L3 - L2,

@@ -61,6 +61,7 @@ struct BriscadApp: App {
                         .keyboardShortcut("e", modifiers: [.command, .shift])
                     Button("Plantegninger (DXF)…") { exportDXF() }
                     Button("Fasader (PDF)…") { exportFacades() }
+                    Button("Snitt gjennom kameramålet (PDF)…") { exportSection() }
                     Button("3D-modell (OBJ, USDZ, STL)…") { exportMesh() }
                     Divider()
                     Button("Kontroll mot TEK17 (PDF)…") { exportReport() }
@@ -135,6 +136,21 @@ struct BriscadApp: App {
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             try? MeshExporter.export(doc.document.model, to: url)
+        }
+    }
+
+    /// A section looking the way the camera looks (nearest compass direction), cut at
+    /// the camera target.
+    private func exportSection() {
+        guard let doc = focusedDocument, let env = focusedEnvironment else { return }
+        let f = env.camera.forward
+        let direction: ElevationDrawing.Direction = abs(f.x) > abs(f.y) ? (f.x > 0 ? .west : .east) : (f.y > 0 ? .south : .north)
+        let distance = env.camera.target.dot(direction.viewDirection)
+        save(name: "snitt.pdf", type: .pdf) { url, name in
+            var options = ElevationDrawing.Options()
+            options.projectName = name
+            let page = ElevationDrawing.section(for: doc.document.model, direction: direction, at: distance, title: "Snitt (\(direction.title.lowercased()))", options: options)
+            try? PDFExporter.write([page], to: url)
         }
     }
 

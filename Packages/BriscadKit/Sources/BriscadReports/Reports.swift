@@ -65,6 +65,28 @@ public enum Reports {
             nestRows.append(ReportDrawing.Row([r.material, "\(r.sheets.count) plater", r.sheets.first.map { "\(Int($0.width)) × \(Int($0.height))" } ?? "", String(format: "%.0f %% utnyttelse", r.utilisation * 100)]))
         }
         tables.append(ReportDrawing.Table(title: "Innkjøp (kapp fra standardlengder og plater)", columns: ["Materiale", "Antall", "Mengde", "Utnyttelse"], widths: [100, 40, 50, 60], rows: nestRows))
+        // Door and window schedule.
+        var openingRows: [ReportDrawing.Row] = []
+        for level in model.settings.sortedLevels {
+            for e in model.allEntities {
+                guard let wall = e.content.wall else { continue }
+                let t = model.worldTransform(of: e.id)
+                guard abs(t.apply(toPoint: Vec3(0, 0, wall.baseZ)).z - level.elevation) <= 50 else { continue }
+                for (i, o) in wall.openings.enumerated() {
+                    openingRows.append(ReportDrawing.Row([
+                        level.name, "\(e.name) / \(i + 1)", o.kind.title,
+                        "\(Int(o.width.rounded())) × \(Int(o.height.rounded()))",
+                        o.kind == .door ? "" : "\(Int(o.sill.rounded()))",
+                        o.shape == .rectangle ? "" : o.shape.title,
+                        o.kind == .door ? "hengsel \(o.hinge.title.lowercased())" : String(format: "%.2f m² glass", o.glassArea / 1_000_000),
+                    ]))
+                }
+            }
+        }
+        if !openingRows.isEmpty {
+            tables.append(ReportDrawing.Table(title: "Dør- og vindusliste (hull i vegg, mm)", columns: ["Etasje", "Vegg / nr", "Type", "B × H", "Brystning", "Form", "Merknad"],
+                                              widths: [32, 60, 24, 32, 24, 30, 70], rows: openingRows))
+        }
         // Parts per source.
         let sources = Array(Set(parts.map(\.source) + items.map(\.source))).sorted()
         for source in sources {

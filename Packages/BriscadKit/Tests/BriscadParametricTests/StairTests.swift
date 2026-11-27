@@ -54,6 +54,25 @@ import Testing
         #expect(second != nil)
     }
 
+    @Test func winderStairHasThreeTurningTreads() {
+        let spec = StairSpec(kind: .lShapedWinder, origin: Vec2(0, 0), direction: .pi / 2, turnsLeft: false, totalRise: 2700, width: 900, riserCount: 15, going: 280, firstFlightSteps: 4)
+        let out = StairGenerator.generate(spec)
+        #expect(out.solution.flightSteps == [4, 7])            // 4 + 3 winders + 7 = 14 treads, 15 risers
+        #expect(out.footprint.count == 5)                      // two flight footprints + three winders
+        let winders = out.footprint.filter { $0.outer.count >= 3 && $0.area < 900 * 900 }
+        #expect(winders.count >= 3)
+        // Winder tops rise one riser each: probe the middle of the square's far-right area.
+        let r = out.solution.riserHeight
+        let hit = out.mesh.intersect(Ray(origin: Vec3(-450, 4 * 280 + 450, 5000), direction: Vec3(0, 0, -1)))
+        #expect(hit != nil)
+        if let hit {
+            let z = 5000 - hit.t
+            #expect(z > 4 * r && z <= 7 * r + 0.5)
+        }
+        // The top of the last tread is one riser below the floor.
+        #expect(abs(out.mesh.bounds.max.z - (2700 - r + spec.handrailHeight + 40)) < 1)
+    }
+
     @Test func uShapedStairReturns() {
         let spec = StairSpec(kind: .uShaped, origin: Vec2(0, 0), direction: 0, turnsLeft: true, totalRise: 2700, width: 900)
         let out = StairGenerator.generate(spec)

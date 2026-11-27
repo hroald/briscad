@@ -146,7 +146,7 @@ public enum PlanDrawing {
                 let end = frameOrigin + dir * (Double(steps) * sol.going)
                 walk.append(end + left * s.width / 2)
                 if fi == 0, s.kind != .straight {
-                    // Through the landing then turn.
+                    // Through the landing (or winders) then turn.
                     let depth = s.width
                     let turnLeft = s.turnsLeft
                     if s.kind == .uShaped {

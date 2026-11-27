@@ -7,10 +7,15 @@ import Foundation
 /// `turnsLeft` or right. Dimensions in mm, local to the owning entity.
 public struct StairSpec: Codable, Sendable, Equatable, Hashable {
     public enum Kind: String, Codable, Sendable, CaseIterable, Identifiable {
-        case straight, lShaped, uShaped
+        case straight, lShaped, uShaped, lShapedWinder
         public var id: String { rawValue }
         public var title: String {
-            switch self { case .straight: "Rett"; case .lShaped: "L-trapp (repos)"; case .uShaped: "U-trapp (repos)" }
+            switch self {
+            case .straight: "Rett"
+            case .lShaped: "L-trapp (repos)"
+            case .uShaped: "U-trapp (repos)"
+            case .lShapedWinder: "L-trapp (svingt, 3 trinn)"
+            }
         }
     }
 
@@ -89,6 +94,11 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
         case .lShaped, .uShaped:
             // The landing takes one riser of its own.
             let treads = max(2, steps - 1)
+            let first = min(max(firstFlightSteps ?? treads / 2, 1), treads - 1)
+            flights = [first, treads - first]
+        case .lShapedWinder:
+            // Three winder treads replace the landing (each is a riser).
+            let treads = max(2, steps - 3)
             let first = min(max(firstFlightSteps ?? treads / 2, 1), treads - 1)
             flights = [first, treads - first]
         }
@@ -206,12 +216,80 @@ public enum StairGenerator {
             }
         }
 
+        /// Three winder treads turning 90° about the inner corner of a width × width square.
+        func winders(turnLeft: Bool) {
+            let w = spec.width
+            let depth = w
+            let left = frame.left
+            // Square corners: near-right n0, far-right n1, far-left f1, near-left f0 (v = 0 is the right edge when climbing).
+            let nearRight = frame.point(0, 0), farRight = frame.point(depth, 0), farLeft = frame.point(depth, w), nearLeft = frame.point(0, w)
+            // Inner corner (pivot) is on the side of the turn; the boundary runs from the
+            // first flight's outer end corner around the far edge to the second flight's outer start corner.
+            let pivot = turnLeft ? nearLeft : nearRight
+            let boundary: [Vec2] = turnLeft ? [nearRight, farRight, farLeft] : [nearLeft, farLeft, farRight]
+            // Points on the boundary at 30° and 60° from the pivot, measured from the first edge.
+            func boundaryPoint(at fraction: Double) -> Vec2 {
+                let a0 = atan2(boundary[0].y - pivot.y, boundary[0].x - pivot.x)
+                let a1 = atan2(boundary[2].y - pivot.y, boundary[2].x - pivot.x)
+                var sweep = a1 - a0
+                while sweep > .pi { sweep -= 2 * .pi }
+                while sweep < -.pi { sweep += 2 * .pi }
+                let angle = a0 + sweep * fraction
+                let dir = Vec2(cos(angle), sin(angle))
+                // Intersect the ray with the two far edges.
+                for i in 0..<2 {
+                    let a = boundary[i], b = boundary[i + 1]
+                    let e = b - a
+                    let denom = dir.cross(e)
+                    guard abs(denom) > 1e-9 else { continue }
+                    let t = (a - pivot).cross(e) / denom
+                    let u = (a - pivot).cross(dir) / denom
+                    if t > 0, u >= -1e-6, u <= 1 + 1e-6 { return pivot + dir * t }
+                }
+                return boundary[1]
+            }
+            let p30 = boundaryPoint(at: 1.0 / 3), p60 = boundaryPoint(at: 2.0 / 3)
+            let rings: [[Vec2]] = [
+                [pivot, boundary[0], p30],
+                [pivot, p30, boundary[1], p60].filter { _ in true },
+                [pivot, p60, boundary[2]],
+            ]
+            for (i, ring) in rings.enumerated() {
+                let top = z + Double(i + 1) * r
+                var poly = Polygon2(outer: ring).normalized()
+                // Drop the far corner if it is collinear (p30/p60 may hit the corner itself).
+                poly = Polygon2(outer: poly.outer.filter { p in !poly.outer.contains { $0 != p && $0.isApproximately(p) } }).normalized()
+                guard poly.outer.count >= 3 else { continue }
+                mesh.append(TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, top - t), normal: .unitZ), height: t))
+                if spec.closedRisers {
+                    // Riser along the leading edge of the tread (from pivot to the boundary).
+                    let lead = ring[1]
+                    let plane = Plane(origin: Vec3(pivot.x, pivot.y, top - r), normal: Vec3((lead - pivot).perpendicular.x, (lead - pivot).perpendicular.y, 0))
+                    let quad = [Vec3(pivot.x, pivot.y, top - r), Vec3(lead.x, lead.y, top - r), Vec3(lead.x, lead.y, top - t), Vec3(pivot.x, pivot.y, top - t)]
+                    mesh.append(TriMesh.extrude(Polygon2(outer: quad.map { plane.to2D($0) }).normalized(), on: plane, height: 20))
+                }
+                footprint.append(poly)
+                for p in ring { snaps.append(Vec3(p.x, p.y, top)) }
+            }
+            z += 3 * r
+            run += depth
+            if turnLeft {
+                frame = Frame(origin: frame.point(depth, w), dir: left)
+            } else {
+                frame = Frame(origin: frame.point(0, 0), dir: -left)
+            }
+        }
+
         switch spec.kind {
         case .straight:
             flight(sol.flightSteps[0])
         case .lShaped:
             flight(sol.flightSteps[0])
             landing(turnLeft: spec.turnsLeft, half: false)
+            flight(sol.flightSteps[1])
+        case .lShapedWinder:
+            flight(sol.flightSteps[0])
+            winders(turnLeft: spec.turnsLeft)
             flight(sol.flightSteps[1])
         case .uShaped:
             flight(sol.flightSteps[0])

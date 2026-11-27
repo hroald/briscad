@@ -22,7 +22,10 @@ public enum StairQuantities {
             bom.parts.append(Part(name: "Vange løp \(i + 1)", material: "Vange limtre/LVL \(Int(spec.stringerThickness))×\(Int(spec.stringerDepth))", thickness: spec.stringerThickness, width: spec.stringerDepth, length: length, quantity: 2,
                                   notes: "\(steps) trinn, stigning \(Int(sol.angleDegrees.rounded()))°", source: name))
         }
-        if spec.kind != .straight {
+        if spec.kind == .lShapedWinder {
+            bom.parts.append(Part(name: "Svingtrinn (trapes)", material: wood, thickness: spec.treadThickness, width: spec.width, length: spec.width + 2 * sol.going, quantity: 3,
+                                  notes: "kappes etter mal, 3 trinn over 90°", source: name))
+        } else if spec.kind != .straight {
             let span = spec.kind == .uShaped ? 2 * spec.width : spec.width
             bom.parts.append(Part(name: "Repos plate", material: "Kryssfiner 22 mm", thickness: 22, width: spec.width, length: span, quantity: 1, isSheet: true, source: name))
             bom.parts.append(Part(name: "Repos ramme", material: "Konstruksjonsvirke C24 48×148", thickness: 48, width: 148, length: span, quantity: 2, source: name))
