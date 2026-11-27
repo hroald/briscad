@@ -6,13 +6,14 @@ import Foundation
 /// finished floor level; the slab hangs below it.
 public struct SlabSpec: Codable, Sendable, Equatable, Hashable {
     public enum Construction: String, Codable, Sendable, CaseIterable, Identifiable {
-        case joists, concrete, worktop
+        case joists, concrete, worktop, finish
         public var id: String { rawValue }
         public var title: String {
             switch self {
             case .joists: "Bjelkelag"
             case .concrete: "Betongplate"
             case .worktop: "Benkeplate"
+            case .finish: "Gulvbelegg"
             }
         }
     }
@@ -22,6 +23,8 @@ public struct SlabSpec: Codable, Sendable, Equatable, Hashable {
     public var thickness: Double
     public var topZ: Double
     public var construction: Construction
+    /// Floor finishes: what is laid (for the quantities), e.g. "Parkett eik fiskebein".
+    public var finishName: String?
 
     public init(outline: [Vec2], holes: [[Vec2]] = [], thickness: Double = 300, topZ: Double = 0, construction: Construction = .joists) {
         self.outline = outline

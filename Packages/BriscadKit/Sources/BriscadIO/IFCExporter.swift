@@ -130,7 +130,7 @@ public enum IFCExporter {
                     }
                     contained[storeyIndex(z + o.sill)].append(id)
                 }
-            case .parametric(.slab(let s)): entity = s.construction == .worktop ? "IFCFURNITURE" : "IFCSLAB"
+            case .parametric(.slab(let s)): entity = s.construction == .worktop ? "IFCFURNITURE" : (s.construction == .finish ? "IFCCOVERING" : "IFCSLAB")
             case .parametric(.roof): entity = "IFCROOF"
             case .parametric(.stair): entity = "IFCSTAIR"
             case .parametric(.railing): entity = "IFCRAILING"
@@ -144,7 +144,7 @@ public enum IFCExporter {
             switch entity {
             case "IFCWALL": tail = ".STANDARD."
             case "IFCSLAB": tail = ".FLOOR."
-            case "IFCCOVERING": tail = ".SKIRTINGBOARD."
+            case "IFCCOVERING": tail = e.content.skirting != nil ? ".SKIRTINGBOARD." : ".FLOORING."
             default: tail = ".NOTDEFINED."
             }
             contained[storeyIndex(z)].append(add("\(entity)(\(guid()),$,\(name),$,$,#\(lp),#\(shape),$,\(tail))"))

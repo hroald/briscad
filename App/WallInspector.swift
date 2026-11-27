@@ -149,6 +149,9 @@ private struct RoomRow: View {
                 Stepper("Senger: \(annotation?.beds ?? 1)", value: Binding(get: { annotation?.beds ?? 1 }, set: { v in update { $0.beds = max(1, v) } }), in: 1...6)
             }
             LabeledContent("Omkrets", value: String(format: "%.2f m", room.perimeter / 1000))
+            LabeledContent("Gulvbelegg") {
+                MaterialMenu(selection: finish?.materialID(slot: 0), custom: env.model.settings.customMaterials) { id in setFinish(id) }
+            }
         } label: {
             HStack {
                 Text(annotation?.name ?? "Rom \(room.id + 1)")
@@ -160,6 +163,24 @@ private struct RoomRow: View {
                 }
                 Text(String(format: "%.2f m²", room.areaSquareMetres)).monospacedDigit()
             }
+        }
+    }
+
+    /// This room's floor finish layer, if it has one.
+    private var finish: Entity? {
+        env.model.allEntities.first { e in
+            guard let s = e.content.slab, s.construction == .finish, abs(s.topZ - FloorFinish.thickness - room.z) < 1 else { return false }
+            return room.polygon.contains(s.polygon.outer.reduce(Vec2.zero, +) / Double(max(1, s.polygon.outer.count))) || s.outline == room.polygon.outer
+        }
+    }
+
+    private func setFinish(_ id: String?) {
+        let old = finish?.id
+        let point = room.labelPoint, z = room.z
+        let material = id.flatMap { env.model.settings.material($0) }
+        env.document.perform("Gulvbelegg") { tx in
+            if let old { tx.remove(old) }
+            if let material { FloorFinish.apply(material, at: point, z: z, into: &tx) }
         }
     }
 

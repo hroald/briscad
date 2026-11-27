@@ -73,3 +73,21 @@ import Testing
         #expect(pages.count == (pieces + 23) / 24)
     }
 }
+
+@Suite struct FloorFinishTests {
+    @Test func finishCoversOneRoomAndCountsSquareMetres() {
+        var b = TransactionBuilder.standalone(Model())
+        b.insert(Entity(name: "Vegg", content: .parametric(.wall(WallSpec(points: [Vec2(0, 0), Vec2(6000, 0), Vec2(6000, 4000), Vec2(0, 4000)], closed: true, thickness: 200, height: 2400)))))
+        b.insert(Entity(name: "Skille", content: .parametric(.wall(WallSpec(points: [Vec2(3000, 0), Vec2(3000, 4000)], thickness: 100, height: 2400)))))
+        b.modifySettings { $0.rooms = [RoomAnnotation(anchor: Vec2(1500, 2000), name: "Stue")] }
+        let oak = MaterialLibrary.material("oak-floor")!
+        #expect(FloorFinish.apply(oak, roomNamed: "Stue", into: &b) != nil)
+        #expect(FloorFinish.apply(oak, roomNamed: "Stue", into: &b) != nil)          // replaces, not adds
+        let finishes = b.model.allEntities.filter { $0.content.slab?.construction == .finish }
+        #expect(finishes.count == 1)
+        let slab = finishes[0].content.slab!
+        #expect(abs(slab.area / 1_000_000 - 2.85 * 3.8) < 0.01)
+        let bill = ModelQuantities.bill(for: b.model)
+        #expect(bill.items.contains { $0.name.hasPrefix("Gulvbelegg") && $0.unit == "m²" })
+    }
+}
