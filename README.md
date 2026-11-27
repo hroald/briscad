@@ -44,10 +44,11 @@ swift run briscadctl cutlist house.briscad kapp.pdf
 - Tools: Space select, L line, R rectangle, P push/pull, M move, E eraser, B paint,
   Q tape measure; W wall, D door, V window, T stair, K cabinet. Type a value and press
   Return to give the current tool an exact length (`2400`, `2.4m`, `600;400`).
-- Navigation: right-drag or control-drag to orbit, option-drag, shift-right-drag or
-  shift-scroll to pan, scroll or pinch to zoom, two-finger rotate to turn, "Plan" for a
-  top-down view of the active floor. Left-drag with the select tool box-selects (left
-  to right: fully inside; right to left: anything touched).
+- Navigation: with the select tool (Space) or the orbit tool (O) a plain drag orbits;
+  right-drag and control-drag orbit in any tool; option-drag, shift-right-drag or
+  shift-scroll pan; scroll or pinch zooms; control-scroll orbits on a trackpad; "Plan"
+  gives a top-down view of the active floor. Shift-drag with the select tool box-selects
+  (left to right: fully inside; right to left: anything touched).
 - Move with option held moves a copy; X rotates about a picked centre; ⌘D duplicates.
 - Floors: the level menu sets where new walls go; "Innvendig" cuts the model just above
   the active floor so you look into the plan. The cut height is in the options bar.

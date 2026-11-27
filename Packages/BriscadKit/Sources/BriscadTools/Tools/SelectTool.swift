@@ -11,7 +11,7 @@ public final class SelectTool: Tool {
     public init() {}
 
     public func activate(_ env: ToolEnvironment) {
-        env.status = "Klikk for å velge. Shift-klikk legger til. Dobbeltklikk en gruppe for å redigere den."
+        env.status = "Klikk for å velge, dra for å rotere visningen, shift-dra for å velge med boks. Dobbeltklikk en gruppe for å redigere den."
     }
 
     public func deactivate(_ env: ToolEnvironment) {

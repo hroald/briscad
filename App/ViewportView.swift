@@ -162,10 +162,23 @@ final class ViewportMetalView: MTKView {
         }
     }
 
+    /// Select and orbit tools orbit on a plain drag; shift-drag with the select tool
+    /// box-selects. Other tools get the drag.
+    private var dragOrbits: Bool {
+        guard let tool = coordinator?.env.activeToolID else { return false }
+        if tool == .orbit { return true }
+        if tool == .select { return !NSEvent.modifierFlags.contains(.shift) }
+        return false
+    }
+
     override func mouseDragged(with event: NSEvent) {
         didDrag = true
         if navigating {
             if event.modifierFlags.contains(.option) { pan(event) } else { orbit(event) }
+            return
+        }
+        if dragOrbits {
+            orbit(event)
             return
         }
         if let input = toolInput(event) { send(.drag(input)) }
@@ -173,6 +186,7 @@ final class ViewportMetalView: MTKView {
 
     override func mouseUp(with event: NSEvent) {
         if navigating { navigating = false; return }
+        if didDrag, dragOrbits { return }
         guard event.clickCount <= 1, let input = toolInput(event) else { return }
         send(.up(input))
     }
@@ -213,6 +227,13 @@ final class ViewportMetalView: MTKView {
 
     override func scrollWheel(with event: NSEvent) {
         guard let r = renderer else { return }
+        if event.modifierFlags.contains(.control) {
+            // Trackpad orbit: control + two-finger scroll.
+            r.camera.orbit(deltaYaw: Double(event.scrollingDeltaX) * 0.01, deltaPitch: Double(event.scrollingDeltaY) * 0.01)
+            coordinator?.syncCamera()
+            needsDisplay = true
+            return
+        }
         if event.modifierFlags.contains(.shift) {
             r.camera.pan(dx: Double(event.scrollingDeltaX), dy: Double(-event.scrollingDeltaY), viewportHeight: r.viewportSize.y)
         } else {

@@ -8,12 +8,13 @@ import Observation
 import simd
 
 public enum ToolID: String, CaseIterable, Sendable, Identifiable {
-    case select, line, rectangle, pushPull, move, rotate, eraser, paint, tape, wall, door, window, stair, cabinet, calibrate
+    case select, orbit, line, rectangle, pushPull, move, rotate, eraser, paint, tape, wall, door, window, stair, cabinet, calibrate
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
         case .select: "Velg"
+        case .orbit: "Roter visning"
         case .line: "Linje"
         case .rectangle: "Rektangel"
         case .pushPull: "Trykk/trekk"
@@ -34,6 +35,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
     public var shortcut: Character {
         switch self {
         case .select: " "
+        case .orbit: "o"
         case .line: "l"
         case .rectangle: "r"
         case .pushPull: "p"
@@ -59,6 +61,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
     @MainActor func makeTool() -> Tool {
         switch self {
         case .select: SelectTool()
+        case .orbit: OrbitTool()
         case .line: LineTool()
         case .rectangle: RectangleTool()
         case .pushPull: PushPullTool()

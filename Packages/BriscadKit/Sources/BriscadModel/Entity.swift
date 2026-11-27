@@ -60,6 +60,10 @@ public enum EntityContent: Sendable, Equatable, Codable {
         if case .parametric(.dimension(let d)) = self { d } else { nil }
     }
 
+    public var sketch: Sketch2D? {
+        if case .parametric(.sketch(let s)) = self { s } else { nil }
+    }
+
     /// Display colour, nil for the style default.
     public var defaultColor: SIMD4<Float>? {
         if case .parametric(let p) = self { p.defaultColor } else { nil }

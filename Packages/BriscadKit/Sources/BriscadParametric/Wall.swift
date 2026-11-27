@@ -168,6 +168,8 @@ public struct WallSpec: Codable, Sendable, Equatable, Hashable {
     /// Gable profiles per segment index: the top edge rises from `height` at both ends
     /// to `ridgeHeight` at `ridgeOffset` along the segment.
     public var gables: [Int: Gable]
+    /// Sketch line id per segment when the wall was generated from a sketch.
+    public var sketchLines: [UUID]?
 
     public struct Gable: Codable, Sendable, Equatable, Hashable {
         public var ridgeOffset: Double
@@ -203,9 +205,10 @@ public struct WallSpec: Codable, Sendable, Equatable, Hashable {
         self.construction = construction
         self.isExterior = isExterior
         self.gables = [:]
+        self.sketchLines = nil
     }
 
-    private enum CodingKeys: String, CodingKey { case points, closed, thickness, height, baseZ, justification, openings, construction, isExterior, gables }
+    private enum CodingKeys: String, CodingKey { case points, closed, thickness, height, baseZ, justification, openings, construction, isExterior, gables, sketchLines }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -220,6 +223,7 @@ public struct WallSpec: Codable, Sendable, Equatable, Hashable {
         isExterior = try c.decodeIfPresent(Bool.self, forKey: .isExterior) ?? false
         let g = try c.decodeIfPresent([String: Gable].self, forKey: .gables) ?? [:]
         gables = Dictionary(uniqueKeysWithValues: g.compactMap { k, v in Int(k).map { ($0, v) } })
+        sketchLines = try c.decodeIfPresent([UUID].self, forKey: .sketchLines)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -234,6 +238,7 @@ public struct WallSpec: Codable, Sendable, Equatable, Hashable {
         try c.encodeIfPresent(construction, forKey: .construction)
         try c.encode(isExterior, forKey: .isExterior)
         if !gables.isEmpty { try c.encode(Dictionary(uniqueKeysWithValues: gables.map { (String($0.key), $0.value) }), forKey: .gables) }
+        try c.encodeIfPresent(sketchLines, forKey: .sketchLines)
     }
 
     public var segmentCount: Int { closed ? points.count : max(0, points.count - 1) }

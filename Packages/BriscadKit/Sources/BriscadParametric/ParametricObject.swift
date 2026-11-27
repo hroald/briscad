@@ -10,6 +10,7 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
     case slab(SlabSpec)
     case cabinet(CabinetSpec)
     case dimension(DimensionSpec)
+    case sketch(Sketch2D)
 
     public var title: String {
         switch self {
@@ -19,6 +20,7 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .slab: "Dekke"
         case .cabinet(let c): c.kind.title
         case .dimension: "Mål"
+        case .sketch: "Skisse"
         }
     }
 
@@ -35,6 +37,7 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .slab(let spec): SlabGenerator.mesh(spec)
         case .cabinet(let spec): CabinetGenerator.mesh(spec)
         case .dimension(let spec): DimensionGenerator.mesh(spec)
+        case .sketch(let spec): SketchGenerator.mesh(spec)
         }
     }
 
@@ -47,6 +50,7 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .slab: SIMD4(0.86, 0.78, 0.64, 1)
         case .cabinet: SIMD4(0.96, 0.96, 0.94, 1)
         case .dimension: SIMD4(0.15, 0.15, 0.15, 1)
+        case .sketch: SIMD4(0.15, 0.45, 0.9, 1)
         }
     }
 
@@ -60,6 +64,7 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .slab(let spec): SlabGenerator.snapPoints(spec)
         case .cabinet(let spec): CabinetGenerator.snapPoints(spec)
         case .dimension(let spec): DimensionGenerator.snapPoints(spec)
+        case .sketch(let spec): SketchGenerator.snapPoints(spec)
         }
     }
 }

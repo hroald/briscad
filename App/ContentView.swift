@@ -63,7 +63,7 @@ struct ContentView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .help("Mellomrom velg, L linje, R rektangel, P trykk/trekk, M flytt, X roter, E visk ut, B mal, Q målebånd")
+                .help("Mellomrom velg, O roter visning, L linje, R rektangel, P trykk/trekk, M flytt, X roter, E visk ut, B mal, Q målebånd")
                 Picker("Build", selection: selection) {
                     ForEach(ToolID.allCases.filter { $0.isArchitectural }) { tool in
                         Label(tool.title, systemImage: icon(for: tool)).tag(tool)
@@ -98,6 +98,7 @@ struct ContentView: View {
     private func icon(for tool: ToolID) -> String {
         switch tool {
         case .select: "cursorarrow"
+        case .orbit: "rotate.3d"
         case .line: "line.diagonal"
         case .rectangle: "rectangle"
         case .pushPull: "square.3.layers.3d.down.right"
