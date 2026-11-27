@@ -60,6 +60,9 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
     public var balusters: Bool
     public var balusterWidth: Double
     public var balusterGap: Double
+    /// Width of the flight after the turn when it differs from the first (L and U stairs);
+    /// it grows on the outer side, away from the turn.
+    public var secondFlightWidth: Double?
     /// Sides (seen climbing) that run along a wall: the handrail is wall-mounted there, with
     /// no posts or balusters.
     public var wallLeft: Bool
@@ -77,7 +80,8 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
                 handrailHeight: Double = 900, winderCount: Int = 3, walkingLineOffset: Double = 300, flightGap: Double = 0,
                 spiralCoreDiameter: Double = 200, balusters: Bool = false, balusterWidth: Double = 25, balusterGap: Double = 95,
                 newelPosts: Bool = false, showHeadroom: Bool = false, headroomClearance: Double = 2000,
-                wallLeft: Bool = false, wallRight: Bool = false) {
+                wallLeft: Bool = false, wallRight: Bool = false, secondFlightWidth: Double? = nil) {
+        self.secondFlightWidth = secondFlightWidth
         self.wallLeft = wallLeft
         self.wallRight = wallRight
         self.kind = kind
@@ -115,7 +119,7 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
         case treadThickness, closedRisers, stringerThickness, stringerDepth, handrailLeft, handrailRight, handrailHeight
         case winderCount, walkingLineOffset, flightGap
         case spiralCoreDiameter, balusters, balusterWidth, balusterGap, newelPosts, showHeadroom, headroomClearance
-        case wallLeft, wallRight
+        case wallLeft, wallRight, secondFlightWidth
     }
 
     public init(from decoder: Decoder) throws {
@@ -150,6 +154,7 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
         headroomClearance = try c.decodeIfPresent(Double.self, forKey: .headroomClearance) ?? 2000
         wallLeft = try c.decodeIfPresent(Bool.self, forKey: .wallLeft) ?? false
         wallRight = try c.decodeIfPresent(Bool.self, forKey: .wallRight) ?? false
+        secondFlightWidth = try c.decodeIfPresent(Double.self, forKey: .secondFlightWidth)
     }
 
     /// Resolved step geometry.
@@ -269,7 +274,10 @@ public enum StairGenerator {
         var handrail = 0.0
         let g = sol.going, r = sol.riserHeight
 
-        func flight(_ steps: Int) {
+        /// Extra width of the second flight (on its outer side).
+        let extra = max(0, (spec.secondFlightWidth ?? spec.width) - spec.width)
+        func flight(_ steps: Int, width flightWidth: Double? = nil) {
+            let w = flightWidth ?? w
             let length = Double(steps) * g
             for i in 0..<steps {
                 let u0 = Double(i) * g, u1 = u0 + g + spec.nosing
@@ -374,7 +382,7 @@ public enum StairGenerator {
                 ? [Vec2(-1e6, w), Vec2(0, w), Vec2(0, w + gap), Vec2(-1e6, w + gap)]
                 : [Vec2(-1e6, w), Vec2(0, w), Vec2(0, 1e6)]
             let outer: [Vec2] = halfTurn
-                ? [Vec2(-1e6, 0), Vec2(far, 0), Vec2(far, 2 * w + gap), Vec2(-1e6, 2 * w + gap)]
+                ? [Vec2(-1e6, 0), Vec2(far, 0), Vec2(far, 2 * w + gap + extra), Vec2(-1e6, 2 * w + gap + extra)]
                 : [Vec2(-1e6, 0), Vec2(far, 0), Vec2(far, 1e6)]
             func real(_ q: Vec2) -> Vec2 { frame.point(q.x + uTurn, turnLeft ? q.y : w - q.y) }
             let endDir = halfTurn ? Vec2(-1, 0) : Vec2(0, 1)
@@ -480,7 +488,7 @@ public enum StairGenerator {
             let last = edges[k]
             if halfTurn {
                 // Climbing back along −U; its right edge is the outer side for a left turn.
-                let origin = turnLeft ? Vec2(last.outer.x, 2 * w + gap) : Vec2(last.inner.x, w + gap)
+                let origin = turnLeft ? Vec2(last.outer.x, 2 * w + gap + extra) : Vec2(last.inner.x, w + gap)
                 frame = Frame(origin: real(origin), dir: -frame.dir)
             } else if turnLeft {
                 frame = Frame(origin: real(Vec2(w, last.outer.y)), dir: left)
@@ -548,19 +556,19 @@ public enum StairGenerator {
         case .lShaped:
             flight(sol.flightSteps[0])
             landing(turnLeft: spec.turnsLeft, half: false)
-            flight(sol.flightSteps[1])
+            flight(sol.flightSteps[1], width: spec.width + extra)
         case .lShapedWinder:
             flight(sol.flightSteps[0])
             winders(turnLeft: spec.turnsLeft, halfTurn: false)
-            flight(sol.flightSteps[1])
+            flight(sol.flightSteps[1], width: spec.width + extra)
         case .uShapedWinder:
             flight(sol.flightSteps[0])
             winders(turnLeft: spec.turnsLeft, halfTurn: true)
-            flight(sol.flightSteps[1])
+            flight(sol.flightSteps[1], width: spec.width + extra)
         case .uShaped:
             flight(sol.flightSteps[0])
             landing(turnLeft: spec.turnsLeft, half: true)
-            flight(sol.flightSteps[1])
+            flight(sol.flightSteps[1], width: spec.width + extra)
         }
         mesh.assignSlotsByNormal(up: 0, down: 1, side: 1)   // treads; stringers, risers and undersides
         mesh.append(railMesh, slot: 2)

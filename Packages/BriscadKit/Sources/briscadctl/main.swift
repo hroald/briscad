@@ -152,7 +152,7 @@ func houseModel() -> Model {
         win(0, at: 6131, w: 800, h: 1400, sill: 870),       // sov 2
         win(0, at: 8031, w: 800, h: 1400, sill: 870),       // stue
         door(0, at: 9081, w: 1000),                         // terrassedør stue
-        win(0, at: 11331, w: 800, h: 1400, sill: 870),      // fremtidig sov
+        win(0, at: 11281, w: 900, h: 1400, sill: 870),      // fremtidig sov; 900 wide (drawn 800) for daylight ≥ 10 % (TEK17 § 13-7)
         win(3, at: 5650, w: 1200, h: 1400, sill: 870),      // ytter gang, vestvegg (5650–6850 from north)
     ])
     let h1 = L2 - L1 - 300
@@ -249,9 +249,19 @@ func houseModel() -> Model {
         // Y 250–1900; the stair itself starts at X 6950 (dashed outline on plan 1).
         [Vec2(6800, 7750), Vec2(9800, 7750), Vec2(9800, 6100), Vec2(6800, 6100)],
     ], thickness: 300, topZ: L2)))))
+    // 2→3 (TEK17): 900 wide, widened on the left going up (north, then west), handrails on
+    // both sides (wall-mounted on the outer walls, balusters on the open side), 14 risers of
+    // 175 and going 289 (2R + G = 639). The outer corner stays in the south-east corner.
+    let g23 = 289.0, wl23 = 400.0, w23 = 900.0
+    let uSq23 = 1.5 * g23 - wl23 * .pi / 4
+    let stair23 = StairSpec(kind: .lShapedWinder, origin: Vec2(9800 - w23 - uSq23 - g23, inL), direction: 0, turnsLeft: true, baseZ: L2, totalRise: L3 - L2,
+                            width: w23, riserCount: 14, going: g23, firstFlightSteps: 1, handrailLeft: true, handrailRight: true,
+                            winderCount: 3, walkingLineOffset: wl23, balusters: true, wallRight: true)
+    // The loft opening runs to where the last riser meets the loft floor.
+    let stairEnd23 = StairGenerator.generate(stair23).treads.flatMap(\.polygon.outer).map(\.y).max() ?? 3500
     b.insert(Entity(name: "Dekke 3. etg", content: .parametric(.slab(SlabSpec(outline: footprint, holes: [
         [Vec2(250, 1800), Vec2(6750, 1800), Vec2(6750, 6100), Vec2(250, 6100)],           // opent over stue (X 250–6750, Y 1900–6200)
-        [Vec2(8850, 250), Vec2(9800, 250), Vec2(9800, 3500), Vec2(8850, 3500)],           // trappeåpning 2.–3. etg (Y 4500–7750)
+        [Vec2(9800 - w23, 250), Vec2(9800, 250), Vec2(9800, stairEnd23), Vec2(9800 - w23, stairEnd23)],   // trappeåpning 2.–3. etg
     ], thickness: 150, topZ: L3)))))
 
     // Stairs. 1→2: a half-turn winder, 1000 wide: up the east side of the well (X 8800–9800)
@@ -260,21 +270,14 @@ func houseModel() -> Model {
     // a walking line 450 from the inner edge. One straight tread at each end.
     b.insert(Entity(name: "Trapp 1.–2. etg", content: .parametric(.stair(StairSpec(
         kind: .uShapedWinder, origin: Vec2(9800, 6100), direction: .pi / 2, turnsLeft: true, baseZ: L1, totalRise: L2 - L1,
-        width: 1000, riserCount: 15, going: 289, firstFlightSteps: 1, handrailLeft: true, handrailRight: true,
-        winderCount: 12, walkingLineOffset: 450, flightGap: 850, balusters: true, wallRight: true)))))
-    // 2→3: a 650 wide winder stair in the south-east corner of the living room: one step east
-    // from x ≈ 8620, three balanced winders about (9150, 900), then north along the bedroom
-    // wall to the loft floor edge at y = 3500. 14 risers of 175, going 297. Width and the
-    // missing handrail are the architect's.
-    let g23 = 297.0, wl23 = 275.0
-    let uSq23 = 1.5 * g23 - wl23 * .pi / 4
-    b.insert(Entity(name: "Trapp 2.–3. etg", content: .parametric(.stair(StairSpec(
-        kind: .lShapedWinder, origin: Vec2(9150 - uSq23 - g23, inL), direction: 0, turnsLeft: true, baseZ: L2, totalRise: L3 - L2,
-        width: 650, riserCount: 14, going: g23, firstFlightSteps: 1, handrailLeft: true, handrailRight: false,
-        winderCount: 3, walkingLineOffset: wl23)))))
+        width: 1000, riserCount: 15, going: 283.5, firstFlightSteps: 1, handrailLeft: true, handrailRight: true,
+        winderCount: 12, walkingLineOffset: 450, flightGap: 850, balusters: true, wallRight: true,
+        secondFlightWidth: 1150)))))   // TEK17: going 283.5 gives 2R + G = 639.5; the arriving flight reaches the wall (X 6800)
+    b.insert(Entity(name: "Trapp 2.–3. etg", content: .parametric(.stair(stair23))))
     // Shelves (HYLLER) along the loft stair, both floors.
-    b.insert(Entity(name: "Hyller 2. etg", transform: .translation(Vec3(8830, 1150, L2)), content: .box(size: Vec3(255, 2800, 2200))))
-    b.insert(Entity(name: "Hyller 3. etg", transform: .translation(Vec3(8830, 250, L3)), content: .box(size: Vec3(270, 3250, 1200))))
+    // Moved west with the wider stair, backs against its open side.
+    b.insert(Entity(name: "Hyller 2. etg", transform: .translation(Vec3(9800 - w23 - 255, 1150 + w23 - 650, L2)), content: .box(size: Vec3(255, 2800 - (w23 - 650), 2200))))
+    b.insert(Entity(name: "Hyller 3. etg", transform: .translation(Vec3(9800 - w23 - 270, 250, L3)), content: .box(size: Vec3(270, stairEnd23 - 250, 1200))))
 
     // Railings: around the stair well on the second floor, the void and the well on the loft.
     func rail(_ name: String, from a: Vec2, to bb: Vec2, z: Double, h: Double = 1000, infill: RailingSpec.Infill = .balusters, location: RailingSpec.Location = .gallery) {
@@ -294,7 +297,7 @@ func houseModel() -> Model {
     rail("Rekkverk opent nord", from: Vec2(250, 6100), to: Vec2(6790, 6100), z: L3)
     rail("Rekkverk opent øst", from: Vec2(6750, 6100), to: Vec2(6750, 1800), z: L3)
     rail("Rekkverk opent sør", from: Vec2(250, 1760), to: Vec2(6790, 1760), z: L3)
-    rail("Rekkverk trapp hems", from: Vec2(9790, 250), to: Vec2(9790, 3500), z: L3)
+    rail("Rekkverk trapp hems", from: Vec2(9790, 250), to: Vec2(9790, stairEnd23), z: L3)
 
     // Terraces (2000 deep, from x = 3900 to the east end), the posts carrying the roof over
     // them, and the glass railing on the upper terrace between the posts.
@@ -306,7 +309,7 @@ func houseModel() -> Model {
         b.insert(Entity(name: "Stolpe \(i + 1)", transform: .translation(Vec3(x, -2000, -150)), content: .box(size: Vec3(250, 250, top + 150))))
     }
     for i in 0..<3 {
-        rail("Glassrekkverk terrasse \(i + 1)", from: Vec2(posts[i] + 275, -1980), to: Vec2(posts[i + 1] - 25, -1980), z: L2, h: 900, infill: .glass, location: .balcony)
+        rail("Glassrekkverk terrasse \(i + 1)", from: Vec2(posts[i] + 275, -1980), to: Vec2(posts[i + 1] - 25, -1980), z: L2, h: 1000, infill: .glass, location: .balcony)   // TEK17 § 12-15: 1.0 m (drawn 900)
     }
 
     // Kitchen on the second floor: U-shaped along the north wall, the west wall and the end

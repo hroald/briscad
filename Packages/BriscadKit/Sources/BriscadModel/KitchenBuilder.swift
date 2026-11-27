@@ -208,7 +208,8 @@ public enum KitchenPresets {
     private static func sink(_ w: Double) -> (String, CabinetSpec) { ("Oppvaskskap \(Int(w))", CabinetSpec(kind: .sinkBase, width: w)) }
     private static func hob(_ w: Double) -> (String, CabinetSpec) { ("Platetopp \(Int(w))", CabinetSpec(kind: .hobBase, width: w)) }
     private static func dishwasher() -> (String, CabinetSpec) { ("Oppvaskmaskin 600", CabinetSpec(kind: .dishwasher, width: 600)) }
-    private static func fridge() -> (String, CabinetSpec) { ("Høyskap kjøl/frys 600", CabinetSpec(kind: .tall, width: 600, doors: 2)) }
+    private static func fridge() -> (String, CabinetSpec) { ("Integrert kjøleskap 600", CabinetSpec(kind: .fridgeTall, width: 600)) }
+    private static func freezer() -> (String, CabinetSpec) { ("Integrert fryseskap 600", CabinetSpec(kind: .freezerTall, width: 600)) }
     private static func pantry() -> (String, CabinetSpec) { ("Høyskap 600", CabinetSpec(kind: .tall, width: 600)) }
     private static func ovens() -> (String, CabinetSpec) { ("Høyskap to ovner 600", CabinetSpec(kind: .ovenTower, width: 600)) }
     private static func ovenMicro() -> (String, CabinetSpec) { ("Høyskap ovn og mikro 600", CabinetSpec(kind: .ovenMicrowaveTower, width: 600)) }
@@ -229,7 +230,7 @@ public enum KitchenPresets {
             let rest: Double = width - used
             if rest >= 300 { northItems.append(base(rest)) }
             northItems.append(blindRight())
-            let westItems: [(String, CabinetSpec)] = [fridge(), drawers(800), base(600)]
+            let westItems: [(String, CabinetSpec)] = [freezer(), fridge(), drawers(800)]
             let eastItems: [(String, CabinetSpec)] = [base(570), pantry(), ovens(), ovenMicro()]
             let westLen = westItems.reduce(0) { $0 + $1.1.width }
             let eastLen = eastItems.reduce(0) { $0 + $1.1.width }
@@ -248,7 +249,7 @@ public enum KitchenPresets {
                            items: islandHobItems(islandLen), splashBack: false, backOverhang: 300),
             ]
         case .lShapeIsland:
-            let westItems: [(String, CabinetSpec)] = [fridge(), ovens(), base(600)]
+            let westItems: [(String, CabinetSpec)] = [freezer(), fridge(), ovens()]
             let westLen = westItems.reduce(0) { $0 + $1.1.width }
             var northItems: [(String, CabinetSpec)] = [blindLeft(), drawers(800), sink(800), dishwasher(), hob(800)]
             let used = northItems.reduce(0) { $0 + $1.1.width }
@@ -265,7 +266,7 @@ public enum KitchenPresets {
                            items: islandItems(islandLen), splashBack: false, backOverhang: 300),
             ]
         case .galley:
-            var northItems: [(String, CabinetSpec)] = [fridge(), drawers(600), sink(800), dishwasher(), hob(800)]
+            var northItems: [(String, CabinetSpec)] = [freezer(), fridge(), sink(800), dishwasher(), hob(800)]
             let used = northItems.reduce(0) { $0 + $1.1.width }
             if width - used >= 300 { northItems.append(drawers(width - used)) }
             var southItems: [(String, CabinetSpec)] = [ovens(), ovenMicro(), pantry(), drawers(800)]
@@ -280,7 +281,7 @@ public enum KitchenPresets {
                 KitchenRun(name: "Sørvegg", start: Vec2(o.x + width, o.y + d), direction: Vec2(-1, 0), items: southItems, wallCabinets: [], splashBack: true, fillTo: width),
             ]
         case .straightIsland:
-            var northItems: [(String, CabinetSpec)] = [fridge(), ovenMicro(), drawers(600), sink(800), dishwasher(), drawers(800)]
+            var northItems: [(String, CabinetSpec)] = [freezer(), fridge(), ovenMicro(), sink(800), dishwasher(), drawers(800)]
             let used = northItems.reduce(0) { $0 + $1.1.width }
             if width - used >= 300 { northItems.append(base(width - used)) }
             var wallWidths: [Double] = []
