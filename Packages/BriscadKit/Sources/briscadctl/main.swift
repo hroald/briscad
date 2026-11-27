@@ -260,7 +260,7 @@ func houseModel() -> Model {
     b.insert(Entity(name: "Trapp 1.–2. etg", content: .parametric(.stair(StairSpec(
         kind: .uShapedWinder, origin: Vec2(9800, 6100), direction: .pi / 2, turnsLeft: true, baseZ: L1, totalRise: L2 - L1,
         width: 1000, riserCount: 15, going: 289, firstFlightSteps: 1, handrailLeft: true, handrailRight: true,
-        winderCount: 12, walkingLineOffset: 450, flightGap: 850)))))
+        winderCount: 12, walkingLineOffset: 450, flightGap: 850, balusters: true)))))
     // 2→3: a 650 wide winder stair in the south-east corner of the living room: one step east
     // from x ≈ 8620, three balanced winders about (9150, 900), then north along the bedroom
     // wall to the loft floor edge at y = 3500. 14 risers of 175, going 297. Width and the
@@ -284,10 +284,11 @@ func houseModel() -> Model {
                                                                               fallHeight: z - L1)))))
     }
     // The well's south edge east of the arriving flight, and the open core between the flights.
-    // One run: along the well's south edge from the east wall, round the open core between
-    // the flights (west, north, east side) and back to the south edge, so corners share posts.
+    // The floor edge along the well's south side, from the arriving flight's top to the east
+    // wall: the only place the second floor borders the open core and the first flight. The
+    // stair's own balustrade guards the flights and winders round the core.
     b.insert(Entity(name: "Rekkverk trappeåpning", content: .parametric(.railing(RailingSpec(
-        path: [Vec2(9770, 6080), Vec2(7970, 6080), Vec2(7970, 6730), Vec2(8780, 6730), Vec2(8780, 6115)],
+        path: [Vec2(9770, 6080), Vec2(7990, 6080)],
         baseZ: L2, height: 1000, infill: .balusters, location: .gallery, fallHeight: L2 - L1)))))
     rail("Rekkverk opent nord", from: Vec2(250, 6100), to: Vec2(6790, 6100), z: L3)
     rail("Rekkverk opent øst", from: Vec2(6750, 6100), to: Vec2(6750, 1800), z: L3)
