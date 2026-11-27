@@ -27,6 +27,8 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
     public var children: [EntityID]
     public var transform: Transform
     public var content: EntityContent
+    /// Loose SketchUp-style geometry drawn in this entity's context (groups and the root).
+    public var geometry: SketchMesh
 
     public init(
         id: EntityID = EntityID(),
@@ -34,7 +36,8 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
         parent: EntityID? = nil,
         children: [EntityID] = [],
         transform: Transform = .identity,
-        content: EntityContent
+        content: EntityContent,
+        geometry: SketchMesh = SketchMesh()
     ) {
         self.id = id
         self.name = name
@@ -42,5 +45,37 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
         self.children = children
         self.transform = transform
         self.content = content
+        self.geometry = geometry
+    }
+
+    /// Everything renderable in local space: primitive content plus sketch geometry.
+    public func localMesh() -> TriMesh? {
+        var m = content.mesh() ?? TriMesh()
+        if !geometry.isEmpty { m.append(geometry.triMesh()) }
+        return m.isEmpty ? nil : m
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, parent, children, transform, content, geometry }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(EntityID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        parent = try c.decodeIfPresent(EntityID.self, forKey: .parent)
+        children = try c.decodeIfPresent([EntityID].self, forKey: .children) ?? []
+        transform = try c.decodeIfPresent(Transform.self, forKey: .transform) ?? .identity
+        content = try c.decode(EntityContent.self, forKey: .content)
+        geometry = try c.decodeIfPresent(SketchMesh.self, forKey: .geometry) ?? SketchMesh()
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encodeIfPresent(parent, forKey: .parent)
+        if !children.isEmpty { try c.encode(children, forKey: .children) }
+        if transform != .identity { try c.encode(transform, forKey: .transform) }
+        try c.encode(content, forKey: .content)
+        if !geometry.isEmpty { try c.encode(geometry, forKey: .geometry) }
     }
 }

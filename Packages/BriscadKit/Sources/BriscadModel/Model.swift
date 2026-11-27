@@ -76,14 +76,26 @@ public struct Model: Sendable, Equatable, Codable {
     public func worldBounds(of id: EntityID) -> BBox {
         guard let e = entities[id] else { return .empty }
         var b = BBox.empty
-        if let m = e.content.mesh() {
+        if let m = e.localMesh() {
             b.expand(m.bounds.transformed(by: worldTransform(of: id)))
         }
         for c in e.children { b.expand(worldBounds(of: c)) }
         return b
     }
 
-    public var bounds: BBox { worldBounds(of: rootID) }
+    public var bounds: BBox {
+        var b = worldBounds(of: rootID)
+        if let m = root.localMesh() { b.expand(m.bounds) }
+        return b
+    }
+
+    /// Entities that have something to draw, root included when it has loose geometry.
+    public var drawableEntities: [Entity] {
+        var out: [Entity] = []
+        if !root.geometry.isEmpty { out.append(root) }
+        out += allEntities.filter { $0.localMesh() != nil }
+        return out
+    }
 
     // MARK: - Mutation primitives (used by Change.apply)
 
@@ -120,8 +132,8 @@ public struct Model: Sendable, Equatable, Codable {
     /// Nearest entity hit by a world-space ray, ignoring the root and groups themselves.
     public func pick(_ ray: Ray) -> Hit? {
         var best: Hit? = nil
-        for e in allEntities {
-            guard let mesh = e.content.mesh() else { continue }
+        for e in drawableEntities {
+            guard let mesh = e.localMesh() else { continue }
             let world = worldTransform(of: e.id)
             guard mesh.bounds.transformed(by: world).intersect(ray) != nil else { continue }
             let local = world.inverse.apply(to: ray)

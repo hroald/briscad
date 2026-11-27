@@ -5,6 +5,7 @@ struct FrameUniforms {
     float4x4 viewProjection;
     float3 lightDirection;   // towards the light, world space
     float3 cameraPosition;
+    float2 viewportSize;     // drawable pixels
 };
 
 struct ObjectUniforms {
@@ -13,6 +14,8 @@ struct ObjectUniforms {
     float4 color;
     float4 backColor;
 };
+
+// ---- Shaded faces ----
 
 struct MeshVertexIn {
     float3 position [[attribute(0)]];
@@ -43,13 +46,21 @@ fragment float4 mesh_fragment(MeshVertexOut in [[stage_in]],
     float3 n = isFront ? in.worldNormal : -in.worldNormal;
     float3 l = normalize(frame.lightDirection);
     float diffuse = max(dot(n, l), 0.0);
-    // Soft fill from the opposite side so undersides are not black.
     float fill = max(dot(n, -l), 0.0) * 0.25;
     float ambient = 0.42;
     float shade = ambient + 0.55 * diffuse + fill;
     float4 base = isFront ? object.color : object.backColor;
     return float4(base.rgb * shade, base.a);
 }
+
+/// Flat colour, used for highlights and previews.
+fragment float4 flat_fragment(MeshVertexOut in [[stage_in]],
+                              constant FrameUniforms &frame [[buffer(1)]],
+                              constant ObjectUniforms &object [[buffer(2)]]) {
+    return object.color;
+}
+
+// ---- 1px lines with per-vertex colour (grid, axes) ----
 
 struct LineVertexIn {
     float3 position [[attribute(0)]];
@@ -74,7 +85,7 @@ fragment float4 line_fragment(LineVertexOut in [[stage_in]]) {
     return in.color;
 }
 
-// Edges of a mesh: reads the mesh vertex layout, colour comes from the object uniform.
+/// Mesh-layout vertices drawn as lines in the object colour (entity edges).
 vertex LineVertexOut edge_vertex(MeshVertexIn in [[stage_in]],
                                  constant FrameUniforms &frame [[buffer(1)]],
                                  constant ObjectUniforms &object [[buffer(2)]]) {
@@ -82,4 +93,69 @@ vertex LineVertexOut edge_vertex(MeshVertexIn in [[stage_in]],
     out.position = frame.viewProjection * object.model * float4(in.position, 1.0);
     out.color = object.color;
     return out;
+}
+
+// ---- Screen-space thick lines (overlays, highlighted edges) ----
+
+struct ThickVertexIn {
+    float3 a     [[attribute(0)]];
+    float3 b     [[attribute(1)]];
+    float2 side  [[attribute(2)]];   // x: 0 = at a, 1 = at b; y: -1/+1 across the line
+    float4 color [[attribute(3)]];
+    float  width [[attribute(4)]];   // pixels
+};
+
+vertex LineVertexOut thick_vertex(ThickVertexIn in [[stage_in]],
+                                  constant FrameUniforms &frame [[buffer(1)]]) {
+    float4 ca = frame.viewProjection * float4(in.a, 1.0);
+    float4 cb = frame.viewProjection * float4(in.b, 1.0);
+    // Keep both ends in front of the eye so the screen direction is meaningful.
+    ca.w = max(ca.w, 1e-3);
+    cb.w = max(cb.w, 1e-3);
+    float2 halfSize = frame.viewportSize * 0.5;
+    float2 sa = ca.xy / ca.w * halfSize;
+    float2 sb = cb.xy / cb.w * halfSize;
+    float2 d = sb - sa;
+    float len = length(d);
+    float2 dir = len > 1e-4 ? d / len : float2(1.0, 0.0);
+    float2 nrm = float2(-dir.y, dir.x);
+    float4 base = in.side.x < 0.5 ? ca : cb;
+    float2 offset = nrm * in.side.y * in.width * 0.5;
+    base.xy += offset / halfSize * base.w;
+    LineVertexOut out;
+    out.position = base;
+    out.color = in.color;
+    return out;
+}
+
+// ---- Points ----
+
+struct PointVertexIn {
+    float3 position [[attribute(0)]];
+    float4 color    [[attribute(1)]];
+    float  size     [[attribute(2)]];
+};
+
+struct PointVertexOut {
+    float4 position [[position]];
+    float4 color;
+    float size [[point_size]];
+};
+
+vertex PointVertexOut point_vertex(PointVertexIn in [[stage_in]],
+                                   constant FrameUniforms &frame [[buffer(1)]]) {
+    PointVertexOut out;
+    out.position = frame.viewProjection * float4(in.position, 1.0);
+    out.color = in.color;
+    out.size = in.size;
+    return out;
+}
+
+fragment float4 point_fragment(PointVertexOut in [[stage_in]], float2 pc [[point_coord]]) {
+    // Square with a thin dark border.
+    float2 d = abs(pc - 0.5) * 2.0;
+    float m = max(d.x, d.y);
+    if (m > 1.0) discard_fragment();
+    float border = smoothstep(0.7, 0.85, m);
+    return float4(mix(in.color.rgb, float3(0.1), border * 0.8), in.color.a);
 }

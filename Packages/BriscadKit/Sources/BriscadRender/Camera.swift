@@ -103,6 +103,16 @@ public struct Camera: Sendable, Equatable {
         distance = radius / sin(fit / 2) * 1.1
     }
 
+    // MARK: - Projection
+
+    /// Screen position in points (origin bottom-left) of a world point, nil if behind the eye.
+    public func project(_ p: Vec3, viewportSize: Vec2) -> Vec2? {
+        let clip = viewProjection(aspect: viewportSize.x / max(1, viewportSize.y)) * Vec4(p.x, p.y, p.z, 1)
+        guard clip.w > 1e-9 else { return nil }
+        let ndc = Vec2(clip.x, clip.y) / clip.w
+        return Vec2((ndc.x + 1) * 0.5 * viewportSize.x, (ndc.y + 1) * 0.5 * viewportSize.y)
+    }
+
     // MARK: - Unprojection
 
     /// World-space ray through a point given in normalized device coordinates (-1...1).

@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "BriscadGeometry", targets: ["BriscadGeometry"]),
         .library(name: "BriscadModel", targets: ["BriscadModel"]),
         .library(name: "BriscadRender", targets: ["BriscadRender"]),
+        .library(name: "BriscadTools", targets: ["BriscadTools"]),
         .executable(name: "briscadctl", targets: ["briscadctl"]),
     ],
     targets: [
@@ -21,6 +22,9 @@ let package = Package(
             resources: [.copy("Shaders")],
             linkerSettings: [.linkedFramework("Metal"), .linkedFramework("MetalKit")]
         ),
+        .target(name: "BriscadTools", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel", "BriscadRender"]),
+        .testTarget(name: "BriscadToolsTests", dependencies: ["BriscadTools"]),
+        .testTarget(name: "BriscadRenderTests", dependencies: ["BriscadRender"]),
         .executableTarget(name: "briscadctl", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel"]),
         .testTarget(name: "BriscadCoreTests", dependencies: ["BriscadCore"]),
         .testTarget(name: "BriscadGeometryTests", dependencies: ["BriscadGeometry"]),

@@ -1,61 +1,103 @@
 import BriscadCore
 import BriscadGeometry
 import BriscadModel
+import BriscadTools
 import SwiftUI
 
 struct ContentView: View {
     let document: BriscadDocument
+    @State private var env: ToolEnvironment
     @State private var editor = EditorState()
     @Environment(\.undoManager) private var undoManager
+
+    init(document: BriscadDocument) {
+        self.document = document
+        _env = State(initialValue: ToolEnvironment(document: document.document))
+    }
 
     private var doc: Document { document.document }
 
     var body: some View {
         HSplitView {
-            ViewportView(
-                model: doc.model,
-                generation: doc.generation,
-                selection: editor.selection,
-                hover: editor.hover,
-                isPerspective: editor.isPerspective,
-                frameAllRequest: editor.frameAllRequest,
-                onPick: { hit, flags in
-                    editor.select(hit?.entity, extend: flags.contains(.shift) || flags.contains(.command))
-                },
-                onHover: { editor.hover = $0 },
-                onDelete: { EditActions.deleteSelection(in: doc, editor: editor) },
-                onArrow: { EditActions.moveSelection(in: doc, editor: editor, by: $0) },
-                onDoubleClickGround: { p in
-                    EditActions.addBox(to: doc, editor: editor, at: Vec3(p.x - 300, p.y - 300, 0))
-                }
-            )
-            .frame(minWidth: 480, minHeight: 360)
-            InspectorView(document: doc, editor: editor)
+            VStack(spacing: 0) {
+                ViewportView(
+                    env: env,
+                    editor: editor,
+                    model: doc.model,
+                    generation: doc.generation,
+                    selectedEntities: env.selection.entities,
+                    overlay: env.overlay,
+                    isPerspective: editor.isPerspective,
+                    frameAllRequest: editor.frameAllRequest
+                )
+                .frame(minWidth: 480, minHeight: 360)
+                StatusBar(env: env, editor: editor)
+            }
+            InspectorView(env: env)
                 .frame(minWidth: 240, idealWidth: 280, maxWidth: 360)
         }
         .toolbar {
+            ToolbarItemGroup(placement: .principal) {
+                Picker("Tool", selection: Binding(get: { env.activeToolID }, set: { env.setTool($0) })) {
+                    ForEach(ToolID.allCases) { tool in
+                        Label(tool.title, systemImage: icon(for: tool)).tag(tool)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .help("Tools: Space select, L line, R rectangle, P push/pull, M move, E eraser")
+            }
             ToolbarItemGroup(placement: .primaryAction) {
-                Button { EditActions.addBox(to: doc, editor: editor) } label: {
-                    Label("Add Box", systemImage: "plus.square")
-                }
-                .help("Add a 600 mm box")
-                Button { EditActions.deleteSelection(in: doc, editor: editor) } label: {
-                    Label("Delete", systemImage: "trash")
-                }
-                .disabled(editor.selection.isEmpty)
-                .help("Delete selection")
-                Divider()
+                Button { EditActions.addBox(to: env) } label: { Label("Add Box", systemImage: "plus.square") }
+                    .help("Add a 600 mm box")
                 Button { editor.frameAllRequest += 1 } label: {
                     Label("Zoom Extents", systemImage: "arrow.up.left.and.arrow.down.right")
                 }
                 .help("Frame the whole model")
-                Toggle(isOn: $editor.isPerspective) {
-                    Label("Perspective", systemImage: "perspective")
-                }
-                .help("Toggle perspective / parallel projection")
+                Toggle(isOn: $editor.isPerspective) { Label("Perspective", systemImage: "perspective") }
+                    .help("Toggle perspective / parallel projection")
             }
         }
         .onAppear { doc.undoManager = undoManager }
         .onChange(of: undoManager == nil) { _, _ in doc.undoManager = undoManager }
+    }
+
+    private func icon(for tool: ToolID) -> String {
+        switch tool {
+        case .select: "cursorarrow"
+        case .line: "line.diagonal"
+        case .rectangle: "rectangle"
+        case .pushPull: "square.3.layers.3d.down.right"
+        case .move: "arrow.up.and.down.and.arrow.left.and.right"
+        case .eraser: "eraser"
+        }
+    }
+}
+
+/// Status text on the left, value control box on the right (SketchUp's "VCB").
+private struct StatusBar: View {
+    let env: ToolEnvironment
+    let editor: EditorState
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(env.status)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer()
+            Text(env.valueHint)
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(.secondary)
+            Text(editor.vcbText.isEmpty ? "Type a value" : editor.vcbText)
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(editor.vcbText.isEmpty ? .tertiary : .primary)
+                .frame(minWidth: 120, alignment: .trailing)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(RoundedRectangle(cornerRadius: 5).fill(.quaternary))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(.bar)
     }
 }

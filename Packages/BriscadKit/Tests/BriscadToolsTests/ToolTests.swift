@@ -1,0 +1,157 @@
+import BriscadCore
+import BriscadGeometry
+import BriscadModel
+import BriscadRender
+import BriscadTools
+import Foundation
+import Testing
+
+/// Drives tools headlessly: top-down parallel camera over the ground so screen points
+/// map 1:1 to world millimetres (scaled).
+@MainActor
+struct Harness {
+    let env: ToolEnvironment
+    let um = UndoManager()
+
+    init() {
+        let doc = Document()
+        um.groupsByEvent = false
+        doc.undoManager = um
+        env = ToolEnvironment(document: doc)
+        var cam = Camera()
+        cam.isPerspective = false
+        cam.target = Vec3(5000, 5000, 0)
+        cam.pitch = .pi / 2 - 0.001
+        cam.yaw = 0
+        cam.distance = 20000
+        cam.fovY = 2 * atan(5000.0 / 20000.0)  // visible height 10 000 mm
+        env.camera = cam
+        env.viewportSize = Vec2(1000, 1000)
+    }
+
+    /// Input for a ground point: project it to screen, build the ray from there.
+    func input(_ x: Double, _ y: Double, z: Double = 0, mods: Modifiers = []) -> ToolInput {
+        let p = Vec3(x, y, z)
+        let s = env.project(p)!
+        return ToolInput(screen: s, ray: env.camera.ray(at: s, viewportSize: env.viewportSize), modifiers: mods)
+    }
+
+    func click(_ x: Double, _ y: Double, z: Double = 0, mods: Modifiers = []) {
+        let i = input(x, y, z: z, mods: mods)
+        env.handle(.move(i))
+        env.handle(.down(i))
+        env.handle(.up(i))
+    }
+
+    var geometry: SketchMesh { env.model.root.geometry }
+}
+
+@Suite @MainActor struct ToolTests {
+    @Test func projectionRoundTrip() {
+        let h = Harness()
+        let p = Vec3(1234, 5678, 0)
+        let s = h.env.project(p)!
+        let r = h.env.camera.ray(at: s, viewportSize: h.env.viewportSize)
+        let t = Plane.xy.intersect(r)!
+        #expect(r.point(at: t).isApproximately(p))
+    }
+
+    @Test func rectangleToolDrawsFace() {
+        let h = Harness()
+        h.env.setTool(.rectangle)
+        h.click(1000, 1000)
+        h.click(4000, 3000)
+        #expect(h.geometry.faces.count == 1)
+        #expect(Tolerance.equal(h.geometry.area(of: h.geometry.faces.keys.first!), 6_000_000))
+        #expect(h.um.canUndo)
+        h.um.undo()
+        #expect(h.geometry.faces.isEmpty)
+    }
+
+    @Test func rectangleToolTypedSize() {
+        let h = Harness()
+        h.env.setTool(.rectangle)
+        h.click(1000, 1000)
+        h.env.handle(.move(h.input(2000, 2000)))
+        h.env.handle(.typed("600;400"))
+        #expect(h.geometry.faces.count == 1)
+        #expect(h.geometry.bounds.max.isApproximately(Vec3(1600, 1400, 0)))
+    }
+
+    @Test func lineToolClosesLoopWithEndpointSnap() {
+        let h = Harness()
+        h.env.setTool(.line)
+        h.click(1000, 1000)
+        h.click(3000, 1000)
+        h.click(3000, 2000)
+        h.click(1000, 2000)
+        // Slightly off the start point: endpoint inference must snap.
+        h.click(1004, 1003)
+        #expect(h.geometry.faces.count == 1)
+        #expect(h.geometry.vertices.count == 4)
+    }
+
+    @Test func lineToolTypedLengthAlongAxis() {
+        let h = Harness()
+        h.env.setTool(.line)
+        h.click(1000, 1000)
+        h.env.handle(.move(h.input(2500, 1002)))  // near the red axis direction
+        h.env.handle(.typed("2400"))
+        #expect(h.geometry.edges.count == 1)
+        let e = h.geometry.edges.values.first!
+        let b = h.geometry.position(e.b)
+        #expect(b.isApproximately(Vec3(3400, 1000, 0)))
+    }
+
+    @Test func pushPullToolExtrudes() {
+        let h = Harness()
+        h.env.setTool(.rectangle)
+        h.click(1000, 1000)
+        h.click(3000, 3000)
+        h.env.setTool(.pushPull)
+        let face = h.input(2000, 2000)
+        h.env.handle(.move(face))
+        h.env.handle(.down(face))
+        h.env.handle(.typed("500"))
+        #expect(h.geometry.faces.count == 6)
+        #expect(h.geometry.bounds.max.isApproximately(Vec3(3000, 3000, 500)))
+    }
+
+    @Test func selectAndDeleteFace() {
+        let h = Harness()
+        h.env.setTool(.rectangle)
+        h.click(1000, 1000)
+        h.click(3000, 3000)
+        h.env.setTool(.select)
+        h.click(2000, 2000)
+        #expect(h.env.selection.count == 1)
+        if case .face = h.env.selection.first! {} else { Issue.record("expected a face selection") }
+        h.env.handle(.key(.delete, []))
+        #expect(h.geometry.faces.isEmpty)
+        #expect(h.geometry.edges.count == 4)
+    }
+
+    @Test func moveToolMovesEdge() {
+        let h = Harness()
+        h.env.setTool(.rectangle)
+        h.click(1000, 1000)
+        h.click(3000, 3000)
+        h.env.setTool(.move)
+        h.click(2000, 3000)   // top edge
+        h.env.handle(.move(h.input(2000, 3500)))
+        h.env.handle(.typed("1000"))
+        #expect(h.geometry.bounds.max.isApproximately(Vec3(3000, 4000, 0)))
+        #expect(h.geometry.faces.count == 1)
+    }
+
+    @Test func eraserRemovesEdgeAndFace() {
+        let h = Harness()
+        h.env.setTool(.rectangle)
+        h.click(1000, 1000)
+        h.click(3000, 3000)
+        h.env.setTool(.eraser)
+        h.click(2000, 1000)
+        #expect(h.geometry.edges.count == 3)
+        #expect(h.geometry.faces.isEmpty)
+    }
+}

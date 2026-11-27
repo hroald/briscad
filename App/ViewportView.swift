@@ -3,26 +3,23 @@ import BriscadCore
 import BriscadGeometry
 import BriscadModel
 import BriscadRender
+import BriscadTools
 import MetalKit
 import SwiftUI
 
-/// The 3D viewport. Camera lives in the renderer and is driven directly by AppKit
-/// events; document and selection flow in from SwiftUI as plain values.
+/// The 3D viewport. The camera lives in the renderer and is driven directly by AppKit
+/// events; tool events are forwarded to the `ToolEnvironment`.
 struct ViewportView: NSViewRepresentable {
+    let env: ToolEnvironment
+    let editor: EditorState
     var model: Model
     var generation: Int
-    var selection: Set<EntityID>
-    var hover: EntityID?
+    var selectedEntities: Set<EntityID>
+    var overlay: RenderOverlay
     var isPerspective: Bool
     var frameAllRequest: Int
 
-    var onPick: (Model.Hit?, NSEvent.ModifierFlags) -> Void
-    var onHover: (EntityID?) -> Void
-    var onDelete: () -> Void
-    var onArrow: (Vec3) -> Void
-    var onDoubleClickGround: (Vec3) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator { Coordinator(env: env, editor: editor) }
 
     func makeNSView(context: Context) -> ViewportMetalView {
         let view = ViewportMetalView(frame: .zero)
@@ -37,40 +34,41 @@ struct ViewportView: NSViewRepresentable {
 
     func updateNSView(_ view: ViewportMetalView, context: Context) {
         let c = context.coordinator
-        c.model = model
-        c.onPick = onPick
-        c.onHover = onHover
-        c.onDelete = onDelete
-        c.onArrow = onArrow
-        c.onDoubleClickGround = onDoubleClickGround
         guard let renderer = c.renderer else { return }
-        renderer.update(model: model, generation: generation)
-        renderer.selection = selection
-        renderer.hover = hover
+        renderer.selectedEntities = selectedEntities
+        renderer.overlay = overlay
         renderer.camera.isPerspective = isPerspective
+        renderer.prepare(model: model, generation: generation)
         let bounds = model.bounds
         if frameAllRequest != c.lastFrameAllRequest {
             c.lastFrameAllRequest = frameAllRequest
             renderer.camera.frame(bounds, aspect: renderer.aspect)
         } else if !c.hasFramedInitially, !bounds.isEmpty, renderer.viewportSize.x > 1 {
-            // First time a non-empty model is shown: frame it.
             c.hasFramedInitially = true
             renderer.camera.frame(bounds, aspect: renderer.aspect)
         }
+        c.syncCamera()
         view.needsDisplay = true
     }
 
     @MainActor
     final class Coordinator {
+        let env: ToolEnvironment
+        let editor: EditorState
         var renderer: Renderer?
-        var model = Model()
         var lastFrameAllRequest = 0
         var hasFramedInitially = false
-        var onPick: (Model.Hit?, NSEvent.ModifierFlags) -> Void = { _, _ in }
-        var onHover: (EntityID?) -> Void = { _ in }
-        var onDelete: () -> Void = {}
-        var onArrow: (Vec3) -> Void = { _ in }
-        var onDoubleClickGround: (Vec3) -> Void = { _ in }
+
+        init(env: ToolEnvironment, editor: EditorState) {
+            self.env = env
+            self.editor = editor
+        }
+
+        func syncCamera() {
+            guard let r = renderer else { return }
+            if env.camera != r.camera { env.camera = r.camera }
+            if env.viewportSize != r.viewportSize { env.viewportSize = r.viewportSize }
+        }
     }
 }
 
@@ -80,6 +78,7 @@ final class ViewportMetalView: MTKView {
 
     private var dragStart: CGPoint = .zero
     private var didDrag = false
+    private var navigating = false
     private var trackingArea: NSTrackingArea?
 
     override var acceptsFirstResponder: Bool { true }
@@ -98,8 +97,25 @@ final class ViewportMetalView: MTKView {
         return Vec2(p.x, p.y)
     }
 
-    private func ray(_ event: NSEvent) -> Ray? {
-        renderer?.ray(at: viewPoint(event))
+    private func modifiers(_ event: NSEvent) -> Modifiers {
+        var m: Modifiers = []
+        if event.modifierFlags.contains(.shift) { m.insert(.shift) }
+        if event.modifierFlags.contains(.option) { m.insert(.option) }
+        if event.modifierFlags.contains(.command) { m.insert(.command) }
+        if event.modifierFlags.contains(.control) { m.insert(.control) }
+        return m
+    }
+
+    private func toolInput(_ event: NSEvent) -> ToolInput? {
+        guard let r = renderer else { return nil }
+        coordinator?.syncCamera()
+        let p = viewPoint(event)
+        return ToolInput(screen: p, ray: r.ray(at: p), modifiers: modifiers(event))
+    }
+
+    private func send(_ event: ToolEvent) {
+        coordinator?.env.handle(event)
+        needsDisplay = true
     }
 
     // MARK: Mouse
@@ -108,54 +124,66 @@ final class ViewportMetalView: MTKView {
         window?.makeFirstResponder(self)
         dragStart = convert(event.locationInWindow, from: nil)
         didDrag = false
-        if event.clickCount == 2, let r = ray(event), let c = coordinator {
-            if c.model.pick(r) == nil, let g = renderer?.groundPoint(r) {
-                c.onDoubleClickGround(g)
-            }
+        let flags = event.modifierFlags
+        navigating = flags.contains(.option) || flags.contains(.control)
+        guard !navigating, let input = toolInput(event) else { return }
+        if event.clickCount == 2 {
+            send(.doubleClick(input))
+        } else {
+            send(.down(input))
         }
     }
 
     override func mouseDragged(with event: NSEvent) {
         didDrag = true
-        if event.modifierFlags.contains(.shift) || event.modifierFlags.contains(.option) {
-            pan(event)
-        } else {
-            orbit(event)
+        if navigating {
+            if event.modifierFlags.contains(.option) { pan(event) } else { orbit(event) }
+            return
         }
+        // The select tool has no drag behaviour yet, so dragging orbits.
+        if coordinator?.env.activeToolID == .select {
+            orbit(event)
+            return
+        }
+        if let input = toolInput(event) { send(.drag(input)) }
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard !didDrag, event.clickCount == 1, let c = coordinator else { return }
-        let hit = ray(event).flatMap { c.model.pick($0) }
-        c.onPick(hit, event.modifierFlags)
+        if navigating { navigating = false; return }
+        if coordinator?.env.activeToolID == .select, didDrag { return }
+        guard event.clickCount <= 1, let input = toolInput(event) else { return }
+        send(.up(input))
     }
 
     override func rightMouseDown(with event: NSEvent) { dragStart = convert(event.locationInWindow, from: nil) }
-    override func rightMouseDragged(with event: NSEvent) { pan(event) }
+    override func rightMouseDragged(with event: NSEvent) {
+        if event.modifierFlags.contains(.shift) { pan(event) } else { orbit(event) }
+    }
     override func otherMouseDown(with event: NSEvent) { dragStart = convert(event.locationInWindow, from: nil) }
     override func otherMouseDragged(with event: NSEvent) {
         if event.modifierFlags.contains(.shift) { pan(event) } else { orbit(event) }
     }
 
     override func mouseMoved(with event: NSEvent) {
-        guard let c = coordinator else { return }
-        let hit = ray(event).flatMap { c.model.pick($0) }
-        c.onHover(hit?.entity)
+        guard let input = toolInput(event) else { return }
+        send(.move(input))
     }
 
     override func mouseExited(with event: NSEvent) {
-        coordinator?.onHover(nil)
+        coordinator?.env.hover = nil
     }
 
     private func orbit(_ event: NSEvent) {
         guard let r = renderer else { return }
         r.camera.orbit(deltaYaw: Double(event.deltaX) * 0.008, deltaPitch: Double(event.deltaY) * 0.008)
+        coordinator?.syncCamera()
         needsDisplay = true
     }
 
     private func pan(_ event: NSEvent) {
         guard let r = renderer else { return }
         r.camera.pan(dx: Double(event.deltaX), dy: Double(-event.deltaY), viewportHeight: r.viewportSize.y)
+        coordinator?.syncCamera()
         needsDisplay = true
     }
 
@@ -167,22 +195,25 @@ final class ViewportMetalView: MTKView {
             r.camera.pan(dx: Double(event.scrollingDeltaX), dy: Double(-event.scrollingDeltaY), viewportHeight: r.viewportSize.y)
         } else {
             let delta = Double(event.scrollingDeltaY) * (event.hasPreciseScrollingDeltas ? 0.004 : 0.08)
-            let anchor = ray(event).flatMap { r.groundPoint($0) }
+            let anchor = r.groundPoint(r.ray(at: viewPoint(event)))
             r.camera.zoom(factor: 1 + delta, anchor: anchor)
         }
+        coordinator?.syncCamera()
         needsDisplay = true
     }
 
     override func magnify(with event: NSEvent) {
         guard let r = renderer else { return }
-        let anchor = ray(event).flatMap { r.groundPoint($0) }
+        let anchor = r.groundPoint(r.ray(at: viewPoint(event)))
         r.camera.zoom(factor: 1 + Double(event.magnification), anchor: anchor)
+        coordinator?.syncCamera()
         needsDisplay = true
     }
 
     override func rotate(with event: NSEvent) {
         guard let r = renderer else { return }
         r.camera.orbit(deltaYaw: -Double(event.rotation) * .pi / 180, deltaPitch: 0)
+        coordinator?.syncCamera()
         needsDisplay = true
     }
 
@@ -190,15 +221,49 @@ final class ViewportMetalView: MTKView {
 
     override func keyDown(with event: NSEvent) {
         guard let c = coordinator else { return super.keyDown(with: event) }
-        let step: Double = event.modifierFlags.contains(.shift) ? 100 : 10
-        let vertical = event.modifierFlags.contains(.option)
+        let env = c.env
+        let editor = c.editor
+        let mods = modifiers(event)
         switch event.keyCode {
-        case 51, 117: c.onDelete()                                   // delete, forward delete
-        case 123: c.onArrow(Vec3(-step, 0, 0))                       // left
-        case 124: c.onArrow(Vec3(step, 0, 0))                        // right
-        case 126: c.onArrow(vertical ? Vec3(0, 0, step) : Vec3(0, step, 0))    // up
-        case 125: c.onArrow(vertical ? Vec3(0, 0, -step) : Vec3(0, -step, 0))  // down
-        default: super.keyDown(with: event)
+        case 53:  // escape
+            if !editor.vcbText.isEmpty { editor.vcbText = "" } else { send(.key(.escape, mods)) }
+            return
+        case 51:  // delete
+            if !editor.vcbText.isEmpty { editor.vcbText.removeLast() } else { send(.key(.delete, mods)) }
+            return
+        case 117: send(.key(.delete, mods)); return
+        case 36, 76:  // return, enter
+            if !editor.vcbText.isEmpty {
+                let text = editor.vcbText
+                editor.vcbText = ""
+                send(.typed(text))
+            } else {
+                send(.key(.enter, mods))
+            }
+            return
+        case 123: send(.key(.arrowLeft, mods)); return
+        case 124: send(.key(.arrowRight, mods)); return
+        case 126: send(.key(.arrowUp, mods)); return
+        case 125: send(.key(.arrowDown, mods)); return
+        default: break
         }
+        guard let chars = event.charactersIgnoringModifiers, let ch = chars.first, !event.modifierFlags.contains(.command) else {
+            return super.keyDown(with: event)
+        }
+        let vcbChars: Set<Character> = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", ",", ";", "-", "m", "c", "*", "/", " "]
+        if !editor.vcbText.isEmpty, vcbChars.contains(ch) {
+            editor.vcbText.append(ch)
+            return
+        }
+        if ch.isNumber || ch == "-" || ch == "." {
+            editor.vcbText.append(ch)
+            return
+        }
+        if let tool = ToolID.allCases.first(where: { $0.shortcut == Character(ch.lowercased()) }) {
+            env.setTool(tool)
+            needsDisplay = true
+            return
+        }
+        super.keyDown(with: event)
     }
 }

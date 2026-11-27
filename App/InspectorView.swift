@@ -1,25 +1,45 @@
 import BriscadCore
 import BriscadGeometry
 import BriscadModel
+import BriscadTools
 import SwiftUI
 
 struct InspectorView: View {
-    let document: Document
-    @Bindable var editor: EditorState
+    let env: ToolEnvironment
 
     var body: some View {
         VStack(spacing: 0) {
-            OutlineList(document: document, editor: editor)
+            ContextBar(env: env)
             Divider()
-            PropertiesPane(document: document, editor: editor)
+            OutlineList(env: env)
+            Divider()
+            PropertiesPane(env: env)
                 .frame(maxHeight: 320)
         }
     }
 }
 
+private struct ContextBar: View {
+    let env: ToolEnvironment
+    var body: some View {
+        HStack {
+            let name = env.model[env.context]?.name ?? "Model"
+            Image(systemName: env.context == env.model.rootID ? "house" : "folder.badge.gearshape")
+                .foregroundStyle(.secondary)
+            Text(env.context == env.model.rootID ? "Model" : "Editing \(name)")
+                .font(.callout)
+            Spacer()
+            if env.context != env.model.rootID {
+                Button("Close") { env.enterContext(nil) }
+                    .controlSize(.small)
+            }
+        }
+        .padding(8)
+    }
+}
+
 private struct OutlineList: View {
-    let document: Document
-    @Bindable var editor: EditorState
+    let env: ToolEnvironment
 
     private struct Row: Identifiable {
         let entity: Entity
@@ -30,67 +50,76 @@ private struct OutlineList: View {
     private var rows: [Row] {
         var out: [Row] = []
         func visit(_ id: EntityID, depth: Int) {
-            for e in document.model.children(of: id) {
+            for e in env.model.children(of: id) {
                 out.append(Row(entity: e, depth: depth))
                 visit(e.id, depth: depth + 1)
             }
         }
-        visit(document.model.rootID, depth: 0)
+        visit(env.model.rootID, depth: 0)
         return out
     }
 
     var body: some View {
-        List(rows, selection: $editor.selection) { row in
+        let binding = Binding<Set<EntityID>>(
+            get: { env.selection.entities },
+            set: { ids in env.selection = Set(ids.map { SelectionItem.entity($0) }) }
+        )
+        List(rows, selection: binding) { row in
             HStack(spacing: 6) {
                 Image(systemName: row.entity.content.isGroup ? "folder" : "cube")
                     .foregroundStyle(.secondary)
                 Text(row.entity.name)
+                if !row.entity.geometry.isEmpty {
+                    Text("\(row.entity.geometry.faces.count) faces")
+                        .font(.caption).foregroundStyle(.tertiary)
+                }
             }
             .padding(.leading, CGFloat(row.depth) * 14)
         }
         .listStyle(.sidebar)
         .overlay {
-            if rows.isEmpty {
+            if rows.isEmpty && env.model.root.geometry.isEmpty {
                 ContentUnavailableView("Empty model", systemImage: "cube.transparent",
-                                       description: Text("Add a box from the toolbar or double-click the ground."))
+                                       description: Text("Press R and draw a rectangle, then P to push/pull it."))
             }
         }
     }
 }
 
 private struct PropertiesPane: View {
-    let document: Document
-    @Bindable var editor: EditorState
-
-    private var selected: Entity? {
-        guard editor.selection.count == 1, let id = editor.selection.first else { return nil }
-        return document.model[id]
-    }
+    let env: ToolEnvironment
 
     var body: some View {
+        let document = env.document
         Group {
-            if let e = selected {
-                Form {
-                    TextField("Name", text: Binding(
-                        get: { e.name },
-                        set: { new in document.perform("Rename") { tx in tx.setName(e.id, new) } }
-                    ))
-                    Section("Position") {
-                        LengthField("X", value: e.transform.translation.x) { v in setPosition(e, axis: 0, v) }
-                        LengthField("Y", value: e.transform.translation.y) { v in setPosition(e, axis: 1, v) }
-                        LengthField("Z", value: e.transform.translation.z) { v in setPosition(e, axis: 2, v) }
-                    }
-                    if case .box(let size) = e.content {
-                        Section("Size") {
-                            LengthField("Width", value: size.x) { v in setSize(e, size, axis: 0, v) }
-                            LengthField("Depth", value: size.y) { v in setSize(e, size, axis: 1, v) }
-                            LengthField("Height", value: size.z) { v in setSize(e, size, axis: 2, v) }
+            if env.selection.count == 1, let item = env.selection.first {
+                switch item {
+                case .entity(let id):
+                    if let e = document.model[id] { EntityProperties(document: document, entity: e) }
+                case .face(let id, let f):
+                    if let g = document.model[id]?.geometry, g.faces[f] != nil {
+                        Form {
+                            LabeledContent("Face area", value: areaString(g.area(of: f)))
+                            LabeledContent("Edges", value: "\(g.edges(of: f).count)")
+                            LabeledContent("Holes", value: "\(g.faces[f]!.holes.count)")
+                            Button("Make Group") { EditActions.makeGroup(env) }
                         }
+                        .formStyle(.grouped)
+                    }
+                case .edge(let id, let e):
+                    if let g = document.model[id]?.geometry, g.edges[e] != nil {
+                        Form {
+                            LabeledContent("Edge length", value: LengthFormatter.string(g.segment(e).length))
+                            LabeledContent("Faces", value: "\(g.faces(using: e).count)")
+                        }
+                        .formStyle(.grouped)
                     }
                 }
-                .formStyle(.grouped)
-            } else if editor.selection.count > 1 {
-                ContentUnavailableView("\(editor.selection.count) items selected", systemImage: "cube.fill")
+            } else if env.selection.count > 1 {
+                VStack {
+                    ContentUnavailableView("\(env.selection.count) items selected", systemImage: "cube.fill")
+                    Button("Make Group") { EditActions.makeGroup(env) }.padding(.bottom)
+                }
             } else {
                 ContentUnavailableView("Nothing selected", systemImage: "cursorarrow",
                                        description: Text("Click an object in the viewport."))
@@ -98,19 +127,57 @@ private struct PropertiesPane: View {
         }
     }
 
-    private func setPosition(_ e: Entity, axis: Int, _ value: Double) {
-        var t = e.transform
+    private func areaString(_ mm2: Double) -> String {
+        String(format: "%.3f m²", mm2 / 1_000_000)
+    }
+}
+
+private struct EntityProperties: View {
+    let document: Document
+    let entity: Entity
+
+    var body: some View {
+        let e = entity
+        Form {
+            TextField("Name", text: Binding(
+                get: { e.name },
+                set: { new in document.perform("Rename") { tx in tx.setName(e.id, new) } }
+            ))
+            Section("Position") {
+                LengthField("X", value: e.transform.translation.x) { v in setPosition(axis: 0, v) }
+                LengthField("Y", value: e.transform.translation.y) { v in setPosition(axis: 1, v) }
+                LengthField("Z", value: e.transform.translation.z) { v in setPosition(axis: 2, v) }
+            }
+            if case .box(let size) = e.content {
+                Section("Size") {
+                    LengthField("Width", value: size.x) { v in setSize(size, axis: 0, v) }
+                    LengthField("Depth", value: size.y) { v in setSize(size, axis: 1, v) }
+                    LengthField("Height", value: size.z) { v in setSize(size, axis: 2, v) }
+                }
+            }
+            if !e.geometry.isEmpty {
+                Section("Geometry") {
+                    LabeledContent("Faces", value: "\(e.geometry.faces.count)")
+                    LabeledContent("Edges", value: "\(e.geometry.edges.count)")
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func setPosition(axis: Int, _ value: Double) {
+        var t = entity.transform
         var p = t.translation
         p[axis] = value
         t.translation = p
-        document.perform("Move") { tx in tx.setTransform(e.id, t) }
+        document.perform("Move") { tx in tx.setTransform(entity.id, t) }
     }
 
-    private func setSize(_ e: Entity, _ size: Vec3, axis: Int, _ value: Double) {
+    private func setSize(_ size: Vec3, axis: Int, _ value: Double) {
         guard value > 0 else { return }
         var s = size
         s[axis] = value
-        document.perform("Resize") { tx in tx.setContent(e.id, .box(size: s)) }
+        document.perform("Resize") { tx in tx.setContent(entity.id, .box(size: s)) }
     }
 }
 

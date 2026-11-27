@@ -29,6 +29,18 @@ func sampleModel() -> Model {
                           content: .box(size: Vec3(x, 520, 150))), parent: kitchen)
     builder.insert(Entity(name: "Vegg", transform: .translation(Vec3(-500, -100, 0)),
                           content: .box(size: Vec3(x + 1000, 100, 2400))))
+    // Loose sketch geometry: a wall segment with a door opening, drawn the SketchUp way.
+    var sketch = SketchMesh()
+    sketch.addPolygon([Vec3(0, 1500, 0), Vec3(2400, 1500, 0), Vec3(2400, 1600, 0), Vec3(0, 1600, 0)])
+    if let f = sketch.faces.keys.first { sketch.pushPull(f, distance: 2400) }
+    if let front = sketch.faces.first(where: { $0.value.normal.isApproximately(Vec3(0, -1, 0)) })?.key {
+        _ = front
+        sketch.addPolygon([Vec3(600, 1500, 0), Vec3(1500, 1500, 0), Vec3(1500, 1500, 2100), Vec3(600, 1500, 2100)])
+        if let door = sketch.faces.first(where: { $0.value.normal.isApproximately(Vec3(0, -1, 0)) && sketch.area(of: $0.key) < 2_000_000 })?.key {
+            sketch.pushPull(door, distance: -100)
+        }
+    }
+    builder.setGeometry(model.rootID, sketch)
     model = builder.model
     return model
 }

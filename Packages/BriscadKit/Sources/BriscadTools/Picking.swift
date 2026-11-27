@@ -1,0 +1,98 @@
+import BriscadCore
+import BriscadGeometry
+import BriscadModel
+
+/// Result of picking in the viewport. `point` is in world space.
+public struct PickHit: Sendable, Equatable {
+    public enum Kind: Sendable, Equatable { case vertex, edge, face, entity }
+    public var kind: Kind
+    public var entity: EntityID
+    public var vertex: SketchMesh.VertexID?
+    public var edge: SketchMesh.EdgeID?
+    public var face: SketchMesh.FaceID?
+    public var point: Vec3
+    public var t: Double
+}
+
+public enum Picker {
+    /// Picks loose geometry of `context` (vertices, edges, faces, by screen proximity for
+    /// vertices/edges) and child entities of `context` (by ray hit).
+    @MainActor
+    public static func pick(_ input: ToolInput, in env: ToolEnvironment) -> PickHit? {
+        let model = env.document.model
+        let context = env.context
+        guard let ctx = model[context] else { return nil }
+        let world = model.worldTransform(of: context)
+        let localRay = world.inverse.apply(to: input.ray)
+        let g = ctx.geometry
+        let tol = env.pixelTolerance
+
+        // Vertices by screen distance.
+        var bestVertex: (SketchMesh.VertexID, Double, Vec3)? = nil
+        for (id, p) in g.vertices {
+            let wp = world.apply(toPoint: p)
+            guard let s = env.project(wp) else { continue }
+            let d = s.distance(to: input.screen)
+            if d <= tol, bestVertex == nil || d < bestVertex!.1 { bestVertex = (id, d, wp) }
+        }
+        if let (v, _, wp) = bestVertex {
+            return PickHit(kind: .vertex, entity: context, vertex: v, edge: nil, face: nil, point: wp, t: input.ray.closestParameter(to: wp))
+        }
+
+        // Edges by screen distance to the projected segment.
+        var bestEdge: (SketchMesh.EdgeID, Double, Vec3)? = nil
+        for id in g.edges.keys {
+            let seg = g.segment(id)
+            let a = world.apply(toPoint: seg.a), b = world.apply(toPoint: seg.b)
+            guard let sa = env.project(a), let sb = env.project(b) else { continue }
+            let s2 = Segment(Vec3(sa.x, sa.y, 0), Vec3(sb.x, sb.y, 0))
+            let (_, u) = s2.closestPoint(to: Vec3(input.screen.x, input.screen.y, 0))
+            let d = s2.point(at: u).distance(to: Vec3(input.screen.x, input.screen.y, 0))
+            if d <= tol, bestEdge == nil || d < bestEdge!.1 {
+                // 3D point: closest point on the world segment to the ray.
+                let ws = Segment(a, b)
+                let p: Vec3
+                if let (s, _) = ws.closestParameters(toLine: input.ray) { p = ws.point(at: min(1, max(0, s))) } else { p = ws.point(at: u) }
+                bestEdge = (id, d, p)
+            }
+        }
+        if let (e, _, wp) = bestEdge {
+            return PickHit(kind: .edge, entity: context, vertex: nil, edge: e, face: nil, point: wp, t: input.ray.closestParameter(to: wp))
+        }
+
+        // Faces of the context geometry.
+        var best: PickHit? = nil
+        if let hit = g.pick(localRay) {
+            let wp = world.apply(toPoint: hit.point)
+            best = PickHit(kind: .face, entity: context, vertex: nil, edge: nil, face: hit.face, point: wp, t: input.ray.closestParameter(to: wp))
+        }
+        // Child entities, picked as wholes.
+        for child in model.children(of: context) {
+            if let hit = pickSubtree(child.id, model: model, ray: input.ray), best == nil || hit.t < best!.t {
+                best = PickHit(kind: .entity, entity: child.id, vertex: nil, edge: nil, face: nil, point: hit.point, t: hit.t)
+            }
+        }
+        return best
+    }
+
+    static func pickSubtree(_ id: EntityID, model: Model, ray: Ray) -> (t: Double, point: Vec3)? {
+        var best: (Double, Vec3)? = nil
+        func visit(_ eid: EntityID) {
+            guard let e = model[eid] else { return }
+            if let mesh = e.localMesh() {
+                let world = model.worldTransform(of: eid)
+                if mesh.bounds.transformed(by: world).intersect(ray) != nil {
+                    let local = world.inverse.apply(to: ray)
+                    if let hit = mesh.intersect(local) {
+                        let p = world.apply(toPoint: local.point(at: hit.t))
+                        let t = ray.closestParameter(to: p)
+                        if t >= 0, best == nil || t < best!.0 { best = (t, p) }
+                    }
+                }
+            }
+            for c in e.children { visit(c) }
+        }
+        visit(id)
+        return best.map { (t: $0.0, point: $0.1) }
+    }
+}

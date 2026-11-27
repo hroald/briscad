@@ -1,0 +1,170 @@
+import BriscadCore
+import BriscadGeometry
+import BriscadModel
+import BriscadRender
+import Observation
+import simd
+
+public enum ToolID: String, CaseIterable, Sendable, Identifiable {
+    case select, line, rectangle, pushPull, move, eraser
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .select: "Select"
+        case .line: "Line"
+        case .rectangle: "Rectangle"
+        case .pushPull: "Push/Pull"
+        case .move: "Move"
+        case .eraser: "Eraser"
+        }
+    }
+
+    public var shortcut: Character {
+        switch self {
+        case .select: " "
+        case .line: "l"
+        case .rectangle: "r"
+        case .pushPull: "p"
+        case .move: "m"
+        case .eraser: "e"
+        }
+    }
+
+    @MainActor func makeTool() -> Tool {
+        switch self {
+        case .select: SelectTool()
+        case .line: LineTool()
+        case .rectangle: RectangleTool()
+        case .pushPull: PushPullTool()
+        case .move: MoveTool()
+        case .eraser: EraserTool()
+        }
+    }
+}
+
+@MainActor
+public protocol Tool: AnyObject {
+    var id: ToolID { get }
+    func activate(_ env: ToolEnvironment)
+    func deactivate(_ env: ToolEnvironment)
+    func handle(_ event: ToolEvent, _ env: ToolEnvironment)
+}
+
+/// Everything a tool needs: the document, selection, editing context, camera for
+/// screen-space tolerances, and the overlay it draws into. Observable so the UI
+/// follows selection, status and overlay changes.
+@MainActor
+@Observable
+public final class ToolEnvironment {
+    public let document: Document
+    public var selection: Set<SelectionItem> = []
+    public var hover: SelectionItem?
+    /// Entity whose loose geometry is being edited. The root by default.
+    public var context: EntityID
+    public var camera = Camera()
+    public var viewportSize = Vec2(1000, 700)
+    public var overlay = RenderOverlay()
+    public var status: String = ""
+    /// Text shown in the value control box (what a typed value would mean right now).
+    public var valueHint: String = ""
+    public var pixelTolerance: Double = 8
+    public var style = RenderStyle()
+
+    public private(set) var activeToolID: ToolID = .select
+    @ObservationIgnored public private(set) var activeTool: Tool
+
+    public init(document: Document) {
+        self.document = document
+        self.context = document.model.rootID
+        self.activeTool = SelectTool()
+        activeTool.activate(self)
+    }
+
+    public func setTool(_ id: ToolID) {
+        guard id != activeToolID else { return }
+        activeTool.deactivate(self)
+        clearOverlay()
+        activeToolID = id
+        activeTool = id.makeTool()
+        activeTool.activate(self)
+    }
+
+    public func handle(_ event: ToolEvent) {
+        activeTool.handle(event, self)
+    }
+
+    public func clearOverlay() {
+        var o = RenderOverlay()
+        o.version = overlay.version + 1
+        overlay = o
+        status = ""
+        valueHint = ""
+    }
+
+    public func setOverlay(_ body: (inout RenderOverlay) -> Void) {
+        var o = RenderOverlay()
+        o.version = overlay.version + 1
+        body(&o)
+        overlay = o
+    }
+
+    // MARK: - Geometry helpers
+
+    public var model: Model { document.model }
+
+    public var contextTransform: Transform { model.worldTransform(of: context) }
+
+    public func toLocal(_ worldPoint: Vec3) -> Vec3 { contextTransform.inverse.apply(toPoint: worldPoint) }
+    public func toLocal(vector v: Vec3) -> Vec3 { contextTransform.inverse.apply(toVector: v) }
+    public func toWorld(_ localPoint: Vec3) -> Vec3 { contextTransform.apply(toPoint: localPoint) }
+
+    public func project(_ p: Vec3) -> Vec2? { camera.project(p, viewportSize: viewportSize) }
+
+    /// World units covered by one screen point at the depth of `p`.
+    public func worldPerPixel(at p: Vec3) -> Double {
+        if camera.isPerspective {
+            let depth = max(1, (p - camera.position).dot(camera.forward))
+            return 2 * depth * tan(camera.fovY / 2) / max(1, viewportSize.y)
+        }
+        return camera.visibleHeight / max(1, viewportSize.y)
+    }
+
+    /// Enters a group for editing, or leaves the current one when `entity` is nil.
+    public func enterContext(_ entity: EntityID?) {
+        if let entity, model[entity] != nil {
+            context = entity
+        } else if let parent = model[context]?.parent {
+            context = parent
+        }
+        selection.removeAll()
+        hover = nil
+        clearOverlay()
+    }
+
+    // MARK: - Overlay helpers used by tools
+
+    func snapColor(_ snap: Snap) -> SIMD4<Float> {
+        switch snap.kind {
+        case .endpoint: SIMD4(0.2, 0.75, 0.2, 1)
+        case .midpoint: SIMD4(0.1, 0.65, 0.85, 1)
+        case .onEdge: SIMD4(0.85, 0.2, 0.2, 1)
+        case .onFace, .onEntity: SIMD4(0.2, 0.3, 0.9, 1)
+        case .axis(.x): style.axisX
+        case .axis(.y): style.axisY
+        case .axis(.z): style.axisZ
+        case .onPlane, .ground, .free: SIMD4(0.3, 0.3, 0.3, 0.6)
+        }
+    }
+
+    func drawSnap(_ snap: Snap, into o: inout RenderOverlay) {
+        let c = snapColor(snap)
+        if case .axis(let axis) = snap.kind, let a = snap.anchor {
+            let far = 1e5
+            o.lines.append(RenderOverlay.Line(a - axis.direction * far, a + axis.direction * far, color: SIMD4(c.x, c.y, c.z, 0.5), width: 1))
+        }
+        if snap.kind != .free, snap.kind != .ground, snap.kind != .onPlane {
+            o.points.append(RenderOverlay.Point(snap.point, color: c, size: 9))
+        }
+    }
+}

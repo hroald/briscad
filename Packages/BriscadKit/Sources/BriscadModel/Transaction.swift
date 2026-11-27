@@ -8,6 +8,7 @@ public enum Change: Sendable, Equatable {
     case setTransform(EntityID, old: Transform, new: Transform)
     case setName(EntityID, old: String, new: String)
     case setContent(EntityID, old: EntityContent, new: EntityContent)
+    case setGeometry(EntityID, old: SketchMesh, new: SketchMesh)
 
     public var inverse: Change {
         switch self {
@@ -16,6 +17,7 @@ public enum Change: Sendable, Equatable {
         case .setTransform(let id, let o, let n): .setTransform(id, old: n, new: o)
         case .setName(let id, let o, let n): .setName(id, old: n, new: o)
         case .setContent(let id, let o, let n): .setContent(id, old: n, new: o)
+        case .setGeometry(let id, let o, let n): .setGeometry(id, old: n, new: o)
         }
     }
 
@@ -33,6 +35,8 @@ public enum Change: Sendable, Equatable {
             model.update(id) { $0.name = n }
         case .setContent(let id, _, let n):
             model.update(id) { $0.content = n }
+        case .setGeometry(let id, _, let n):
+            model.update(id) { $0.geometry = n }
         }
     }
 }
@@ -109,6 +113,18 @@ public struct TransactionBuilder: ~Copyable {
     public mutating func setContent(_ id: EntityID, _ new: EntityContent) {
         guard let e = model[id], e.content != new else { return }
         record(.setContent(id, old: e.content, new: new))
+    }
+
+    public mutating func setGeometry(_ id: EntityID, _ new: SketchMesh) {
+        guard let e = model[id], e.geometry != new else { return }
+        record(.setGeometry(id, old: e.geometry, new: new))
+    }
+
+    /// Edits an entity's sketch geometry in place.
+    public mutating func modifyGeometry(_ id: EntityID, _ body: (inout SketchMesh) -> Void) {
+        guard var g = model[id]?.geometry else { return }
+        body(&g)
+        setGeometry(id, g)
     }
 
     consuming func finish() -> (Model, Transaction) { (model, transaction) }

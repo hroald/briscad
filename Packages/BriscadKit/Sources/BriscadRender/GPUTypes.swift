@@ -6,6 +6,7 @@ struct FrameUniforms {
     var viewProjection: simd_float4x4
     var lightDirection: SIMD3<Float>
     var cameraPosition: SIMD3<Float>
+    var viewportSize: SIMD2<Float>
 }
 
 struct ObjectUniforms {
@@ -23,6 +24,20 @@ struct MeshVertex {
 struct LineVertex {
     var position: SIMD3<Float>
     var color: SIMD4<Float>
+}
+
+struct ThickVertex {
+    var a: SIMD3<Float>
+    var b: SIMD3<Float>
+    var side: SIMD2<Float>
+    var color: SIMD4<Float>
+    var width: Float
+}
+
+struct PointVertex {
+    var position: SIMD3<Float>
+    var color: SIMD4<Float>
+    var size: Float
 }
 
 extension simd_float4x4 {

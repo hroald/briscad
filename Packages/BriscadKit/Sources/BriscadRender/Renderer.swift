@@ -5,48 +5,65 @@ import Metal
 import MetalKit
 import simd
 
-public enum RendererError: Error {
+public enum RendererError: Error, CustomStringConvertible {
     case noDevice
-    case noLibrary
+    case noLibrary(String)
     case function(String)
+
+    public var description: String {
+        switch self {
+        case .noDevice: "No Metal device"
+        case .noLibrary(let msg): "Shader compile failed: \(msg)"
+        case .function(let name): "Missing shader function \(name)"
+        }
+    }
 }
 
-/// Draws a `Model` into an `MTKView`. Owns GPU buffers per entity and rebuilds
-/// them when the document generation changes.
+/// Draws a `Model` plus a `RenderOverlay` into an `MTKView`.
 @MainActor
 public final class Renderer: NSObject, MTKViewDelegate {
     public let device: MTLDevice
     public var camera = Camera()
     public var style = RenderStyle()
-    public var selection: Set<EntityID> = []
-    public var hover: EntityID?
+    public var selectedEntities: Set<EntityID> = []
+    public var overlay = RenderOverlay()
 
     private let queue: MTLCommandQueue
     private let meshPipeline: MTLRenderPipelineState
+    private let flatPipeline: MTLRenderPipelineState
     private let linePipeline: MTLRenderPipelineState
     private let edgePipeline: MTLRenderPipelineState
-    private let depthState: MTLDepthStencilState
-    private let depthStateLines: MTLDepthStencilState
+    private let thickPipeline: MTLRenderPipelineState
+    private let pointPipeline: MTLRenderPipelineState
+    private let depthWrite: MTLDepthStencilState
+    private let depthReadOnly: MTLDepthStencilState
+    private let depthOff: MTLDepthStencilState
 
     private struct GPUMesh {
-        var vertices: MTLBuffer
-        var indices: MTLBuffer
+        var vertices: MTLBuffer?
+        var indices: MTLBuffer?
         var indexCount: Int
-        var edges: MTLBuffer
-        var edgeCount: Int
+        var triangleFaces: [SketchMesh.FaceID]
+        var edgeVertices: MTLBuffer?
+        var edgeVertexCount: Int
+        var edgeIDs: [SketchMesh.EdgeID]   // per segment, empty id for primitive edges
+        var edgeSegments: [(Vec3, Vec3)]
         var model: simd_float4x4
         var normalMatrix: simd_float4x4
+        var world: Transform
     }
 
     private var meshes: [EntityID: GPUMesh] = [:]
     private var meshOrder: [EntityID] = []
     private var builtGeneration = -1
-    private var builtModelID: ObjectIdentifier?
+    private var previewMeshes: [EntityID: GPUMesh] = [:]
+    private var builtOverlayVersion = -1
     private var gridBuffer: MTLBuffer?
     private var gridVertexCount = 0
     private var gridStyleKey: (Double, Double, Double) = (0, 0, 0)
 
     public var viewportSize = Vec2(1, 1)
+    public var drawablePixels = SIMD2<Float>(1, 1)
     public var aspect: Double { viewportSize.x / max(1, viewportSize.y) }
 
     public static let colorPixelFormat = MTLPixelFormat.bgra8Unorm_srgb
@@ -59,73 +76,91 @@ public final class Renderer: NSObject, MTKViewDelegate {
         guard let queue = device.makeCommandQueue() else { throw RendererError.noDevice }
         self.queue = queue
 
-        // Compiled from source at startup so the same package works under `swift build`
-        // (no Metal toolchain step) and Xcode. The shader is small; this takes milliseconds.
+        // Compiled from source at startup so the package works under `swift build` and Xcode.
         guard
             let url = Bundle.module.url(forResource: "Shaders", withExtension: "metal", subdirectory: "Shaders"),
-            let source = try? String(contentsOf: url, encoding: .utf8),
-            let library = try? device.makeLibrary(source: source, options: nil)
-        else { throw RendererError.noLibrary }
+            let source = try? String(contentsOf: url, encoding: .utf8)
+        else { throw RendererError.noLibrary("Shaders.metal not found in bundle") }
+        let library: MTLLibrary
+        do {
+            library = try device.makeLibrary(source: source, options: nil)
+        } catch {
+            throw RendererError.noLibrary(String(describing: error))
+        }
         func fn(_ name: String) throws -> MTLFunction {
             guard let f = library.makeFunction(name: name) else { throw RendererError.function(name) }
             return f
         }
+        func pipeline(_ vertex: String, _ fragment: String, _ vd: MTLVertexDescriptor, blend: Bool) throws -> MTLRenderPipelineState {
+            let d = MTLRenderPipelineDescriptor()
+            d.vertexFunction = try fn(vertex)
+            d.fragmentFunction = try fn(fragment)
+            d.colorAttachments[0].pixelFormat = Renderer.colorPixelFormat
+            d.depthAttachmentPixelFormat = Renderer.depthPixelFormat
+            d.rasterSampleCount = Renderer.sampleCount
+            d.vertexDescriptor = vd
+            if blend {
+                d.colorAttachments[0].isBlendingEnabled = true
+                d.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
+                d.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+                d.colorAttachments[0].sourceAlphaBlendFactor = .one
+                d.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            }
+            return try device.makeRenderPipelineState(descriptor: d)
+        }
 
-        let meshDesc = MTLRenderPipelineDescriptor()
-        meshDesc.vertexFunction = try fn("mesh_vertex")
-        meshDesc.fragmentFunction = try fn("mesh_fragment")
-        meshDesc.colorAttachments[0].pixelFormat = Renderer.colorPixelFormat
-        meshDesc.depthAttachmentPixelFormat = Renderer.depthPixelFormat
-        meshDesc.rasterSampleCount = Renderer.sampleCount
         let meshVD = MTLVertexDescriptor()
         meshVD.attributes[0].format = .float3
         meshVD.attributes[0].offset = 0
-        meshVD.attributes[0].bufferIndex = 0
         meshVD.attributes[1].format = .float3
         meshVD.attributes[1].offset = MemoryLayout<MeshVertex>.offset(of: \.normal)!
-        meshVD.attributes[1].bufferIndex = 0
         meshVD.layouts[0].stride = MemoryLayout<MeshVertex>.stride
-        meshDesc.vertexDescriptor = meshVD
-        meshPipeline = try device.makeRenderPipelineState(descriptor: meshDesc)
 
-        let edgeDesc = MTLRenderPipelineDescriptor()
-        edgeDesc.vertexFunction = try fn("edge_vertex")
-        edgeDesc.fragmentFunction = try fn("line_fragment")
-        edgeDesc.colorAttachments[0].pixelFormat = Renderer.colorPixelFormat
-        edgeDesc.depthAttachmentPixelFormat = Renderer.depthPixelFormat
-        edgeDesc.rasterSampleCount = Renderer.sampleCount
-        edgeDesc.vertexDescriptor = meshVD
-        edgePipeline = try device.makeRenderPipelineState(descriptor: edgeDesc)
-
-        let lineDesc = MTLRenderPipelineDescriptor()
-        lineDesc.vertexFunction = try fn("line_vertex")
-        lineDesc.fragmentFunction = try fn("line_fragment")
-        lineDesc.colorAttachments[0].pixelFormat = Renderer.colorPixelFormat
-        lineDesc.colorAttachments[0].isBlendingEnabled = true
-        lineDesc.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
-        lineDesc.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
-        lineDesc.depthAttachmentPixelFormat = Renderer.depthPixelFormat
-        lineDesc.rasterSampleCount = Renderer.sampleCount
         let lineVD = MTLVertexDescriptor()
         lineVD.attributes[0].format = .float3
         lineVD.attributes[0].offset = 0
-        lineVD.attributes[0].bufferIndex = 0
         lineVD.attributes[1].format = .float4
         lineVD.attributes[1].offset = MemoryLayout<LineVertex>.offset(of: \.color)!
-        lineVD.attributes[1].bufferIndex = 0
         lineVD.layouts[0].stride = MemoryLayout<LineVertex>.stride
-        lineDesc.vertexDescriptor = lineVD
-        linePipeline = try device.makeRenderPipelineState(descriptor: lineDesc)
 
-        let dd = MTLDepthStencilDescriptor()
-        dd.depthCompareFunction = .less
-        dd.isDepthWriteEnabled = true
-        depthState = device.makeDepthStencilState(descriptor: dd)!
-        let dl = MTLDepthStencilDescriptor()
-        dl.depthCompareFunction = .lessEqual
-        dl.isDepthWriteEnabled = false
-        depthStateLines = device.makeDepthStencilState(descriptor: dl)!
+        let thickVD = MTLVertexDescriptor()
+        thickVD.attributes[0].format = .float3
+        thickVD.attributes[0].offset = 0
+        thickVD.attributes[1].format = .float3
+        thickVD.attributes[1].offset = MemoryLayout<ThickVertex>.offset(of: \.b)!
+        thickVD.attributes[2].format = .float2
+        thickVD.attributes[2].offset = MemoryLayout<ThickVertex>.offset(of: \.side)!
+        thickVD.attributes[3].format = .float4
+        thickVD.attributes[3].offset = MemoryLayout<ThickVertex>.offset(of: \.color)!
+        thickVD.attributes[4].format = .float
+        thickVD.attributes[4].offset = MemoryLayout<ThickVertex>.offset(of: \.width)!
+        thickVD.layouts[0].stride = MemoryLayout<ThickVertex>.stride
 
+        let pointVD = MTLVertexDescriptor()
+        pointVD.attributes[0].format = .float3
+        pointVD.attributes[0].offset = 0
+        pointVD.attributes[1].format = .float4
+        pointVD.attributes[1].offset = MemoryLayout<PointVertex>.offset(of: \.color)!
+        pointVD.attributes[2].format = .float
+        pointVD.attributes[2].offset = MemoryLayout<PointVertex>.offset(of: \.size)!
+        pointVD.layouts[0].stride = MemoryLayout<PointVertex>.stride
+
+        meshPipeline = try pipeline("mesh_vertex", "mesh_fragment", meshVD, blend: false)
+        flatPipeline = try pipeline("mesh_vertex", "flat_fragment", meshVD, blend: true)
+        linePipeline = try pipeline("line_vertex", "line_fragment", lineVD, blend: true)
+        edgePipeline = try pipeline("edge_vertex", "line_fragment", meshVD, blend: false)
+        thickPipeline = try pipeline("thick_vertex", "line_fragment", thickVD, blend: true)
+        pointPipeline = try pipeline("point_vertex", "point_fragment", pointVD, blend: true)
+
+        func depth(_ compare: MTLCompareFunction, write: Bool) -> MTLDepthStencilState {
+            let d = MTLDepthStencilDescriptor()
+            d.depthCompareFunction = compare
+            d.isDepthWriteEnabled = write
+            return device.makeDepthStencilState(descriptor: d)!
+        }
+        depthWrite = depth(.less, write: true)
+        depthReadOnly = depth(.lessEqual, write: false)
+        depthOff = depth(.always, write: false)
         super.init()
     }
 
@@ -144,39 +179,64 @@ public final class Renderer: NSObject, MTKViewDelegate {
 
     // MARK: - Scene upload
 
-    /// Rebuilds GPU buffers if the model changed. Cheap when nothing changed.
     public func update(model: Model, generation: Int) {
         guard generation != builtGeneration else { return }
         builtGeneration = generation
         meshes.removeAll(keepingCapacity: true)
         meshOrder.removeAll(keepingCapacity: true)
-        for entity in model.allEntities {
-            guard let mesh = entity.content.mesh(), !mesh.isEmpty else { continue }
-            guard let gpu = upload(mesh, world: model.worldTransform(of: entity.id)) else { continue }
+        for entity in model.drawableEntities {
+            let world = model.worldTransform(of: entity.id)
+            var mesh = entity.content.mesh() ?? TriMesh()
+            var faces: [SketchMesh.FaceID] = []
+            var segments: [(Vec3, Vec3)] = mesh.featureEdges.map { (mesh.positions[Int($0.0)], mesh.positions[Int($0.1)]) }
+            var edgeIDs: [SketchMesh.EdgeID] = Array(repeating: SketchMesh.EdgeID(0), count: segments.count)
+            faces = Array(repeating: SketchMesh.FaceID(0), count: mesh.triangleCount)
+            if !entity.geometry.isEmpty {
+                let r = entity.geometry.renderable()
+                mesh.append(r.mesh)
+                faces += r.triangleFaces
+                segments += r.edgeSegments.map { ($0.1, $0.2) }
+                edgeIDs += r.edgeSegments.map { $0.0 }
+            }
+            guard let gpu = upload(mesh: mesh, faces: faces, segments: segments, edgeIDs: edgeIDs, world: world) else { continue }
             meshes[entity.id] = gpu
             meshOrder.append(entity.id)
         }
     }
 
-    private func upload(_ mesh: TriMesh, world: Transform) -> GPUMesh? {
+    private func upload(mesh: TriMesh, faces: [SketchMesh.FaceID], segments: [(Vec3, Vec3)],
+                        edgeIDs: [SketchMesh.EdgeID], world: Transform) -> GPUMesh? {
         var verts: [MeshVertex] = []
         verts.reserveCapacity(mesh.positions.count)
         for i in mesh.positions.indices {
             verts.append(MeshVertex(position: mesh.positions[i].float, normal: mesh.normals[i].float))
         }
-        let edgePairs = mesh.featureEdges
-        var edgeIndices: [UInt32] = []
-        edgeIndices.reserveCapacity(edgePairs.count * 2)
-        for (a, b) in edgePairs { edgeIndices.append(a); edgeIndices.append(b) }
-        guard
-            let vb = device.makeBuffer(bytes: verts, length: verts.count * MemoryLayout<MeshVertex>.stride),
-            let ib = device.makeBuffer(bytes: mesh.indices, length: mesh.indices.count * MemoryLayout<UInt32>.stride),
-            let eb = device.makeBuffer(bytes: edgeIndices, length: max(4, edgeIndices.count * MemoryLayout<UInt32>.stride))
-        else { return nil }
-        let m = world.float
-        let n = simd_float4x4(converting: world.matrix.inverse.transpose)
-        return GPUMesh(vertices: vb, indices: ib, indexCount: mesh.indices.count,
-                       edges: eb, edgeCount: edgeIndices.count, model: m, normalMatrix: n)
+        var edgeVerts: [MeshVertex] = []
+        edgeVerts.reserveCapacity(segments.count * 2)
+        for (a, b) in segments {
+            edgeVerts.append(MeshVertex(position: a.float, normal: .zero))
+            edgeVerts.append(MeshVertex(position: b.float, normal: .zero))
+        }
+        let vb = verts.isEmpty ? nil : device.makeBuffer(bytes: verts, length: verts.count * MemoryLayout<MeshVertex>.stride)
+        let ib = mesh.indices.isEmpty ? nil : device.makeBuffer(bytes: mesh.indices, length: mesh.indices.count * MemoryLayout<UInt32>.stride)
+        let eb = edgeVerts.isEmpty ? nil : device.makeBuffer(bytes: edgeVerts, length: edgeVerts.count * MemoryLayout<MeshVertex>.stride)
+        return GPUMesh(vertices: vb, indices: ib, indexCount: mesh.indices.count, triangleFaces: faces,
+                       edgeVertices: eb, edgeVertexCount: edgeVerts.count, edgeIDs: edgeIDs, edgeSegments: segments,
+                       model: world.float, normalMatrix: simd_float4x4(converting: world.matrix.inverse.transpose), world: world)
+    }
+
+    private func updatePreviews(model: Model) {
+        guard overlay.version != builtOverlayVersion else { return }
+        builtOverlayVersion = overlay.version
+        previewMeshes.removeAll()
+        for (id, preview) in overlay.previews {
+            let world = model.worldTransform(of: id)
+            let faces = Array(repeating: SketchMesh.FaceID(0), count: preview.mesh.triangleCount)
+            let ids = Array(repeating: SketchMesh.EdgeID(0), count: preview.edges.count)
+            if let gpu = upload(mesh: preview.mesh, faces: faces, segments: preview.edges, edgeIDs: ids, world: world) {
+                previewMeshes[id] = gpu
+            }
+        }
     }
 
     private func ensureGrid() {
@@ -199,7 +259,6 @@ public final class Renderer: NSObject, MTKViewDelegate {
             }
             x += style.gridMinor
         }
-        // Axes: solid on the positive side, faded on the negative side.
         let axes: [(SIMD3<Float>, SIMD4<Float>)] = [
             (SIMD3(1, 0, 0), style.axisX), (SIMD3(0, 1, 0), style.axisY), (SIMD3(0, 0, 1), style.axisZ),
         ]
@@ -220,6 +279,16 @@ public final class Renderer: NSObject, MTKViewDelegate {
     public func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
         let scale = view.window?.backingScaleFactor ?? 2
         viewportSize = Vec2(Double(size.width) / scale, Double(size.height) / scale)
+        drawablePixels = SIMD2<Float>(Float(size.width), Float(size.height))
+    }
+
+    private var lastModel: Model?
+
+    /// Call before drawing so previews can be positioned.
+    public func prepare(model: Model, generation: Int) {
+        update(model: model, generation: generation)
+        lastModel = model
+        updatePreviews(model: model)
     }
 
     public func draw(in view: MTKView) {
@@ -234,54 +303,106 @@ public final class Renderer: NSObject, MTKViewDelegate {
         var frame = FrameUniforms(
             viewProjection: simd_float4x4(converting: camera.viewProjection(aspect: aspect)),
             lightDirection: SIMD3<Float>(0.35, -0.5, 0.8),
-            cameraPosition: camera.position.float
+            cameraPosition: camera.position.float,
+            viewportSize: drawablePixels
         )
         enc.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
         enc.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
-
-        // Faces, pushed back slightly so edges drawn afterwards win the depth test.
-        enc.setRenderPipelineState(meshPipeline)
-        enc.setDepthStencilState(depthState)
         enc.setFrontFacing(.counterClockwise)
         enc.setCullMode(.none)
+
+        func meshFor(_ id: EntityID) -> GPUMesh? { previewMeshes[id] ?? meshes[id] }
+        let drawIDs = meshOrder + previewMeshes.keys.filter { meshes[$0] == nil }
+
+        // Faces, pushed back so edges win the depth test.
+        enc.setRenderPipelineState(meshPipeline)
+        enc.setDepthStencilState(depthWrite)
         enc.setDepthBias(1, slopeScale: 1, clamp: 0)
-        for id in meshOrder {
-            guard let m = meshes[id] else { continue }
-            let selected = selection.contains(id)
+        for id in drawIDs {
+            guard let m = meshFor(id), let vb = m.vertices, let ib = m.indices, m.indexCount > 0 else { continue }
+            let selected = selectedEntities.contains(id)
             var obj = ObjectUniforms(
                 model: m.model, normalMatrix: m.normalMatrix,
                 color: selected ? style.selectedFace : style.faceFront,
                 backColor: selected ? style.selectedFace : style.faceBack)
-            enc.setVertexBuffer(m.vertices, offset: 0, index: 0)
+            enc.setVertexBuffer(vb, offset: 0, index: 0)
             enc.setVertexBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
             enc.setFragmentBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
-            enc.drawIndexedPrimitives(type: .triangle, indexCount: m.indexCount, indexType: .uint32,
-                                      indexBuffer: m.indices, indexBufferOffset: 0)
+            enc.drawIndexedPrimitives(type: .triangle, indexCount: m.indexCount, indexType: .uint32, indexBuffer: ib, indexBufferOffset: 0)
         }
 
-        // Edges, on top of the faces.
+        // Face highlights: translucent overlay on the chosen triangles.
+        if !overlay.faceHighlights.isEmpty {
+            enc.setRenderPipelineState(flatPipeline)
+            enc.setDepthStencilState(depthReadOnly)
+            enc.setDepthBias(0, slopeScale: 0, clamp: 0)
+            for h in overlay.faceHighlights {
+                guard let m = meshes[h.entity], let vb = m.vertices, let ib = m.indices else { continue }
+                var idx: [UInt32] = []
+                let src = ib.contents().bindMemory(to: UInt32.self, capacity: m.indexCount)
+                for (t, f) in m.triangleFaces.enumerated() where f == h.face {
+                    idx += [src[t * 3], src[t * 3 + 1], src[t * 3 + 2]]
+                }
+                guard !idx.isEmpty, let hb = device.makeBuffer(bytes: idx, length: idx.count * 4) else { continue }
+                var obj = ObjectUniforms(model: m.model, normalMatrix: m.normalMatrix, color: h.color, backColor: h.color)
+                enc.setVertexBuffer(vb, offset: 0, index: 0)
+                enc.setVertexBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
+                enc.setFragmentBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
+                enc.drawIndexedPrimitives(type: .triangle, indexCount: idx.count, indexType: .uint32, indexBuffer: hb, indexBufferOffset: 0)
+            }
+        }
+
+        // Entity edges.
         enc.setRenderPipelineState(edgePipeline)
-        enc.setDepthStencilState(depthStateLines)
+        enc.setDepthStencilState(depthReadOnly)
         enc.setDepthBias(0, slopeScale: 0, clamp: 0)
-        for id in meshOrder {
-            guard let m = meshes[id], m.edgeCount > 0 else { continue }
-            let edgeColor = selection.contains(id) ? style.selectedEdge : (hover == id ? style.hoverEdge : style.edge)
-            var obj = ObjectUniforms(model: m.model, normalMatrix: m.normalMatrix, color: edgeColor, backColor: edgeColor)
-            enc.setVertexBuffer(m.vertices, offset: 0, index: 0)
+        for id in drawIDs {
+            guard let m = meshFor(id), let eb = m.edgeVertices, m.edgeVertexCount > 0 else { continue }
+            let color = selectedEntities.contains(id) ? style.selectedEdge : style.edge
+            var obj = ObjectUniforms(model: m.model, normalMatrix: m.normalMatrix, color: color, backColor: color)
+            enc.setVertexBuffer(eb, offset: 0, index: 0)
             enc.setVertexBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
-            enc.drawIndexedPrimitives(type: .line, indexCount: m.edgeCount, indexType: .uint32,
-                                      indexBuffer: m.edges, indexBufferOffset: 0)
+            enc.drawPrimitives(type: .line, vertexStart: 0, vertexCount: m.edgeVertexCount)
         }
 
-        // Grid and axes, drawn last with depth test so geometry occludes them.
+        // Thick lines: highlighted edges (depth tested) and overlay lines.
+        var thickDepth: [ThickVertex] = []
+        var thickTop: [ThickVertex] = []
+        for h in overlay.edgeHighlights {
+            guard let m = meshes[h.entity] else { continue }
+            for (i, eid) in m.edgeIDs.enumerated() where eid == h.edge {
+                let (a, b) = m.edgeSegments[i]
+                appendThick(&thickDepth, m.world.apply(toPoint: a), m.world.apply(toPoint: b), h.color, h.width)
+            }
+        }
+        for l in overlay.lines {
+            if l.depthTested { appendThick(&thickDepth, l.a, l.b, l.color, l.width) } else { appendThick(&thickTop, l.a, l.b, l.color, l.width) }
+        }
+        enc.setRenderPipelineState(thickPipeline)
+        drawThick(enc, thickDepth, depthReadOnly)
+        drawThick(enc, thickTop, depthOff)
+
+        // Grid and axes.
         let white = SIMD4<Float>(1, 1, 1, 1)
         enc.setRenderPipelineState(linePipeline)
+        enc.setDepthStencilState(depthReadOnly)
         if let grid = gridBuffer {
-            var obj = ObjectUniforms(model: matrix_identity_float4x4, normalMatrix: matrix_identity_float4x4,
-                                     color: white, backColor: white)
+            var obj = ObjectUniforms(model: matrix_identity_float4x4, normalMatrix: matrix_identity_float4x4, color: white, backColor: white)
             enc.setVertexBuffer(grid, offset: 0, index: 0)
             enc.setVertexBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
             enc.drawPrimitives(type: .line, vertexStart: 0, vertexCount: gridVertexCount)
+        }
+
+        // Overlay points, always on top.
+        if !overlay.points.isEmpty {
+            let scale = drawablePixels.x / Float(max(1, viewportSize.x))
+            let pts = overlay.points.map { PointVertex(position: $0.position.float, color: $0.color, size: $0.size * scale) }
+            if let pb = device.makeBuffer(bytes: pts, length: pts.count * MemoryLayout<PointVertex>.stride) {
+                enc.setRenderPipelineState(pointPipeline)
+                enc.setDepthStencilState(depthOff)
+                enc.setVertexBuffer(pb, offset: 0, index: 0)
+                enc.drawPrimitives(type: .point, vertexStart: 0, vertexCount: pts.count)
+            }
         }
 
         enc.endEncoding()
@@ -289,14 +410,27 @@ public final class Renderer: NSObject, MTKViewDelegate {
         cmd.commit()
     }
 
+    private func appendThick(_ out: inout [ThickVertex], _ a: Vec3, _ b: Vec3, _ color: SIMD4<Float>, _ width: Float) {
+        let scale = drawablePixels.x / Float(max(1, viewportSize.x))
+        let w = width * scale
+        let af = a.float, bf = b.float
+        let corners: [SIMD2<Float>] = [[0, -1], [1, -1], [1, 1], [0, -1], [1, 1], [0, 1]]
+        for c in corners { out.append(ThickVertex(a: af, b: bf, side: c, color: color, width: w)) }
+    }
+
+    private func drawThick(_ enc: MTLRenderCommandEncoder, _ verts: [ThickVertex], _ depth: MTLDepthStencilState) {
+        guard !verts.isEmpty, let b = device.makeBuffer(bytes: verts, length: verts.count * MemoryLayout<ThickVertex>.stride) else { return }
+        enc.setDepthStencilState(depth)
+        enc.setVertexBuffer(b, offset: 0, index: 0)
+        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: verts.count)
+    }
+
     // MARK: - Picking helpers
 
-    /// Ray through a view point (points, origin bottom-left as AppKit gives it).
     public func ray(at point: Vec2) -> Ray {
         camera.ray(at: point, viewportSize: viewportSize)
     }
 
-    /// Where a ray hits the ground plane, if it does.
     public func groundPoint(_ ray: Ray) -> Vec3? {
         guard let t = Plane.xy.intersect(ray), t > 0 else { return nil }
         return ray.point(at: t)
