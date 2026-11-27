@@ -71,6 +71,12 @@ struct StairProperties: View {
                 }
                 Toggle("Vegg på venstre side (håndløper på vegg)", isOn: Binding(get: { spec.wallLeft }, set: { v in update("Wall side") { $0.wallLeft = v } }))
                 Toggle("Vegg på høyre side (håndløper på vegg)", isOn: Binding(get: { spec.wallRight }, set: { v in update("Wall side") { $0.wallRight = v } }))
+                Button("Finn vegger og innredning langs trappen") {
+                    var s = spec
+                    s.guards = StairGuards.guards(for: entity.id, in: env.model)
+                    env.document.perform("Stair guards") { tx in tx.setContent(entity.id, .parametric(.stair(s))) }
+                }
+                .help("Ingen spiler eller stolper der vegger, hyller eller høyskap allerede sikrer siden (\(spec.guards.count) funnet)")
                 Toggle("Hovedstolper 90 × 90", isOn: Binding(get: { spec.newelPosts }, set: { v in update("Newel posts") { $0.newelPosts = v } }))
             }
             Section("Fri høyde") {

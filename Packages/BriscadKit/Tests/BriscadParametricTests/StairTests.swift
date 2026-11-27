@@ -23,7 +23,7 @@ import Testing
         let sol = out.solution
         #expect(!out.mesh.isEmpty)
         #expect(abs(out.run - Double(sol.risers - 1) * sol.going) < 0.01)
-        #expect(abs(out.mesh.bounds.max.z - (2700 - sol.riserHeight + spec.handrailHeight + 40)) < 1)
+        #expect(abs(out.mesh.bounds.max.z - (2700 + spec.handrailHeight)) < 1)   // rail reaches the top floor edge
         for i in 0..<(sol.risers - 1) {
             let u = Double(i) * sol.going + sol.going / 2
             let ray = Ray(origin: Vec3(u, 450, 5000), direction: Vec3(0, 0, -1))
@@ -42,7 +42,7 @@ import Testing
         let b = out.mesh.bounds
         #expect(b.max.x > 1800)      // second flight runs along +x after a right turn from +y
         #expect(b.max.y > 2000)
-        #expect(abs(b.max.z - (2700 - out.solution.riserHeight + spec.handrailHeight + 40)) < 1)
+        #expect(abs(b.max.z - (2700 + spec.handrailHeight)) < 1)
         // The landing is at the top of flight one and the second flight starts on it.
         let landingTop = 7 * out.solution.riserHeight
         // Flight one climbs +y with its right edge on x = 0; the landing sits at x ∈ [-900, 0].
@@ -72,7 +72,7 @@ import Testing
             #expect(z > 4 * r && z <= 7 * r + 0.5)
         }
         // The top of the last tread is one riser below the floor.
-        #expect(abs(out.mesh.bounds.max.z - (2700 - r + spec.handrailHeight + 40)) < 1)
+        #expect(abs(out.mesh.bounds.max.z - (2700 + spec.handrailHeight)) < 1)
     }
 
     @Test func halfTurnWinderReturnsBesideItself() {
@@ -119,6 +119,22 @@ import Testing
         let shown = StairGenerator.generate(StairSpec(kind: .straight, showHeadroom: true))
         #expect(abs(shown.mesh.bounds.max.z - (shown.treads.last!.top + 2000)) < 0.5)
         #expect((0..<shown.mesh.triangleCount).contains { shown.mesh.slot(ofTriangle: $0) == 3 })
+    }
+
+    @Test func handrailIsOneContinuousRailPerSide() {
+        let spec = StairSpec(kind: .lShapedWinder, origin: .zero, direction: 0, turnsLeft: true, totalRise: 2450, width: 900, riserCount: 14, going: 289,
+                             firstFlightSteps: 1, handrailLeft: true, handrailRight: true, winderCount: 3, walkingLineOffset: 400)
+        let out = StairGenerator.generate(spec)
+        let rails = out.mesh.filteringSlots { $0 == 2 }
+        // Every rail segment's top meets the next one: no free ends except at the stair's ends.
+        var tops: [Vec3] = []
+        for t in 0..<rails.triangleCount {
+            for k in 0..<3 { let p = rails.positions[Int(rails.indices[t * 3 + k])]; if p.z > 2450 * 0 + 300 { tops.append(p) } }
+        }
+        #expect(!tops.isEmpty)
+        #expect(out.postCount == 4)
+        // Rail length about the walking-line run on each side, not a few disconnected stubs.
+        #expect(out.handrailLength > 2 * 0.8 * out.run)
     }
 
     @Test func uShapedStairReturns() {

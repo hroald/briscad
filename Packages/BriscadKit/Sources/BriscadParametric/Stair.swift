@@ -276,6 +276,17 @@ public enum StairGenerator {
                 balusterCount += 1
             }
         }
+        /// Handrail polylines per side (seen climbing): plan point, tread top below it.
+        var railLeft: [(Vec2, Double)] = [], railRight: [(Vec2, Double)] = []
+        func railPoint(left: Bool, _ p: Vec2, top: Double) {
+            if left {
+                if let last = railLeft.last, last.0.distance(to: p) < 5 { return }
+                railLeft.append((p, top))
+            } else {
+                if let last = railRight.last, last.0.distance(to: p) < 5 { return }
+                railRight.append((p, top))
+            }
+        }
         var frame = Frame(origin: spec.origin, dir: Vec2(cos(spec.direction), sin(spec.direction)))
         var z = spec.baseZ
         var run = 0.0
@@ -284,7 +295,7 @@ public enum StairGenerator {
 
         /// Extra width of the second flight (on its outer side).
         let extra = max(0, (spec.secondFlightWidth ?? spec.width) - spec.width)
-        func flight(_ steps: Int, width flightWidth: Double? = nil) {
+        func flight(_ steps: Int, width flightWidth: Double? = nil, isLastFlight: Bool = false) {
             let w = flightWidth ?? w
             let length = Double(steps) * g
             for i in 0..<steps {
@@ -308,25 +319,16 @@ public enum StairGenerator {
                 let poly2 = Polygon2(outer: sidePoly.map { plane.to2D($0) }).normalized()
                 mesh.append(TriMesh.extrude(poly2, on: plane, height: spec.stringerThickness))
             }
-            // Handrails: posts at the ends, rail at handrailHeight above the nosings.
-            let rails: [(Bool, Double, Bool)] = [(spec.handrailLeft, w - 30, spec.wallLeft), (spec.handrailRight, 0, spec.wallRight)]
-            for (on, v, wall) in rails where on {
-                let zStart = z + r + spec.handrailHeight, zEnd = z + Double(steps) * r + spec.handrailHeight
-                let a = frame.point(0, v), b = frame.point(length, v)
-                let rail = [Vec3(a.x, a.y, zStart), Vec3(b.x, b.y, zEnd), Vec3(b.x, b.y, zEnd + 40), Vec3(a.x, a.y, zStart + 40)]
-                let plane = Plane(origin: rail[0], normal: Vec3(frame.left.x, frame.left.y, 0))
-                railMesh.append(TriMesh.extrude(Polygon2(outer: rail.map { plane.to2D($0) }).normalized(), on: plane, height: 30))
-                for (u, zz) in [(0.0, z + r), (length - post, z + Double(steps) * r)] where !wall {
-                    let vv = v == 0 ? 0 : w - post
-                    guard !guarded(frame.point(u + post / 2, vv + post / 2)) else { continue }
-                    railBox(frame, u0: u, u1: u + post, v0: vv, v1: vv + post, z0: zz - t, z1: zz + spec.handrailHeight + (spec.newelPosts ? 80 : 0))
-                    postCount += 1
-                }
-                let zFlight = z
-                if !wall { balusterRow(frame.point(post, v + 15), frame.point(length - post, v + 15),
-                            base: { s in zFlight + Double(min(steps, Int(s * Double(steps)) + 1)) * r },
-                            rail: { s in zStart + (zEnd - zStart) * s }) }
-                handrail += (Vec3(b.x, b.y, zEnd) - Vec3(a.x, a.y, zStart)).length
+            // Handrail points: one per tread front, 40 mm in from each edge; the next part of
+            // the stair carries on from where this flight ends (the last flight closes it).
+            for i in 0..<steps {
+                let u = Double(i) * g
+                railPoint(left: true, frame.point(u, w - 40), top: z + Double(i + 1) * r)
+                railPoint(left: false, frame.point(u, 40), top: z + Double(i + 1) * r)
+            }
+            if isLastFlight {
+                railPoint(left: true, frame.point(length, w - 40), top: z + Double(steps + 1) * r)
+                railPoint(left: false, frame.point(length, 40), top: z + Double(steps + 1) * r)
             }
             footprint.append(Polygon2(outer: [frame.point(0, 0), frame.point(length, 0), frame.point(length, w), frame.point(0, w)]).normalized())
             z += Double(steps) * r
@@ -344,6 +346,18 @@ public enum StairGenerator {
             let corners = [frame.point(0, vLow), frame.point(depth, vLow), frame.point(depth, vLow + span), frame.point(0, vLow + span)]
             let poly = Polygon2(outer: corners).normalized()
             let top = z + r
+            // Handrail round the landing: inner corner(s) and outer corner(s), in left-turn
+            // terms (v to the left) and mirrored for a right turn.
+            func lv(_ v: Double) -> Double { turnLeft ? v : w - v }
+            if half {
+                railPoint(left: turnLeft, frame.point(40, lv(w - 40)), top: top)
+                railPoint(left: turnLeft, frame.point(40, lv(w + 40)), top: top)
+                railPoint(left: !turnLeft, frame.point(depth - 40, lv(40)), top: top)
+                railPoint(left: !turnLeft, frame.point(depth - 40, lv(2 * w - 40)), top: top)
+            } else {
+                railPoint(left: turnLeft, frame.point(40, lv(w - 40)), top: top)
+                railPoint(left: !turnLeft, frame.point(depth - 40, lv(40)), top: top)
+            }
             mesh.append(TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, top - 200), normal: .unitZ), height: 200))
             footprint.append(poly)
             treads.append(Tread(polygon: poly, top: top))
@@ -463,33 +477,14 @@ public enum StairGenerator {
                 treads.append(Tread(polygon: poly, top: top))
                 for p in worldRing { snaps.append(Vec3(p.x, p.y, top)) }
             }
-            // Handrails follow the edge ends, 30 mm in from the edge, one riser plus the rail
-            // height above each riser.
-            let wallInner = turnLeft ? spec.wallLeft : spec.wallRight
-            let wallOuter = turnLeft ? spec.wallRight : spec.wallLeft
-            for (on, side) in [(railInner, true), (railOuter, false)] where on {
-                let wall = side ? wallInner : wallOuter
-                var pts: [Vec3] = []
-                for j in 0...k {
-                    let e = edges[j]
-                    let from = side ? e.inner : e.outer, to = side ? e.outer : e.inner
-                    let d = to - from
-                    let q = d.length > 1e-9 ? from + d.normalized * 30 : from
-                    let p = real(q)
-                    pts.append(Vec3(p.x, p.y, z + Double(j + 1) * r + spec.handrailHeight))
-                }
-                for i in 0..<(pts.count - 1) {
-                    let a = pts[i], b = pts[i + 1]
-                    let d = Vec2(b.x - a.x, b.y - a.y)
-                    guard d.length > 1e-9 else { continue }
-                    let n2 = d.perpendicular.normalized
-                    let rail = [a, b, Vec3(b.x, b.y, b.z + 40), Vec3(a.x, a.y, a.z + 40)]
-                    let plane = Plane(origin: rail[0], normal: Vec3(n2.x, n2.y, 0))
-                    railMesh.append(TriMesh.extrude(Polygon2(outer: rail.map { plane.to2D($0) }).normalized(), on: plane, height: 30))
-                    handrail += (b - a).length
-                    let baseZ = z + Double(i + 1) * r
-                    if !wall { balusterRow(Vec2(a.x, a.y), Vec2(b.x, b.y), base: { _ in baseZ }, rail: { s in a.z + (b.z - a.z) * s }) }
-                }
+            // Handrail points at each turning tread's front edge, 40 mm in from either end.
+            for jj in 0..<k {
+                let e = edges[jj]
+                let d = e.outer - e.inner
+                guard d.length > 80 else { continue }
+                let innerP = real(e.inner + d.normalized * 40), outerP = real(e.outer - d.normalized * 40)
+                railPoint(left: turnLeft, innerP, top: z + Double(jj + 1) * r)
+                railPoint(left: !turnLeft, outerP, top: z + Double(jj + 1) * r)
             }
             z += Double(k) * r
             run += Double(k) * g
@@ -561,23 +556,50 @@ public enum StairGenerator {
         case .spiral:
             spiral()
         case .straight:
-            flight(sol.flightSteps[0])
+            flight(sol.flightSteps[0], isLastFlight: true)
         case .lShaped:
             flight(sol.flightSteps[0])
             landing(turnLeft: spec.turnsLeft, half: false)
-            flight(sol.flightSteps[1], width: spec.width + extra)
+            flight(sol.flightSteps[1], width: spec.width + extra, isLastFlight: true)
         case .lShapedWinder:
             flight(sol.flightSteps[0])
             winders(turnLeft: spec.turnsLeft, halfTurn: false)
-            flight(sol.flightSteps[1], width: spec.width + extra)
+            flight(sol.flightSteps[1], width: spec.width + extra, isLastFlight: true)
         case .uShapedWinder:
             flight(sol.flightSteps[0])
             winders(turnLeft: spec.turnsLeft, halfTurn: true)
-            flight(sol.flightSteps[1], width: spec.width + extra)
+            flight(sol.flightSteps[1], width: spec.width + extra, isLastFlight: true)
         case .uShaped:
             flight(sol.flightSteps[0])
             landing(turnLeft: spec.turnsLeft, half: true)
-            flight(sol.flightSteps[1], width: spec.width + extra)
+            flight(sol.flightSteps[1], width: spec.width + extra, isLastFlight: true)
+        }
+        // Continuous handrails: a 40 × 50 rail whose top runs handrailHeight above the nosing
+        // line, posts at the ends and balusters per tread where the side is open.
+        let hh = spec.handrailHeight
+        for (on, pts, wall) in [(spec.handrailLeft, railLeft, spec.wallLeft), (spec.handrailRight, railRight, spec.wallRight)] where on && pts.count >= 2 {
+            for i in 0..<(pts.count - 1) {
+                let (pa, ba) = pts[i], (pb, bb) = pts[i + 1]
+                let a = Vec3(pa.x, pa.y, ba + hh), b = Vec3(pb.x, pb.y, bb + hh)
+                let d = pb - pa
+                guard d.length > 1 else { continue }
+                let n2 = d.perpendicular.normalized
+                let quad = [Vec3(a.x, a.y, a.z - 50), Vec3(b.x, b.y, b.z - 50), b, a]
+                let plane = Plane(origin: quad[0] - Vec3(n2.x, n2.y, 0) * 20, normal: Vec3(n2.x, n2.y, 0))
+                railMesh.append(TriMesh.extrude(Polygon2(outer: quad.map { plane.to2D($0 - Vec3(n2.x, n2.y, 0) * 20) }).normalized(), on: plane, height: 40))
+                handrail += (b - a).length
+                if !wall {
+                    balusterRow(pa, pb, base: { _ in ba }, rail: { s in a.z - 50 + (b.z - a.z) * s })
+                }
+            }
+            guard !wall else { continue }
+            for (p, base) in [pts.first!, pts.last!] where !guarded(p) {
+                let hp = post / 2
+                let ring = [p + Vec2(-hp, -hp), p + Vec2(hp, -hp), p + Vec2(hp, hp), p + Vec2(-hp, hp)]
+                railMesh.append(TriMesh.extrude(Polygon2(outer: ring).normalized(), on: Plane(origin: Vec3(0, 0, base - t), normal: .unitZ),
+                                                height: t + hh + (spec.newelPosts ? 80 : 0)))
+                postCount += 1
+            }
         }
         mesh.assignSlotsByNormal(up: 0, down: 1, side: 1)   // treads; stringers, risers and undersides
         mesh.append(railMesh, slot: 2)

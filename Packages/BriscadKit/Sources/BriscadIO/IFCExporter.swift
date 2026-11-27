@@ -135,7 +135,7 @@ public enum IFCExporter {
             case .parametric(.stair): entity = "IFCSTAIR"
             case .parametric(.railing): entity = "IFCRAILING"
             case .parametric(.cabinet): entity = "IFCFURNITURE"
-            case .parametric(.skirting): entity = "IFCCOVERING"
+            case .parametric(.skirting), .parametric(.wallFinish): entity = "IFCCOVERING"
             default: entity = "IFCBUILDINGELEMENTPROXY"
             }
             guard let shape = faceSet(mesh, world) else { continue }
@@ -144,7 +144,7 @@ public enum IFCExporter {
             switch entity {
             case "IFCWALL": tail = ".STANDARD."
             case "IFCSLAB": tail = ".FLOOR."
-            case "IFCCOVERING": tail = e.content.skirting != nil ? ".SKIRTINGBOARD." : ".FLOORING."
+            case "IFCCOVERING": tail = e.content.skirting != nil ? ".SKIRTINGBOARD." : (e.content.wallFinish != nil ? ".CLADDING." : ".FLOORING.")
             default: tail = ".NOTDEFINED."
             }
             contained[storeyIndex(z)].append(add("\(entity)(\(guid()),$,\(name),$,$,#\(lp),#\(shape),$,\(tail))"))

@@ -21,6 +21,11 @@ public enum ModelQuantities {
                 bom.append(RailingQuantities.bill(for: railing, name: e.name))
             } else if let skirting = e.content.skirting {
                 bom.append(SkirtingQuantities.bill(for: skirting, name: e.name))
+            } else if let finish = e.content.wallFinish {
+                var b = BillOfMaterials()
+                b.items.append(Item(name: "Veggkledning \(finish.finishName ?? "")", unit: "m²", quantity: (finish.area * 1.1 * 10).rounded(.up) / 10,
+                                    notes: String(format: "%.2f m² netto + 10 %% kapp, %.0f mm høyt", finish.area, finish.height), source: e.name))
+                bom.append(b)
             }
         }
         return bom

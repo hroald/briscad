@@ -312,6 +312,9 @@ func houseModel() -> Model {
     for i in 0..<3 {
         rail("Glassrekkverk terrasse \(i + 1)", from: Vec2(posts[i] + 275, -1980), to: Vec2(posts[i + 1] - 25, -1980), z: L2, h: 1000, infill: .glass, location: .balcony)   // TEK17 § 12-15: 1.0 m (drawn 900)
     }
+    // TEK17 § 12-15: the terrace's open ends need guarding too, from the corner posts to the facade.
+    rail("Glassrekkverk terrasse vest", from: Vec2(posts[0] + 20, -1745), to: Vec2(posts[0] + 20, -20), z: L2, h: 1000, infill: .glass, location: .balcony)
+    rail("Glassrekkverk terrasse øst", from: Vec2(posts[3] + 230, -1745), to: Vec2(posts[3] + 230, -20), z: L2, h: 1000, infill: .glass, location: .balcony)
 
     // Kitchen on the second floor: U-shaped along the north wall, the west wall and the end
     // wall by the stair well, with the island in the middle. Blind corner cabinets take the
