@@ -29,6 +29,13 @@ public final class Renderer: NSObject, MTKViewDelegate {
     public var overlay = RenderOverlay()
     /// Interior view: hide everything above this world height.
     public var clipZ: Double?
+    /// Section plane: a point on it and the normal of the side that is cut away.
+    public var sectionPlane: (point: Vec3, normal: Vec3)?
+    /// Model bounds, for fitting the sun's shadow map.
+    private var sceneBounds = BBox.empty
+    private let shadowPipeline: MTLRenderPipelineState
+    private var shadowTexture: MTLTexture?
+    private var dummyShadow: MTLTexture?
     /// Bounds to frame on the next draw once the viewport size is known.
     public var pendingFrame: BBox?
     /// Called after the renderer changes the camera on its own (framing).
@@ -187,6 +194,12 @@ public final class Renderer: NSObject, MTKViewDelegate {
         thickPipeline = try pipeline("thick_vertex", "line_fragment", thickVD, blend: true)
         pointPipeline = try pipeline("point_vertex", "point_fragment", pointVD, blend: true)
         texPipeline = try pipeline("tex_vertex", "tex_fragment", texVD, blend: true)
+        let sd = MTLRenderPipelineDescriptor()
+        sd.vertexFunction = try fn("shadow_vertex")
+        sd.fragmentFunction = try fn("shadow_fragment")
+        sd.depthAttachmentPixelFormat = .depth32Float
+        sd.vertexDescriptor = meshVD
+        shadowPipeline = try device.makeRenderPipelineState(descriptor: sd)
 
         func depth(_ compare: MTLCompareFunction, write: Bool) -> MTLDepthStencilState {
             let d = MTLDepthStencilDescriptor()
@@ -222,6 +235,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
         meshOrder.removeAll(keepingCapacity: true)
         underlays.removeAll()
         currentAssets = model.assets
+        sceneBounds = model.bounds
         for entity in model.allEntities where model.isVisible(entity.id) {
             guard let img = entity.content.image, let data = model.assets[img.asset] else { continue }
             let world = model.worldTransform(of: entity.id)
@@ -273,6 +287,75 @@ public final class Renderer: NSObject, MTKViewDelegate {
             meshes[entity.id] = gpu
             meshOrder.append(entity.id)
         }
+    }
+
+    /// Orthographic view-projection from the sun over the model's bounds (Metal depth 0…1).
+    private func lightViewProjection(direction: SIMD3<Float>) -> simd_float4x4 {
+        let box = sceneBounds.isEmpty ? BBox(min: Vec3(-5000, -5000, 0), max: Vec3(5000, 5000, 5000)) : sceneBounds
+        let c = box.center.float
+        let r = Float(max(box.diagonal / 2, 1000)) + 500
+        let l = simd_normalize(direction)
+        let eye = c + l * (2 * r)
+        let f = simd_normalize(c - eye)
+        let up: SIMD3<Float> = abs(f.z) > 0.99 ? SIMD3(0, 1, 0) : SIMD3(0, 0, 1)
+        let s = simd_normalize(simd_cross(f, up)), u = simd_cross(s, f)
+        let view = simd_float4x4(rows: [
+            SIMD4(s.x, s.y, s.z, -simd_dot(s, eye)),
+            SIMD4(u.x, u.y, u.z, -simd_dot(u, eye)),
+            SIMD4(-f.x, -f.y, -f.z, simd_dot(f, eye)),
+            SIMD4(0, 0, 0, 1),
+        ])
+        let near: Float = 1, far = 4 * r
+        let proj = simd_float4x4(rows: [
+            SIMD4(1 / r, 0, 0, 0),
+            SIMD4(0, 1 / r, 0, 0),
+            SIMD4(0, 0, -1 / (far - near), -near / (far - near)),
+            SIMD4(0, 0, 0, 1),
+        ])
+        return proj * view
+    }
+
+    /// Depth from the sun into the shadow map: every opaque part, glass and hidden parts skipped.
+    private func encodeShadowPass(_ cmd: MTLCommandBuffer, frame: inout FrameUniforms) {
+        let size = 4096
+        if shadowTexture == nil {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: size, height: size, mipmapped: false)
+            d.usage = [.renderTarget, .shaderRead]
+            d.storageMode = .private
+            shadowTexture = device.makeTexture(descriptor: d)
+        }
+        guard let tex = shadowTexture else { return }
+        let pass = MTLRenderPassDescriptor()
+        pass.depthAttachment.texture = tex
+        pass.depthAttachment.loadAction = .clear
+        pass.depthAttachment.clearDepth = 1
+        pass.depthAttachment.storeAction = .store
+        guard let enc = cmd.makeRenderCommandEncoder(descriptor: pass) else { return }
+        enc.setRenderPipelineState(shadowPipeline)
+        enc.setDepthStencilState(depthWrite)
+        enc.setCullMode(.none)
+        enc.setDepthBias(2, slopeScale: 2, clamp: 0)
+        enc.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
+        enc.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
+        for id in meshOrder {
+            guard let m = meshes[id], let vb = m.vertices else { continue }
+            var obj = ObjectUniforms(model: m.model, normalMatrix: m.normalMatrix, color: .one, backColor: .one)
+            enc.setVertexBuffer(vb, offset: 0, index: 0)
+            enc.setVertexBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
+            for part in m.parts where part.color.w >= 0.999 && !(part.entityKind == 1 && ((part.slot == 3 && !style.showGlass) || ((part.slot == 4 || part.slot == 6) && !style.showDoors))) {
+                enc.drawIndexedPrimitives(type: .triangle, indexCount: part.count, indexType: .uint32, indexBuffer: part.indices, indexBufferOffset: 0)
+            }
+        }
+        enc.endEncoding()
+    }
+
+    private func dummyShadowTexture() -> MTLTexture? {
+        if let d = dummyShadow { return d }
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: 1, height: 1, mipmapped: false)
+        desc.usage = [.shaderRead, .renderTarget]
+        desc.storageMode = .private
+        dummyShadow = device.makeTexture(descriptor: desc)
+        return dummyShadow
     }
 
     private func texture(for material: Material) -> MTLTexture? {
@@ -404,23 +487,32 @@ public final class Renderer: NSObject, MTKViewDelegate {
         guard
             let drawable = view.currentDrawable,
             let pass = view.currentRenderPassDescriptor,
-            let cmd = queue.makeCommandBuffer(),
-            let enc = cmd.makeRenderCommandEncoder(descriptor: pass)
+            let cmd = queue.makeCommandBuffer()
         else { return }
         ensureGrid()
+        let lightDir = SIMD3<Float>(0.35, -0.5, 0.8)
+        let lightVP = lightViewProjection(direction: lightDir)
+        var section = SIMD4<Float>.zero
+        if let sp = sectionPlane {
+            let n = sp.normal.normalized
+            section = SIMD4(Float(n.x), Float(n.y), Float(n.z), Float(-n.dot(sp.point)))
+        }
+        var shadowFrame = FrameUniforms(viewProjection: simd_float4x4(converting: camera.viewProjection(aspect: aspect)), lightDirection: lightDir,
+                                        cameraPosition: camera.position.float, viewportSize: drawablePixels, clipZ: Float(clipZ ?? 0), useClip: clipZ == nil ? 0 : 1,
+                                        sectionPlane: section, useSection: sectionPlane == nil ? 0 : 1, useShadows: style.shadows ? 1 : 0,
+                                        lightViewProjection: lightVP)
+        if style.shadows && style.mode.drawsFaces && style.mode != .hiddenLine && style.mode != .xray {
+            encodeShadowPass(cmd, frame: &shadowFrame)
+        }
+        guard let enc = cmd.makeRenderCommandEncoder(descriptor: pass) else { return }
 
-        var frame = FrameUniforms(
-            viewProjection: simd_float4x4(converting: camera.viewProjection(aspect: aspect)),
-            lightDirection: SIMD3<Float>(0.35, -0.5, 0.8),
-            cameraPosition: camera.position.float,
-            viewportSize: drawablePixels,
-            clipZ: Float(clipZ ?? 0),
-            useClip: clipZ == nil ? 0 : 1
-        )
+        var frame = shadowFrame
+        if shadowTexture == nil || !style.shadows { frame.useShadows = 0 }
         enc.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
         enc.setFragmentBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 1)
         enc.setFrontFacing(.counterClockwise)
         enc.setCullMode(.none)
+        enc.setFragmentTexture(frame.useShadows > 0.5 ? shadowTexture : dummyShadowTexture(), index: 1)
 
         func meshFor(_ id: EntityID) -> GPUMesh? { previewMeshes[id] ?? meshes[id] }
         let drawIDs = meshOrder + previewMeshes.keys.filter { meshes[$0] == nil }
@@ -434,20 +526,28 @@ public final class Renderer: NSObject, MTKViewDelegate {
         func hidden(_ part: GPUPart) -> Bool {
             part.entityKind == 1 && ((part.slot == 3 && !style.showGlass) || ((part.slot == 4 || part.slot == 6) && !style.showDoors))
         }
+        let mode = style.mode
         func drawPart(_ m: GPUMesh, _ part: GPUPart, selected: Bool) {
             guard let vb = m.vertices else { return }
-            let textured = style.textures && (part.material?.hasTexture ?? false)
-            let front = selected ? style.selectedFace : part.color
-            let back = selected ? style.selectedFace : SIMD4(part.color.x * 0.8, part.color.y * 0.82, part.color.z * 0.88, part.color.w)
+            let textured = style.textures && (part.material?.hasTexture ?? false) && mode != .monochrome && mode != .hiddenLine && mode != .xray
+            var base = part.color
+            switch mode {
+            case .monochrome: base = SIMD4(style.faceFront.x, style.faceFront.y, style.faceFront.z, part.color.w)
+            case .hiddenLine: base = SIMD4(1, 1, 1, 1)
+            case .xray: base = SIMD4(part.color.x, part.color.y, part.color.z, min(part.color.w, 0.28))
+            default: break
+            }
+            let front = selected ? style.selectedFace : base
+            let back = selected ? style.selectedFace : (mode == .hiddenLine ? base : SIMD4(base.x * 0.8, base.y * 0.82, base.z * 0.88, base.w))
             var obj = ObjectUniforms(model: m.model, normalMatrix: m.normalMatrix, color: front, backColor: back,
-                                     texture: SIMD4(Float(part.material?.scale ?? 1000), textured ? 1 : 0, 0, 0))
+                                     texture: SIMD4(Float(part.material?.scale ?? 1000), textured ? 1 : 0, mode == .hiddenLine ? 1 : 0, 0))
             enc.setVertexBuffer(vb, offset: 0, index: 0)
             enc.setVertexBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
             enc.setFragmentBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
             enc.setFragmentTexture(textured ? (part.material.flatMap { texture(for: $0) } ?? fallbackTexture()) : fallbackTexture(), index: 0)
             enc.drawIndexedPrimitives(type: .triangle, indexCount: part.count, indexType: .uint32, indexBuffer: part.indices, indexBufferOffset: 0)
         }
-        for id in drawIDs {
+        for id in drawIDs where mode.drawsFaces {
             guard let m = meshFor(id), let vb = m.vertices, let ib = m.indices, m.indexCount > 0 else { continue }
             let selected = selectedEntities.contains(id)
             if m.parts.isEmpty {
@@ -464,7 +564,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
                 continue
             }
             for part in m.parts where !hidden(part) {
-                if part.color.w < 0.999 && !selected { translucent.append((m, part, selected)); continue }
+                if (part.color.w < 0.999 || mode == .xray) && !selected { translucent.append((m, part, selected)); continue }
                 drawPart(m, part, selected: selected)
             }
         }
@@ -517,7 +617,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
         enc.setRenderPipelineState(edgePipeline)
         enc.setDepthStencilState(depthReadOnly)
         enc.setDepthBias(0, slopeScale: 0, clamp: 0)
-        for id in drawIDs {
+        for id in drawIDs where mode.drawsEdges {
             guard let m = meshFor(id), let eb = m.edgeVertices, m.edgeVertexCount > 0 else { continue }
             let color = selectedEntities.contains(id) ? style.selectedEdge : style.edge
             var obj = ObjectUniforms(model: m.model, normalMatrix: m.normalMatrix, color: color, backColor: color)

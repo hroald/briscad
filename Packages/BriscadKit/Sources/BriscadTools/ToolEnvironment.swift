@@ -8,7 +8,7 @@ import Observation
 import simd
 
 public enum ToolID: String, CaseIterable, Sendable, Identifiable {
-    case select, orbit, line, rectangle, pushPull, move, rotate, eraser, paint, tape, wall, door, window, stair, cabinet, calibrate, sketch, eyeLevel, railing
+    case select, orbit, line, rectangle, pushPull, move, rotate, eraser, paint, tape, wall, door, window, stair, cabinet, calibrate, sketch, eyeLevel, railing, sectionPlane
     public var id: String { rawValue }
 
     public var title: String {
@@ -32,13 +32,14 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .sketch: "Skisse"
         case .eyeLevel: "Øyehøyde"
         case .railing: "Rekkverk"
+        case .sectionPlane: "Snittplan"
         }
     }
 
     /// Tools that create geometry or objects (top toolbar).
     public static let creationTools: [ToolID] = [.line, .rectangle, .pushPull, .wall, .door, .window, .stair, .railing, .cabinet, .sketch, .calibrate]
     /// Navigation, measuring and editing tools (side bar).
-    public static let sidebarTools: [ToolID] = [.select, .orbit, .eyeLevel, .tape, .move, .rotate, .eraser, .paint]
+    public static let sidebarTools: [ToolID] = [.select, .orbit, .eyeLevel, .tape, .sectionPlane, .move, .rotate, .eraser, .paint]
 
     /// One-line description with the shortcut, for tooltips.
     public var help: String {
@@ -64,6 +65,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .sketch: text = "Skisse med automatiske betingelser; skriv inn lengder, og veggene følger skissen."
         case .eyeLevel: text = "Klikk der en person står (dra for synsretning) for å se modellen i øyehøyde."
         case .railing: text = "Tegn et rekkverk punkt for punkt; høyde, utfylling og plassering i valglinjen."
+        case .sectionPlane: text = "Klikk en flate for å snitte modellen der; alt-klikk snur, skriv en avstand for å flytte snittet, Esc fjerner det."
         }
         return "\(title) (\(key)). \(text)"
     }
@@ -89,6 +91,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .sketch: "s"
         case .eyeLevel: "h"
         case .railing: "ø"
+        case .sectionPlane: "z"
         }
     }
 
@@ -118,6 +121,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .sketch: SketchTool()
         case .eyeLevel: EyeLevelTool()
         case .railing: RailingTool()
+        case .sectionPlane: SectionPlaneTool()
         }
     }
 }
@@ -206,6 +210,8 @@ public final class ToolEnvironment {
     public var showTextures = true
     public var showGlass = true
     public var showDoors = true
+    /// Section plane: geometry on the normal's side of the plane through `point` is cut away.
+    public var sectionPlane: SectionPlane?
     /// Rule failures as badges pinned in the viewport.
     public var showBadges = true
     /// Result the user picked in the problems list; the viewport highlights its badge.
@@ -358,5 +364,15 @@ public final class ToolEnvironment {
         if snap.kind != .free, snap.kind != .ground, snap.kind != .onPlane {
             o.points.append(RenderOverlay.Point(snap.point, color: c, size: 9))
         }
+    }
+}
+
+/// A section through the model: everything on the normal's side of the plane is hidden.
+public struct SectionPlane: Sendable, Equatable {
+    public var point: Vec3
+    public var normal: Vec3
+    public init(point: Vec3, normal: Vec3) {
+        self.point = point
+        self.normal = normal.normalized
     }
 }

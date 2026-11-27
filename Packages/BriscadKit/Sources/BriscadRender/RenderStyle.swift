@@ -24,6 +24,27 @@ public struct RenderStyle: Sendable, Equatable {
     public var showGlass = true
     /// Show door leaves.
     public var showDoors = true
+    /// How faces and edges are drawn.
+    public var mode: Mode = .shadedWithEdges
+    /// Sun shadows (shadow map from the light direction).
+    public var shadows = false
+
+    public enum Mode: String, Sendable, CaseIterable, Identifiable {
+        case shadedWithEdges, shaded, hiddenLine, wireframe, xray, monochrome
+        public var id: String { rawValue }
+        public var title: String {
+            switch self {
+            case .shadedWithEdges: "Skyggelagt med kanter"
+            case .shaded: "Skyggelagt"
+            case .hiddenLine: "Skjulte linjer"
+            case .wireframe: "Trådmodell"
+            case .xray: "Røntgen"
+            case .monochrome: "Monokrom"
+            }
+        }
+        var drawsFaces: Bool { self != .wireframe }
+        var drawsEdges: Bool { self != .shaded }
+    }
 
     public init() {}
 }

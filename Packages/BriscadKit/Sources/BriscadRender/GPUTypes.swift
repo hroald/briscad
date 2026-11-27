@@ -9,6 +9,12 @@ struct FrameUniforms {
     var viewportSize: SIMD2<Float>
     var clipZ: Float
     var useClip: Float
+    /// Section plane (nx, ny, nz, d): geometry where dot(n, p) + d > 0 is cut away.
+    var sectionPlane: SIMD4<Float> = .zero
+    var useSection: Float = 0
+    var useShadows: Float = 0
+    var pad: SIMD2<Float> = .zero
+    var lightViewProjection: simd_float4x4 = matrix_identity_float4x4
 }
 
 struct ObjectUniforms {
@@ -16,7 +22,7 @@ struct ObjectUniforms {
     var normalMatrix: simd_float4x4
     var color: SIMD4<Float>
     var backColor: SIMD4<Float>
-    /// x: mm per texture tile, y: 1 = sample the texture (triplanar), z/w unused.
+    /// x: mm per texture tile, y: 1 = sample the texture (triplanar), z: 1 = unlit (flat), w unused.
     var texture: SIMD4<Float> = SIMD4(1000, 0, 0, 0)
 }
 

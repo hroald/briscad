@@ -117,6 +117,19 @@ public enum Picker {
         return Ray(origin: ray.point(at: t + 0.01), direction: ray.direction)
     }
 
+    /// World normal of the triangle a ray hits on an entity's own mesh.
+    public static func hitNormal(_ id: EntityID, model: Model, ray: Ray) -> Vec3? {
+        guard let e = model[id], let mesh = e.localMesh() else { return nil }
+        let world = model.worldTransform(of: id)
+        let local = world.inverse.apply(to: ray)
+        guard let hit = mesh.intersect(local) else { return nil }
+        let i = hit.triangle * 3
+        let a = mesh.positions[Int(mesh.indices[i])], b = mesh.positions[Int(mesh.indices[i + 1])], c = mesh.positions[Int(mesh.indices[i + 2])]
+        let n = (b - a).cross(c - a)
+        guard !n.isZeroLength else { return nil }
+        return world.apply(toNormal: n.normalized).normalized
+    }
+
     /// Material slot of the triangle a ray hits on an entity's own mesh (0 if none).
     public static func hitSlot(_ id: EntityID, model: Model, ray: Ray) -> Int {
         guard let e = model[id], let mesh = e.localMesh() else { return 0 }

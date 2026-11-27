@@ -6,6 +6,7 @@ import BriscadModel
 import BriscadReports
 import BriscadTools
 import PDFKit
+import BriscadRender
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -78,6 +79,15 @@ struct BriscadApp: App {
                     .keyboardShortcut("d", modifiers: [.command, .shift])
                 Button("Avviksmerker") { focusedEnvironment.map { $0.showBadges.toggle() } }
                     .keyboardShortcut("p", modifiers: [.command, .shift])
+                Button("Skygger") { focusedEnvironment.map { $0.style.shadows.toggle() } }
+                    .keyboardShortcut("s", modifiers: [.command, .shift])
+                Menu("Stil") {
+                    ForEach(RenderStyle.Mode.allCases) { m in
+                        Button(m.title) { focusedEnvironment?.style.mode = m }
+                    }
+                }
+                Button("Fjern snittplan") { focusedEnvironment?.sectionPlane = nil }
+                    .disabled(focusedEnvironment?.sectionPlane == nil)
                 Menu("Verktøy") {
                     ForEach(ToolID.allCases) { tool in
                         Button(tool.title) { focusedEnvironment?.setTool(tool) }

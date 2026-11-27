@@ -21,6 +21,8 @@ struct ContentView: View {
         let environment = ProcessInfo.processInfo.environment
         if let v = environment["BRISCAD_INTERIOR"] { env.interiorView = v != "0" }
         if let v = environment["BRISCAD_LABELS"] { env.showRoomLabels = v != "0" }
+        if let v = environment["BRISCAD_STYLE"], let m = RenderStyle.Mode(rawValue: v) { env.style.mode = m }
+        if environment["BRISCAD_SHADOWS"] == "1" { env.style.shadows = true }
         // BRISCAD_CAMERA="ex,ey,ez,tx,ty,tz" stands the camera at a point looking at a target.
         if let v = environment["BRISCAD_CAMERA"] {
             let n = v.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
@@ -69,7 +71,10 @@ struct ContentView: View {
                     clipZ: env.clipZ,
                     textures: env.showTextures,
                     showGlass: env.showGlass,
-                    showDoors: env.showDoors
+                    showDoors: env.showDoors,
+                    renderMode: env.style.mode,
+                    shadows: env.style.shadows,
+                    sectionPlane: env.sectionPlane
                 )
                 .overlay { RoomLabelsOverlay(env: env, rooms: analysis.rooms, results: analysis.results) }
                 .overlay(alignment: .topLeading) { RuleBadgeLayer(env: env, results: analysis.results) }
@@ -128,6 +133,7 @@ struct ContentView: View {
         case .sketch: "pencil.and.ruler"
         case .eyeLevel: "figure.stand"
         case .railing: "rectangle.split.3x1.fill"
+        case .sectionPlane: "scissors"
         }
     }
 }
@@ -194,6 +200,22 @@ private struct SideToolbar: View {
             sideButton("Teksturer", icon: "paintpalette", help: "Vis materialteksturer (⇧⌘T); av gir flate farger.", active: env.showTextures) { env.showTextures.toggle() }
             sideButton("Glass", icon: "window.casement", help: "Vis glass i vinduer (⇧⌘G).", active: env.showGlass) { env.showGlass.toggle() }
             sideButton("Dører", icon: "door.left.hand.closed", help: "Vis dørblad (⇧⌘D).", active: env.showDoors) { env.showDoors.toggle() }
+            sideButton("Skygger", icon: "sun.max", help: "Skygger fra sola (⇧⌘S).", active: env.style.shadows) { env.style.shadows.toggle() }
+            Menu {
+                ForEach(RenderStyle.Mode.allCases) { m in
+                    Button { env.style.mode = m } label: { if env.style.mode == m { Label(m.title, systemImage: "checkmark") } else { Text(m.title) } }
+                }
+                if env.sectionPlane != nil {
+                    Divider()
+                    Button("Fjern snittplan") { env.sectionPlane = nil }
+                }
+            } label: {
+                Image(systemName: "cube.transparent").font(.system(size: 15)).frame(width: 32, height: 28)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .frame(width: 32, height: 28)
+            .help("Visningsstil: skyggelagt, skjulte linjer, trådmodell, røntgen, monokrom.")
             sideButton("Avvik", icon: "exclamationmark.triangle", help: "Vis avvik fra TEK17 og anbefalinger som merker i modellen (⇧⌘P).", active: env.showBadges) { env.showBadges.toggle() }
             Divider().padding(.vertical, 4)
             sideButton("Vis alt", icon: "arrow.up.left.and.arrow.down.right", help: "Vis hele modellen.", active: false) { editor.frameAllRequest += 1 }

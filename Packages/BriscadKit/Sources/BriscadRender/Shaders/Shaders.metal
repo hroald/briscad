@@ -8,7 +8,18 @@ struct FrameUniforms {
     float2 viewportSize;     // drawable pixels
     float clipZ;             // world height above which geometry is hidden
     float useClip;           // 1 = clipping on
+    float4 sectionPlane;     // cut away where dot(n, p) + d > 0
+    float useSection;
+    float useShadows;
+    float2 pad;
+    float4x4 lightViewProjection;
 };
+
+static inline bool cutAway(constant FrameUniforms &frame, float3 p) {
+    if (frame.useClip > 0.5 && p.z > frame.clipZ) return true;
+    if (frame.useSection > 0.5 && dot(frame.sectionPlane.xyz, p) + frame.sectionPlane.w > 0.0) return true;
+    return false;
+}
 
 struct ObjectUniforms {
     float4x4 model;
@@ -46,11 +57,31 @@ fragment float4 mesh_fragment(MeshVertexOut in [[stage_in]],
                               bool isFront [[front_facing]],
                               constant FrameUniforms &frame [[buffer(1)]],
                               constant ObjectUniforms &object [[buffer(2)]],
-                              texture2d<float> tex [[texture(0)]]) {
-    if (frame.useClip > 0.5 && in.worldPosition.z > frame.clipZ) discard_fragment();
+                              texture2d<float> tex [[texture(0)]],
+                              depth2d<float> shadowMap [[texture(1)]]) {
+    if (cutAway(frame, in.worldPosition)) discard_fragment();
+    float4 base0 = isFront ? object.color : object.backColor;
+    if (object.texture.z > 0.5) return base0;     // unlit (hidden-line faces)
     float3 n = isFront ? in.worldNormal : -in.worldNormal;
     float3 l = normalize(frame.lightDirection);
     float diffuse = max(dot(n, l), 0.0);
+    if (frame.useShadows > 0.5 && diffuse > 0.0) {
+        float4 lp = frame.lightViewProjection * float4(in.worldPosition, 1.0);
+        float3 ndc = lp.xyz / lp.w;
+        float2 uv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+        if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
+            constexpr sampler ss(coord::normalized, filter::linear, compare_func::less_equal, address::clamp_to_edge);
+            float bias = 0.0015 + 0.003 * (1.0 - diffuse);
+            float lit = 0.0;
+            float2 texel = 1.0 / float2(shadowMap.get_width(), shadowMap.get_height());
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    lit += shadowMap.sample_compare(ss, uv + float2(dx, dy) * texel, ndc.z - bias);
+                }
+            }
+            diffuse *= lit / 9.0;
+        }
+    }
     float fill = max(dot(n, -l), 0.0) * 0.25;
     float ambient = 0.42;
     float shade = ambient + 0.55 * diffuse + fill;
@@ -76,7 +107,7 @@ fragment float4 mesh_fragment(MeshVertexOut in [[stage_in]],
 fragment float4 flat_fragment(MeshVertexOut in [[stage_in]],
                               constant FrameUniforms &frame [[buffer(1)]],
                               constant ObjectUniforms &object [[buffer(2)]]) {
-    if (frame.useClip > 0.5 && in.worldPosition.z > frame.clipZ) discard_fragment();
+    if (cutAway(frame, in.worldPosition)) discard_fragment();
     return object.color;
 }
 
@@ -90,7 +121,7 @@ struct LineVertexIn {
 struct LineVertexOut {
     float4 position [[position]];
     float4 color;
-    float worldZ;
+    float3 worldPos;
     float clipped;   // 1 = subject to the clip plane
 };
 
@@ -100,14 +131,14 @@ vertex LineVertexOut line_vertex(LineVertexIn in [[stage_in]],
     LineVertexOut out;
     out.position = frame.viewProjection * object.model * float4(in.position, 1.0);
     out.color = in.color * object.color;
-    out.worldZ = 0.0;
+    out.worldPos = float3(0.0);
     out.clipped = 0.0;
     return out;
 }
 
 fragment float4 line_fragment(LineVertexOut in [[stage_in]],
                               constant FrameUniforms &frame [[buffer(1)]]) {
-    if (in.clipped > 0.5 && frame.useClip > 0.5 && in.worldZ > frame.clipZ) discard_fragment();
+    if (in.clipped > 0.5 && cutAway(frame, in.worldPos)) discard_fragment();
     return in.color;
 }
 
@@ -119,7 +150,7 @@ vertex LineVertexOut edge_vertex(MeshVertexIn in [[stage_in]],
     float4 world = object.model * float4(in.position, 1.0);
     out.position = frame.viewProjection * world;
     out.color = object.color;
-    out.worldZ = world.z;
+    out.worldPos = world.xyz;
     out.clipped = 1.0;
     return out;
 }
@@ -154,7 +185,7 @@ vertex LineVertexOut thick_vertex(ThickVertexIn in [[stage_in]],
     LineVertexOut out;
     out.position = base;
     out.color = in.color;
-    out.worldZ = 0.0;
+    out.worldPos = float3(0.0);
     out.clipped = 0.0;
     return out;
 }
@@ -201,7 +232,7 @@ struct TexVertexIn {
 struct TexVertexOut {
     float4 position [[position]];
     float2 uv;
-    float worldZ;
+    float3 worldPos;
 };
 
 vertex TexVertexOut tex_vertex(TexVertexIn in [[stage_in]],
@@ -211,7 +242,7 @@ vertex TexVertexOut tex_vertex(TexVertexIn in [[stage_in]],
     float4 world = object.model * float4(in.position, 1.0);
     out.position = frame.viewProjection * world;
     out.uv = in.uv;
-    out.worldZ = world.z;
+    out.worldPos = world.xyz;
     return out;
 }
 
@@ -219,8 +250,30 @@ fragment float4 tex_fragment(TexVertexOut in [[stage_in]],
                              constant FrameUniforms &frame [[buffer(1)]],
                              constant ObjectUniforms &object [[buffer(2)]],
                              texture2d<float> tex [[texture(0)]]) {
-    if (frame.useClip > 0.5 && in.worldZ > frame.clipZ) discard_fragment();
+    if (cutAway(frame, in.worldPos)) discard_fragment();
     constexpr sampler s(filter::linear, address::clamp_to_edge, mip_filter::linear);
     float4 c = tex.sample(s, in.uv);
     return float4(c.rgb, c.a * object.color.a);
+}
+
+// ---- Shadow map: depth from the sun ----
+
+struct ShadowOut {
+    float4 position [[position]];
+    float3 worldPosition;
+};
+
+vertex ShadowOut shadow_vertex(MeshVertexIn in [[stage_in]],
+                               constant FrameUniforms &frame [[buffer(1)]],
+                               constant ObjectUniforms &object [[buffer(2)]]) {
+    ShadowOut out;
+    float4 world = object.model * float4(in.position, 1.0);
+    out.position = frame.lightViewProjection * world;
+    out.worldPosition = world.xyz;
+    return out;
+}
+
+fragment void shadow_fragment(ShadowOut in [[stage_in]], constant FrameUniforms &frame [[buffer(1)]]) {
+    // Geometry cut away by the interior view or a section plane casts no shadow.
+    if (cutAway(frame, in.worldPosition)) discard_fragment();
 }

@@ -23,6 +23,9 @@ struct ViewportView: NSViewRepresentable {
     var textures = true
     var showGlass = true
     var showDoors = true
+    var renderMode: RenderStyle.Mode = .shadedWithEdges
+    var shadows = false
+    var sectionPlane: SectionPlane?
 
     func makeCoordinator() -> Coordinator { Coordinator(env: env, editor: editor) }
 
@@ -59,6 +62,9 @@ struct ViewportView: NSViewRepresentable {
         renderer.style.textures = textures
         renderer.style.showGlass = showGlass
         renderer.style.showDoors = showDoors
+        renderer.style.mode = renderMode
+        renderer.style.shadows = shadows
+        renderer.sectionPlane = sectionPlane.map { (point: $0.point, normal: $0.normal) }
         renderer.camera.isPerspective = isPerspective
         renderer.prepare(model: model, generation: generation)
         let bounds = model.bounds
