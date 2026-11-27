@@ -16,9 +16,28 @@ public struct RoofSpec: Codable, Sendable, Equatable, Hashable {
     public var pitch: Double
     public var overhang: Double
     public var thickness: Double
+    /// One eave carried further out over part of the length (a roof over a terrace).
+    public var eaveExtension: EaveExtension?
+
+    public struct EaveExtension: Codable, Sendable, Equatable, Hashable {
+        /// 0 = the eave on the low side across the ridge (south when the ridge runs along x), 1 = the other.
+        public var side: Int
+        /// Range along the ridge, measured from the rectangle's origin.
+        public var from: Double
+        public var to: Double
+        /// Extra depth beyond the normal overhang.
+        public var extra: Double
+        public init(side: Int, from: Double, to: Double, extra: Double) {
+            self.side = side
+            self.from = from
+            self.to = to
+            self.extra = extra
+        }
+    }
 
     public init(origin: Vec2, size: Vec2, ridgeAlongX: Bool = true, eaveHeight: Double, baseZ: Double = 0,
-                pitch: Double = 30, overhang: Double = 500, thickness: Double = 300) {
+                pitch: Double = 30, overhang: Double = 500, thickness: Double = 300, eaveExtension: EaveExtension? = nil) {
+        self.eaveExtension = eaveExtension
         self.origin = origin
         self.size = size
         self.ridgeAlongX = ridgeAlongX
@@ -59,12 +78,24 @@ public enum RoofGenerator {
         }
         func z(_ u: Double) -> Double { spec.baseZ + spec.eaveHeight + (spec.halfSpan - abs(u - spec.halfSpan)) * s }
         let v0 = -o, v1 = len + o
-        // Each slope: a slab from the eave (u = -o or span + o) to the ridge (u = halfSpan).
+        // Each slope: a slab from the eave (u = -o or span + o) to the ridge (u = halfSpan),
+        // in pieces along the ridge where one eave is carried further out.
+        var pieces: [(side: Int, va: Double, vb: Double, overhang: Double)] = []
         for side in [0, 1] {
-            let uEave = side == 0 ? -o : span + o
+            if let e = spec.eaveExtension, e.side == side, e.to > e.from {
+                let a = max(v0, min(e.from, v1)), b = max(v0, min(e.to, v1))
+                if a > v0 { pieces.append((side, v0, a, o)) }
+                pieces.append((side, a, b, o + e.extra))
+                if b < v1 { pieces.append((side, b, v1, o)) }
+            } else {
+                pieces.append((side, v0, v1, o))
+            }
+        }
+        for (side, va, vb, oh) in pieces {
+            let uEave = side == 0 ? -oh : span + oh
             let uRidge = spec.halfSpan
-            let eave0 = xy(uEave, v0), eave1 = xy(uEave, v1), ridge0 = xy(uRidge, v0), ridge1 = xy(uRidge, v1)
-            let zE = z(uEave), zR = z(uRidge)
+            let eave0 = xy(uEave, va), eave1 = xy(uEave, vb), ridge0 = xy(uRidge, va), ridge1 = xy(uRidge, vb)
+            let zE = spec.baseZ + spec.eaveHeight - oh * s, zR = z(uRidge)
             // Thickness measured vertically (simple and good enough for a model).
             let bottom = [Vec3(eave0.x, eave0.y, zE), Vec3(eave1.x, eave1.y, zE), Vec3(ridge1.x, ridge1.y, zR), Vec3(ridge0.x, ridge0.y, zR)]
             let top = bottom.map { Vec3($0.x, $0.y, $0.z + t) }

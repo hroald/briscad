@@ -44,17 +44,35 @@ Updated 2026-11-27 (overnight session). All items below are built, tested and co
 - Room detection and TEK17 evaluation memoised per document change (was recomputed on
   every mouse move; the facts builder itself went from ~860 ms to ~50 ms on the house).
 
+## Reference house fidelity (2026-11-27 reassessment)
+
+The house in `briscadctl house` is transcribed from the architect's vector PDFs with
+`Tools/pdfvec` (CoreGraphics scanner + mm converters), not from pixels or dimension
+strings. Measured: floors at 0 / 2670 / 5120, walls 2370 / 2300 / knee 1445 outside and
+1560 inside, roof underside rising 2073 over 4500 (24.7°, although the section says 30°),
+500 overhang and the south slope carried 2 m over the terrace east of x = 3400. Ground
+floor windows 800 × 1400 with the sill at 870, bath windows 800 × 1300 at 900, the second
+floor's glass corner and west windows floor to ceiling, east window 1000 × 2000 from the
+floor, loft gable glazing in three panes per gable with a post at the ridge. Stair 1→2 is a
+1000 wide winder (north along x 8800–9800, left turn, west along the north wall to 6800;
+15 risers); stair 2→3 a 650 wide winder from x ≈ 8860 east, turning north along the
+bedroom wall to y = 3500 (14 risers). Room areas agree with the drawing labels within
+0.3 m². Known deviations: the glass corner's post is 250 instead of 100 (openings cannot
+cross a mitre), the future bedroom wall is only dashed on the drawing and not modelled,
+balanced winders are drawn as three equal winders, window transoms are not modelled.
+
 ## Not yet
 
 - Vector PDF underlay import; sketch arcs/circles and dragging sketch points.
 - Cabinet-run elevations with codes (sections cover the geometry).
-- SKP and IFC export; spiral stairs; openings that cross a wall corner.
+- SKP and IFC export; spiral stairs; openings that cross a wall corner; balanced winders;
+  window transoms/mullions as geometry.
 - Materials with textures; shadows; styles beyond shaded-with-edges.
 - Notarisation and an updater.
 
 ## Verification
 
-- `swift test` in `Packages/BriscadKit`: 125 tests across 29 suites, including fuzz tests
+- `swift test` in `Packages/BriscadKit`: 126 tests across 30 suites, including fuzz tests
   of the sketch kernel.
 - `briscadctl rooms/plan/report/cutlist` on the reference house produce the expected
   rooms, areas, drawings and reports (PDFs rendered and inspected).

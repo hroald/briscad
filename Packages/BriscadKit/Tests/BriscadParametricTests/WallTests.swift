@@ -194,3 +194,44 @@ import Testing
         #expect(edges.count == 4)
     }
 }
+
+@Suite struct WallTriangulationTests {
+    /// No face triangle may cover an opening: the west wall of the reference house's second
+    /// floor (a door and two full-height windows) once rendered with half a window filled.
+    @Test func faceTrianglesStayOutOfOpenings() {
+        let W = 13800.0, D = 8000.0, c = 125.0
+        var spec = WallSpec(points: [Vec2(c, c), Vec2(W - c, c), Vec2(W - c, D - c), Vec2(c, D - c)], closed: true,
+                            thickness: 250, height: 2300, baseZ: 2670, isExterior: true)
+        spec.openings = [
+            WallOpening(kind: .window, segment: 0, offset: 251 - c, width: 1649, height: 2300, sill: 0),
+            WallOpening(kind: .window, segment: 0, offset: 1900 - c, width: 1200, height: 2300, sill: 0),
+            WallOpening(kind: .door, segment: 0, offset: 4455 - c, width: 2500, height: 2300, sill: 0),
+            WallOpening(kind: .window, segment: 0, offset: 7500 - c, width: 800, height: 1300, sill: 900),
+            WallOpening(kind: .window, segment: 1, offset: 4050 - c, width: 1000, height: 2000, sill: 0),
+            WallOpening(kind: .door, segment: 3, offset: 2950 - c, width: 1000, height: 2300, sill: 0),
+            WallOpening(kind: .window, segment: 3, offset: 4053 - c, width: 2200, height: 2300, sill: 0),
+            WallOpening(kind: .window, segment: 3, offset: 6253 - c, width: 1496, height: 2300, sill: 0),
+        ]
+        let out = WallGenerator.generate(spec)
+        let mesh = out.mesh
+        var covered = 0
+        for (_, pts) in out.openingOutlines {
+            // Opening polygon in (along, z) of its own plane; test every triangle centroid near that plane.
+            let a = pts[0], b = pts[1]
+            let dir = (Vec2(b.x, b.y) - Vec2(a.x, a.y)).normalized
+            let n = dir.perpendicular
+            func uv(_ p: Vec3) -> Vec2 { Vec2((Vec2(p.x, p.y) - Vec2(a.x, a.y)).dot(dir), p.z) }
+            let poly = Polygon2(outer: pts.map(uv)).normalized()
+            var i = 0
+            while i + 2 < mesh.indices.count {
+                let p0 = mesh.positions[Int(mesh.indices[i])], p1 = mesh.positions[Int(mesh.indices[i + 1])], p2 = mesh.positions[Int(mesh.indices[i + 2])]
+                let cen = (p0 + p1 + p2) / 3
+                let off = (Vec2(cen.x, cen.y) - Vec2(a.x, a.y)).dot(n)
+                // Only the wall's two faces (within the wall thickness) matter, not far-away segments.
+                if abs(off) <= 130, poly.contains(uv(cen)), poly.distanceToBoundary(uv(cen)) > 5 { covered += 1 }
+                i += 3
+            }
+        }
+        #expect(covered == 0)
+    }
+}

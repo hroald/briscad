@@ -42,24 +42,46 @@ public enum WallGenerator {
             let n = dir.perpendicular  // left normal
             let (oL, oR) = spec.faceOffsets
             let openings = spec.openings.filter { $0.segment == i }
+            // Openings must lie within both faces: at a mitred corner the inner face starts
+            // half a wall thickness (or more) along the segment, so openings are kept out of
+            // the mitre zone (crossing a corner is not supported yet).
+            let faceStart = max(0, (left[i] - ca).dot(dir), (right[i] - ca).dot(dir))
+            let faceEnd = min(len, (left[(i + 1) % left.count] - ca).dot(dir), (right[(i + 1) % right.count] - ca).dot(dir))
 
             // Openings as polygons on both faces, plus one reveal per outline edge.
             // Openings that reach the floor become notches in the face outline instead of holes.
             struct Cut { var l: [Vec3]; var r: [Vec3]; var s0: Double; var floor: Bool }
             var cuts: [Cut] = []
-            for o in openings {
+            // Openings that touch or overlap along the wall are pushed apart by a hair so the
+            // face outline never degenerates (two floor notches meeting would form a spike).
+            var usedRanges: [(Double, Double)] = []
+            for o in openings.sorted(by: { $0.offset < $1.offset }) {
                 let margin = 1.0
-                let w = min(o.width, len - 2 * margin)
+                let lo = faceStart + margin, hi = faceEnd - margin
+                var w = min(o.width, hi - lo)
                 guard w > 10 else { continue }
-                let s0 = min(max(o.offset, margin), len - margin - w)
+                var s0 = min(max(o.offset, lo), hi - w)
+                if let prevEnd = usedRanges.map(\.1).max(), s0 < prevEnd + 2 {
+                    s0 = prevEnd + 2
+                    w = min(w, hi - s0)
+                    guard w > 10 else { continue }
+                }
+                usedRanges.append((s0, s0 + w))
                 let floor = o.sill <= Tolerance.length
                 let zb = floor ? z0 : z0 + o.sill
-                // Keep the opening below the wall top along its whole width.
+                // Keep the opening below the wall top: rectangles are limited by the lowest
+                // top across their width, sloped shapes (following a roof) vertex by vertex.
                 let topAtOpening = min(spec.topHeight(segment: i, at: s0), spec.topHeight(segment: i, at: s0 + w),
                                        spec.topHeight(segment: i, at: s0 + w / 2))
-                let h = min(o.height, z0 + topAtOpening - 1 - zb)
+                let h: Double
+                if case .rectangle = o.shape { h = min(o.height, z0 + topAtOpening - 1 - zb) } else { h = o.height }
                 guard h > 10 else { continue }
-                let shape = o.shape.outline(width: w, height: h)
+                var shape = o.shape.outline(width: w, height: h)
+                for k in shape.indices {
+                    let limit = z0 + spec.topHeight(segment: i, at: s0 + shape[k].x) - 1 - zb
+                    shape[k].y = min(shape[k].y, limit)
+                }
+                guard shape.map(\.y).max() ?? 0 > 10 else { continue }
                 func point(_ q: Vec2, _ off: Double) -> Vec3 {
                     let c2 = ca + dir * (s0 + q.x) + n * off
                     return lift(c2, zb + q.y)

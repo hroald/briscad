@@ -80,19 +80,30 @@ func sampleModel() -> Model {
 /// 1.56 m knee walls under a 30° roof (eave 6.71 m). Origin at the outer south-west
 /// corner, x east, y north, mm.
 func houseModel() -> Model {
+    // Geometry transcribed from the architect's vector drawings (plans 1:100, section A, four
+    // facades). Model x runs east from the west outer face, y north from the south outer face.
+    // The drawings' own Y runs south from the north face: y = 8000 − Y.
     var model = Model()
     var b = TransactionBuilder.standalone(model)
 
-    let L1 = 0.0, L2 = 2700.0, L3 = 5150.0
+    let L1 = 0.0, L2 = 2670.0, L3 = 5120.0           // floor tops (section: 240+30 | 230+15)
     let W = 13800.0, D = 8000.0, T = 250.0
     let c = T / 2
     // Exterior centreline, counter-clockwise from the south-west corner. Segment 0 = south
     // (west→east), 1 = east (south→north), 2 = north (east→west), 3 = west (north→south).
-    // Offsets along a segment are measured from its start, i.e. chain position − 125.
+    // Offsets along a segment are measured from its start corner: chain position − 125.
     let outline = [Vec2(c, c), Vec2(W - c, c), Vec2(W - c, D - c), Vec2(c, D - c)]
     let inL = T, inR = W - T, inT = D - T   // inner faces: 250, 13550, 7750
     let o = 50.0                             // partitions overlap into the walls they meet
-    let tan30 = tan(30 * Double.pi / 180)
+    // Roof: the section draws the rafters rising 2073 over 4500 (24.7°) although it is
+    // labelled 30°; the facades and the gable glazing follow the drawn slope.
+    let slope = 2073.0 / 4500.0
+    let pitch = atan(slope) * 180 / .pi
+    let eave = 1445.0                        // roof underside at the outer face, above L3
+    let knee = eave + T * slope              // 1560 at the inner face ("156" in the section)
+    let frame = 50.0
+    /// Roof underside above L3 at the outer face, for a model y.
+    func roofZ(_ y: Double) -> Double { eave + min(y, D - y) * slope }
 
     func wall(_ name: String, _ pts: [Vec2], closed: Bool = false, t: Double = 100, h: Double, z: Double,
               exterior: Bool = false, openings: [WallOpening] = [], gables: [Int: WallSpec.Gable] = [:]) {
@@ -107,128 +118,184 @@ func houseModel() -> Model {
     func door(_ seg: Int, at chain: Double, w: Double, h: Double = 2100, hinge: WallOpening.Hinge = .left) -> WallOpening {
         WallOpening(kind: .door, segment: seg, offset: chain - c, width: w, height: h, sill: 0, hinge: hinge)
     }
-
-    // ---- 1. etasje ----
-    // South chain: 25 | 100 | 115 | 80 | 293 | 80 | 110 | 80 | 25 | 100 | 125 | 80 | 167 (heights 210 / 140).
-    // West chain from the south: 25 | 115 | 120 (140 high) | … . No openings north or east.
-    wall("Yttervegg 1. etg", outline, closed: true, t: T, h: 2400, z: L1, exterior: true, openings: [
-        door(0, at: 250, w: 1000),                          // inngangsdør, ytter gang
-        win(0, at: 2400, w: 800, h: 1400, sill: 600),       // sov 1
-        win(0, at: 6130, w: 800, h: 1400, sill: 600),       // sov 2
-        win(0, at: 8030, w: 800, h: 1400, sill: 600),       // stue
-        door(0, at: 9080, w: 1000),                         // terrassedør stue
-        win(0, at: 11330, w: 800, h: 1400, sill: 600),      // fremtidig sov
-        win(3, at: D - 2600, w: 1200, h: 1400, sill: 600),  // ytter gang, vestvegg (140–260 from south)
-    ])
-    // Rooms: ytter gang | sov | sov | stue | fremt. sov in front (370 deep), gang 130, vask/tek 230.
-    wall("Innervegg gang 1. etg", [Vec2(inL - o, 4000), Vec2(inR + o, 4000)], h: 2400, z: L1, openings: [
-        .door(segment: 0, offset: 500, width: 800),      // ytter gang → gang
-        .door(segment: 0, offset: 2700, width: 800),     // sov 1
-        .door(segment: 0, offset: 5170, width: 800),     // sov 2
-        .door(segment: 0, offset: 7300, width: 1600),    // stue, dobbel
-        .door(segment: 0, offset: 11000, width: 800),    // fremtidig sov
-    ])
-    for (i, x) in [1890.0, 4600, 7240, 11070].enumerated() {
-        wall("Skillevegg \(i + 1) 1. etg", [Vec2(x, inL - o), Vec2(x, 4000 + o)], h: 2400, z: L1)
+    /// Loft window under the roof slope between two model y positions on the east (seg 1) or
+    /// west (seg 3) gable; the top follows the rafters, with a peak where the ridge crosses.
+    func gableWin(_ seg: Int, y0: Double, y1: Double) -> WallOpening {
+        let sill = frame
+        let hA = roofZ(y0) - sill - frame, hB = roofZ(y1) - sill - frame
+        // Segment 1 runs south→north (left = y0 side); segment 3 runs north→south (left = y1 side).
+        let (left, right) = seg == 1 ? (hA, hB) : (hB, hA)
+        let chain = seg == 1 ? y0 : D - y1
+        let w = y1 - y0
+        let shape: OpeningShape
+        if y0 < D / 2 && y1 > D / 2 {
+            let peakFrom = seg == 1 ? (D / 2 - y0) / w : (y1 - D / 2) / w
+            shape = .gable(leftHeight: left, rightHeight: right, peak: peakFrom)
+        } else {
+            shape = .trapezoid(leftHeight: left, rightHeight: right)
+        }
+        return WallOpening(kind: .window, segment: seg, offset: chain - c, width: w,
+                           height: max(left, right, roofZ(D / 2) - sill - frame), sill: sill, shape: shape)
     }
-    wall("Innervegg vask/tek", [Vec2(inL - o, 5400), Vec2(6750 + o, 5400)], h: 2400, z: L1,
-         openings: [.door(segment: 0, offset: 2400, width: 800)])
-    wall("Trappevegg vest 1. etg", [Vec2(6750, 5400 - o), Vec2(6750, inT + o)], h: 2400, z: L1)
-    wall("Trappevegg øst 1. etg", [Vec2(9850, 5400 - o), Vec2(9850, inT + o)], h: 2400, z: L1)
-    wall("Badvegg 1. etg", [Vec2(10990, 4000 - o), Vec2(10990, inT + o)], h: 2400, z: L1,
-         openings: [.door(segment: 0, offset: 1650, width: 800)])
 
-    // ---- 2. etasje ----
-    // South chain: 190 | 120 | 135 | 250 | 55 | 80 | 244 | 80 | 226 (heights 230 / 230 / 230 / 130 / 130);
-    // the first two are the glass corner. West chain from the north: 25 | 270 | 100 (door) | 10 | 220 | 175.
-    // East chain from the north: 295 | 100 (200 high) | 405. North: no openings.
-    wall("Yttervegg 2. etg", outline, closed: true, t: T, h: 2300, z: L2, exterior: true, openings: [
-        win(0, at: 125, w: 1775, h: 2300, sill: 0),          // hjørnevindu sør, 0–190
-        win(0, at: 1900, w: 1200, h: 2300, sill: 0),         // 190–310
-        door(0, at: 4450, w: 2500, h: 2300),                 // terrassedør 250 × 230
+    // ---- 1. etasje (wall height 2370, slab 300 above) ----
+    // South facade: windows 800 × 1400 with the sill at 870; doors 1000 × 2100.
+    wall("Yttervegg 1. etg", outline, closed: true, t: T, h: L2 - L1 - 300, z: L1, exterior: true, openings: [
+        door(0, at: 252, w: 1000),                          // inngangsdør, ytter gang
+        win(0, at: 2401, w: 800, h: 1400, sill: 870),       // sov 1
+        win(0, at: 6131, w: 800, h: 1400, sill: 870),       // sov 2
+        win(0, at: 8031, w: 800, h: 1400, sill: 870),       // stue
+        door(0, at: 9081, w: 1000),                         // terrassedør stue
+        win(0, at: 11331, w: 800, h: 1400, sill: 870),      // fremtidig sov
+        win(3, at: 5650, w: 1200, h: 1400, sill: 870),      // ytter gang, vestvegg (5650–6850 from north)
+    ])
+    let h1 = L2 - L1 - 300
+    // Corridor wall (Y 3950–4050) across the whole width: five openings, the living room's a 2000 double door.
+    wall("Innervegg gang 1. etg", [Vec2(inL - o, 4000), Vec2(inR + o, 4000)], h: h1, z: L1, openings: [
+        .door(segment: 0, offset: 851 - inL + o, width: 900),     // ytter gang → hall
+        .door(segment: 0, offset: 3608 - inL + o, width: 900),    // sov 1
+        .door(segment: 0, offset: 6151 - inL + o, width: 900),    // sov 2
+        .door(segment: 0, offset: 8151 - inL + o, width: 2000),   // stue, dobbel
+    ])
+    // Front rooms: ytter gang (250-thick wall to sov 1) | sov 1 | sov 2 | stue + future bedroom (no wall drawn).
+    wall("Vegg ytter gang/sov 1", [Vec2(1925, inL - o), Vec2(1925, 4000 + o)], t: 250, h: h1, z: L1)
+    wall("Vegg sov 1/sov 2", [Vec2(4700, inL - o), Vec2(4700, 4000 + o)], h: h1, z: L1)
+    wall("Vegg sov 2/stue", [Vec2(7300, inL - o), Vec2(7300, 4000 + o)], h: h1, z: L1)
+    // Vask/tek south wall (Y 2545–2645) from the west wall to the stair, doors from the hall and the gang.
+    wall("Innervegg vask/tek", [Vec2(inL - o, 5405), Vec2(6745, 5405)], h: h1, z: L1, openings: [
+        .door(segment: 0, offset: 1711 - inL + o, width: 900),
+        .door(segment: 0, offset: 5101 - inL + o, width: 900),
+    ])
+    wall("Trappevegg vest 1. etg", [Vec2(6745, 5405 - o), Vec2(6745, inT + o)], h: h1, z: L1)
+    // Inner hall (X 250–2660) divided from the gang by a wall with a door (Y 2850–3750).
+    wall("Vegg hall/gang", [Vec2(2710, 4000 - o), Vec2(2710, 5405 + o)], h: h1, z: L1,
+         openings: [.door(segment: 0, offset: 250 + o, width: 900)])
+    // WC niche in the north-west corner of vask/tek (X 250–1150, Y 250–1175), open to the room.
+    wall("Nisjevegg vask/tek", [Vec2(1200, inT + o), Vec2(1200, inT - 925)], h: h1, z: L1)
+    // Stair east wall (X 9800–9900, Y 250–1350) and the shower nook south wall (Y 1250–1350).
+    wall("Trappevegg øst 1. etg", [Vec2(9850, inT + o), Vec2(9850, 6700 - o)], h: h1, z: L1)
+    wall("Nisjevegg dusj", [Vec2(9850 - o, 6700), Vec2(10850 + o, 6700)], h: h1, z: L1)
+    // Bath west wall (X 10800–10900) from the corridor wall to the north wall: bath door
+    // (Y 2201–3101) and a sliding door into the shower nook.
+    wall("Badvegg 1. etg", [Vec2(10850, 4000 - o), Vec2(10850, inT + o)], h: h1, z: L1, openings: [
+        .door(segment: 0, offset: 899 + o, width: 900),
+        .door(segment: 0, offset: 2800 + o, width: 800),
+    ])
+
+    // ---- 2. etasje (wall height 2300, slab 150 above) ----
+    let h2 = L3 - L2 - 150
+    wall("Yttervegg 2. etg", outline, closed: true, t: T, h: h2, z: L2, exterior: true, openings: [
+        // The glass corner: the drawings run the south pane from x = 100 and the west pane to
+        // 97 from the corner. Openings cannot cross the mitre yet, so both panes stop at the
+        // inner corner (a 250 post instead of 100) and keep their far edges.
+        win(0, at: 251, w: 1629, h: h2, sill: 0),            // hjørnevindu sør (100–1900), 40 mullion
+        win(0, at: 1920, w: 1180, h: h2, sill: 0),           // 1900–3100
+        door(0, at: 4455, w: 2500, h: h2),                   // terrassedør 2500 × 2300
         win(0, at: 7500, w: 800, h: 1300, sill: 900),        // bad
         win(0, at: 10740, w: 800, h: 1300, sill: 900),       // bad / garderobe
-        win(1, at: 4050, w: 1000, h: 2000, sill: 100),       // sov, østvegg (295–395 from north)
-        door(3, at: 2950, w: 1000, h: 2300),                 // kjøkkendør vest (295–395 from north)
-        win(3, at: 4050, w: 2200, h: 2300, sill: 0),         // 405–625 from north
-        win(3, at: 6250, w: 1750, h: 2300, sill: 0),         // 625–800: hjørnevindu vest
+        win(1, at: 4050, w: 1000, h: 2000, sill: 0),         // sov, østvegg (Y 2950–3950)
+        door(3, at: 2950, w: 1000, h: h2),                   // kjøkkendør vest (Y 2950–3950)
+        win(3, at: 4053, w: 2180, h: h2, sill: 0),           // Y 4053–6253, 40 mullion
+        win(3, at: 6273, w: 1476, h: h2, sill: 0),           // Y 6253–7903: hjørnevindu vest
     ])
-    // Chain south: 25 | 955 | 10 | 195 | 10 | 160 | 25 → stair/bad wall at 980–990, garderobe wall at 1185–1195.
-    wall("Innervegg stue/bad 2. etg", [Vec2(9850, inL - o), Vec2(9850, inT + o)], h: 2300, z: L2, openings: [
-        .door(segment: 0, offset: 2950, width: 800),     // bad
-        .door(segment: 0, offset: 5130, width: 800),     // sov
+    // Stair/bedroom wall (X 9800–9900) the full depth, bedroom door at Y 2101–3001.
+    wall("Innervegg trapp/sov 2. etg", [Vec2(9850, inL - o), Vec2(9850, inT + o)], h: h2, z: L2,
+         openings: [.door(segment: 0, offset: 4999 - inL + o, width: 900)])
+    // Bedroom south wall (Y 3945–4045): bath door (X 10750–11650) and wardrobe door (X 12350–13150).
+    wall("Innervegg sov 2. etg", [Vec2(9850 - o, 4005), Vec2(inR + o, 4005)], h: h2, z: L2, openings: [
+        .door(segment: 0, offset: 900 + o, width: 900),
+        .door(segment: 0, offset: 2500 + o, width: 800),
     ])
-    wall("Innervegg sov 2. etg", [Vec2(9850 - o, 4000), Vec2(inR + o, 4000)], h: 2300, z: L2,
-         openings: [.door(segment: 0, offset: 1100, width: 800)])   // garderobe fra sov
-    wall("Garderobevegg vest", [Vec2(11900, 1500 - o), Vec2(11900, 4000 + o)], h: 2300, z: L2)
-    wall("Garderobevegg sør", [Vec2(11900 - o, 1500), Vec2(inR + o, 1500)], h: 2300, z: L2)
+    wall("Garderobevegg vest", [Vec2(11900, 4005 + o), Vec2(11900, 1500 - o)], h: h2, z: L2)
+    wall("Garderobevegg sør", [Vec2(11900 - o, 1500), Vec2(inR + o, 1500)], h: h2, z: L2)
+    // Kitchen end wall by the stair well (X 6695–6795, Y 250–2647).
+    wall("Kjøkkenvegg øst", [Vec2(6745, inT + o), Vec2(6745, 5353)], h: h2, z: L2)
 
-    // ---- 3. etasje: knee walls 1560, gables east and west rising to the ridge at y = 4000 ----
-    let knee = 1560.0
-    let ridge = knee + 4000 * tan30                      // 3869 above the loft floor
+    // ---- 3. etasje: knee walls 1560 inside, gables east and west up to the ridge at y = 4000 ----
     let segLen = D - 2 * c                               // 7750 along the gable walls
-    func roofAt(fromCorner s: Double) -> Double { knee + min(s, D - s) * tan30 }   // s measured from an outer corner
-    let frame = 150.0, sill3 = 100.0
-    // West chain from the south: 175 | 220 | 10 | 100 | 270 | 25 → glazing 0–505 from the south.
-    // East chain from the south: 25 | 170 | 100 | 100 | 10 | 100 | 270 | 25 → glazing 195–505 from the south.
-    // South chain from the west: 190 | 120 | 1045 | 25 → glass 0–310 above the double-height stue.
+    let ridge = knee + segLen / 2 * slope                // wall apex, parallel to the rafters
     wall("Yttervegg 3. etg", outline, closed: true, t: T, h: knee, z: L3, exterior: true, openings: [
-        win(0, at: 125, w: 2975, h: knee - sill3 - 100, sill: sill3),
-        WallOpening(kind: .window, segment: 1, offset: 1950 - c, width: 3100,
-                    height: ridge - sill3 - frame, sill: sill3,
-                    shape: .gable(leftHeight: roofAt(fromCorner: 1950) - sill3 - frame,
-                                  rightHeight: roofAt(fromCorner: 5050) - sill3 - frame, peak: (4000 - 1950) / 3100)),
-        // West wall from the north: 295–405 (crosses the ridge), 405–625, 625–800.
-        WallOpening(kind: .window, segment: 3, offset: 2950 - c, width: 1100,
-                    height: ridge - sill3 - frame, sill: sill3,
-                    shape: .gable(leftHeight: roofAt(fromCorner: 2950) - sill3 - frame,
-                                  rightHeight: roofAt(fromCorner: 4050) - sill3 - frame, peak: (4000 - 2950) / 1100)),
-        WallOpening(kind: .window, segment: 3, offset: 4050 - c, width: 2200,
-                    height: roofAt(fromCorner: 4050) - sill3 - frame, sill: sill3,
-                    shape: .trapezoid(leftHeight: roofAt(fromCorner: 4050) - sill3 - frame,
-                                      rightHeight: roofAt(fromCorner: 6250) - sill3 - frame)),
-        WallOpening(kind: .window, segment: 3, offset: 6250 - c, width: 1750,
-                    height: roofAt(fromCorner: 6250) - sill3 - frame, sill: sill3,
-                    shape: .trapezoid(leftHeight: roofAt(fromCorner: 6250) - sill3 - frame,
-                                      rightHeight: knee - sill3 - frame)),
+        // South: the glass corner continues up to the eave (100–1900, 1900–3100).
+        win(0, at: 251, w: 1629, h: eave - 2 * frame, sill: frame),
+        win(0, at: 1920, w: 1180, h: eave - 2 * frame, sill: frame),
+        // East gable, from the south: 1950–2950 | 2950–3950 | post at the ridge | 4050–5050.
+        gableWin(1, y0: 1950, y1: 2930),
+        gableWin(1, y0: 2970, y1: 3950),
+        gableWin(1, y0: 4050, y1: 5050),
+        // West gable, from the north: 2951–3951 | post at the ridge | 4051–6251 | 6251–7901.
+        gableWin(3, y0: D - 3951, y1: D - 2951),
+        gableWin(3, y0: D - 6231, y1: D - 4051),
+        gableWin(3, y0: D - 7749, y1: D - 6271),
     ], gables: [
         1: .init(ridgeOffset: segLen / 2, ridgeHeight: ridge),
         3: .init(ridgeOffset: segLen / 2, ridgeHeight: ridge),
     ])
+    // The south slope continues 2 m over the terrace east of x = 3400 (section and south facade).
     b.insert(Entity(name: "Tak", content: .parametric(.roof(RoofSpec(
-        origin: Vec2(0, 0), size: Vec2(W, D), ridgeAlongX: true, eaveHeight: knee, baseZ: L3, pitch: 30, overhang: 500, thickness: 250)))))
+        origin: Vec2(0, 0), size: Vec2(W, D), ridgeAlongX: true, eaveHeight: eave, baseZ: L3, pitch: pitch,
+        overhang: 500, thickness: 250, eaveExtension: .init(side: 0, from: 3400, to: W, extra: 2000))))))
 
     // Floors. Ground slab in concrete; joist floors above with openings for the stair
     // wells and the double-height void over the living room (OPENT on the loft plan).
     let footprint = [Vec2(0, 0), Vec2(W, 0), Vec2(W, D), Vec2(0, D)]
     b.insert(Entity(name: "Gulv 1. etg", content: .parametric(.slab(SlabSpec(outline: footprint, thickness: 300, topZ: L1, construction: .concrete)))))
     b.insert(Entity(name: "Dekke 2. etg", content: .parametric(.slab(SlabSpec(outline: footprint, holes: [
-        [Vec2(6800, 5450), Vec2(9800, 5450), Vec2(9800, 7750), Vec2(6800, 7750)],          // trappeåpning 1.–2. etg
+        // Stair well 1→2: the upper flight along the north wall (X 6800–9800, Y 250–1250) and
+        // the headroom over the lower flight (X 8800–9800, Y 1250–1900).
+        [Vec2(6800, 7750), Vec2(9800, 7750), Vec2(9800, 6100), Vec2(8800, 6100), Vec2(8800, 6750), Vec2(6800, 6750)],
     ], thickness: 300, topZ: L2)))))
     b.insert(Entity(name: "Dekke 3. etg", content: .parametric(.slab(SlabSpec(outline: footprint, holes: [
-        [Vec2(3000, 1700), Vec2(7100, 1700), Vec2(7100, 6200), Vec2(3000, 6200)],          // opent over stue
-        [Vec2(9000, 900), Vec2(9800, 900), Vec2(9800, 3700), Vec2(9000, 3700)],            // trappeåpning 2.–3. etg
+        [Vec2(250, 1800), Vec2(6750, 1800), Vec2(6750, 6100), Vec2(250, 6100)],           // opent over stue (X 250–6750, Y 1900–6200)
+        [Vec2(8850, 250), Vec2(9800, 250), Vec2(9800, 3500), Vec2(8850, 3500)],           // trappeåpning 2.–3. etg (Y 4500–7750)
     ], thickness: 150, topZ: L3)))))
 
-    // Stairs. 1→2: L-shaped in the 3.0 × 2.3 m well (x 680–980, y 545–775), climbing north
-    // along the west side then east along the north wall; 15 risers of 180, going 280.
+    // Stairs. 1→2: 1000 wide, climbing north along the east side of the well (X 8800–9800),
+    // three winders in the north-east corner, then west along the north wall to x = 6800.
+    // 15 risers of 178, going 286 (2R + G = 642).
     b.insert(Entity(name: "Trapp 1.–2. etg", content: .parametric(.stair(StairSpec(
-        kind: .lShapedWinder, origin: Vec2(7700, 5450), direction: .pi / 2, turnsLeft: false, baseZ: L1, totalRise: L2 - L1,
-        width: 900, riserCount: 15, going: 280, firstFlightSteps: 4, handrailLeft: true, handrailRight: true)))))
-    // 2→3: straight bitrapp 800 wide along the bath wall (x 900–980), from y ≈ 40 northwards.
+        kind: .lShapedWinder, origin: Vec2(9800, 6750 - 4 * 286), direction: .pi / 2, turnsLeft: true, baseZ: L1, totalRise: L2 - L1,
+        width: 1000, riserCount: 15, going: 286, firstFlightSteps: 4, handrailLeft: true, handrailRight: false)))))
+    // 2→3: a 650 wide winder stair in the south-east corner of the living room: one step east
+    // from x ≈ 8860, winders about (9150, 900), then north along the bedroom wall to y = 3500.
+    // 14 risers of 175, going 289. Width and the missing handrail are the architect's.
     b.insert(Entity(name: "Trapp 2.–3. etg", content: .parametric(.stair(StairSpec(
-        kind: .straight, origin: Vec2(9800, 400), direction: .pi / 2, baseZ: L2, totalRise: L3 - L2,
-        width: 800, riserCount: 14, going: 254, handrailLeft: true, handrailRight: false)))))
+        kind: .lShapedWinder, origin: Vec2(9150 - 289, inL), direction: 0, turnsLeft: true, baseZ: L2, totalRise: L3 - L2,
+        width: 650, riserCount: 14, going: 289, firstFlightSteps: 1, handrailLeft: true, handrailRight: false)))))
+    // Shelves (HYLLER) along the loft stair, both floors.
+    b.insert(Entity(name: "Hyller 2. etg", transform: .translation(Vec3(8830, 1150, L2)), content: .box(size: Vec3(255, 2800, 2200))))
+    b.insert(Entity(name: "Hyller 3. etg", transform: .translation(Vec3(8830, 250, L3)), content: .box(size: Vec3(270, 3250, 1200))))
 
-    // Terraces (200 deep, from x = 390 to the east end) and the posts carrying the roof over them.
+    // Railings: around the stair well on the second floor, the void and the well on the loft.
+    func rail(_ name: String, from a: Vec2, to bb: Vec2, z: Double, h: Double = 1000) {
+        let d = bb - a
+        let len = d.length
+        b.insert(Entity(name: name, transform: .translation(Vec3(a.x, a.y, z)) * .rotation(angle: atan2(d.y, d.x), axis: .unitZ),
+                        content: .box(size: Vec3(len, 40, h))))
+    }
+    rail("Rekkverk trappeåpning sør", from: Vec2(7925, 6060), to: Vec2(9800, 6060), z: L2)
+    rail("Rekkverk trappeåpning øst", from: Vec2(8760, 6100), to: Vec2(8760, 6750), z: L2)
+    rail("Rekkverk trappeåpning nord", from: Vec2(6800, 6710), to: Vec2(8800, 6710), z: L2)
+    rail("Rekkverk opent nord", from: Vec2(250, 6100), to: Vec2(6790, 6100), z: L3)
+    rail("Rekkverk opent øst", from: Vec2(6750, 6100), to: Vec2(6750, 1800), z: L3)
+    rail("Rekkverk opent sør", from: Vec2(250, 1760), to: Vec2(6790, 1760), z: L3)
+    rail("Rekkverk trapp hems", from: Vec2(9790, 250), to: Vec2(9790, 3500), z: L3)
+
+    // Terraces (2000 deep, from x = 3900 to the east end), the posts carrying the roof over
+    // them, and the glass railing on the upper terrace between the posts.
     b.insert(Entity(name: "Terrasse 1. etg", transform: .translation(Vec3(3900, -2000, -150)), content: .box(size: Vec3(W - 3900, 2000, 150))))
     b.insert(Entity(name: "Terrasse 2. etg", transform: .translation(Vec3(3900, -2000, L2 - 150)), content: .box(size: Vec3(W - 3900, 2000, 150))))
-    for (i, x) in [4060.0, 7280, 10540, W - 150].enumerated() {
-        b.insert(Entity(name: "Stolpe \(i + 1)", transform: .translation(Vec3(x - 75, -2000, 0)), content: .box(size: Vec3(150, 150, L3 + knee))))
+    let posts = [3901.0, 7134, 10467, 13551]
+    for (i, x) in posts.enumerated() {
+        let top = L3 + eave - 1875 * slope           // roof underside over the post centre
+        b.insert(Entity(name: "Stolpe \(i + 1)", transform: .translation(Vec3(x, -2000, -150)), content: .box(size: Vec3(250, 250, top + 150))))
+    }
+    for i in 0..<3 {
+        rail("Glassrekkverk terrasse \(i + 1)", from: Vec2(posts[i] + 275, -1980), to: Vec2(posts[i + 1] - 25, -1980), z: L2, h: 900)
     }
 
     // Kitchen on the second floor: a run of base cabinets along the north wall (backs
-    // against the inner face at y = 7750), wall cabinets above, and an island.
+    // against the inner face at y = 7750), wall cabinets above, and the island (X 1300–4300,
+    // Y 1850–2850 on the plan).
     func cabinet(_ name: String, _ spec: CabinetSpec, at p: Vec2, angle: Double, parent: EntityID) {
         b.insert(Entity(name: name, transform: .translation(Vec3(p.x, p.y, L2)) * .rotation(angle: angle, axis: .unitZ),
                         content: .parametric(.cabinet(spec))), parent: parent)
@@ -256,11 +323,11 @@ func houseModel() -> Model {
         cabinet("Overskap \(Int(w))", CabinetSpec(kind: .wall, width: w, height: 900, mountHeight: 1450), at: Vec2(wx, inT), angle: .pi, parent: kitchen)
         wx -= w
     }
-    // Island: four cabinets facing south, worktop pieces joined.
+    // Island: four drawer cabinets facing south, 1000 deep, 3000 long.
     let island = b.insert(Entity(name: "Kjøkkenøy", content: .group))
-    var ix = 1600.0
-    for w in [800.0, 800, 800, 900] {
-        cabinet("Øyskap \(Int(w))", CabinetSpec(kind: .drawerBase, width: w, depth: 900, drawers: 2), at: Vec2(ix, 4000), angle: 0, parent: island)
+    var ix = 1300.0
+    for w in [800.0, 700, 800, 700] {
+        cabinet("Øyskap \(Int(w))", CabinetSpec(kind: .drawerBase, width: w, depth: 1000, drawers: 2), at: Vec2(ix, 5150), angle: 0, parent: island)
         ix += w
     }
 
@@ -272,19 +339,19 @@ func houseModel() -> Model {
         ]
         s.rooms = [
             RoomAnnotation(anchor: Vec2(1000, 2000), z: L1, name: "Ytter gang", usage: .gang),
-            RoomAnnotation(anchor: Vec2(3200, 2000), z: L1, name: "Sov 1", usage: .soverom, beds: 1),
-            RoomAnnotation(anchor: Vec2(5900, 2000), z: L1, name: "Sov 2", usage: .soverom, beds: 1),
-            RoomAnnotation(anchor: Vec2(9100, 2000), z: L1, name: "Stue", usage: .oppholdsrom),
-            RoomAnnotation(anchor: Vec2(12300, 2000), z: L1, name: "Fremtidig sov", usage: .soverom, beds: 2),
+            RoomAnnotation(anchor: Vec2(3300, 2000), z: L1, name: "Sov 1", usage: .soverom, beds: 1),
+            RoomAnnotation(anchor: Vec2(6000, 2000), z: L1, name: "Sov 2", usage: .soverom, beds: 1),
+            RoomAnnotation(anchor: Vec2(9000, 2000), z: L1, name: "Stue / fremt. sov", usage: .oppholdsrom),
+            RoomAnnotation(anchor: Vec2(1400, 4700), z: L1, name: "Hall", usage: .gang),
             RoomAnnotation(anchor: Vec2(5000, 4700), z: L1, name: "Gang", usage: .gang),
-            RoomAnnotation(anchor: Vec2(3000, 6500), z: L1, name: "Vask / teknisk", usage: .vaskerom),
-            RoomAnnotation(anchor: Vec2(8300, 6500), z: L1, name: "Trapp", usage: .gang),
-            RoomAnnotation(anchor: Vec2(12300, 6000), z: L1, name: "Bad", usage: .bad),
+            RoomAnnotation(anchor: Vec2(3500, 6500), z: L1, name: "Vask / teknisk", usage: .vaskerom),
+            RoomAnnotation(anchor: Vec2(12200, 6000), z: L1, name: "Bad", usage: .bad),
+            RoomAnnotation(anchor: Vec2(10350, 7250), z: L1, name: "Dusj", usage: .bad),
             RoomAnnotation(anchor: Vec2(4000, 4000), z: L2, name: "Kjøkken / stue", usage: .kjokken),
             RoomAnnotation(anchor: Vec2(11700, 6000), z: L2, name: "Sov", usage: .soverom, beds: 2),
-            RoomAnnotation(anchor: Vec2(10500, 2000), z: L2, name: "Bad", usage: .bad),
-            RoomAnnotation(anchor: Vec2(12700, 2800), z: L2, name: "Garderobe", usage: .bod),
-            RoomAnnotation(anchor: Vec2(9000, 4000), z: L3, name: "TV-stue", usage: .oppholdsrom),
+            RoomAnnotation(anchor: Vec2(10800, 2000), z: L2, name: "Bad", usage: .bad),
+            RoomAnnotation(anchor: Vec2(12700, 2700), z: L2, name: "Garderobe", usage: .bod),
+            RoomAnnotation(anchor: Vec2(10000, 5000), z: L3, name: "TV-stue", usage: .oppholdsrom),
         ]
     }
     model = b.model
@@ -327,6 +394,18 @@ case "sketch":
     let wrapper = try ModelFile.write(builder.model)
     try wrapper.write(to: path, options: .atomic, originalContentsURL: nil)
     print("wrote \(path.path)")
+case "openings":
+    // Debug: every opening outline (mid-wall) in world coordinates.
+    guard let path else { print("missing path"); exit(2) }
+    let model = try ModelFile.read(FileWrapper(url: path))
+    for e in model.allEntities {
+        guard let w = e.content.wall else { continue }
+        let t = model.worldTransform(of: e.id)
+        for (kind, pts) in WallGenerator.generate(w).openingOutlines {
+            let wp = pts.map { t.apply(toPoint: $0) }
+            print("\(e.name) \(kind): " + wp.map { String(format: "(%.0f,%.0f,%.0f)", $0.x, $0.y, $0.z) }.joined(separator: " "))
+        }
+    }
 case "sample":
     guard let path else { print("missing path"); exit(2) }
     let wrapper = try ModelFile.write(sampleModel())
