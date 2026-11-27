@@ -23,7 +23,10 @@ public enum Picker {
         let context = env.context
         guard let ctx = model[context] else { return nil }
         let world = model.worldTransform(of: context)
-        let localRay = world.inverse.apply(to: input.ray)
+        // In the interior view nothing above the cut is visible, so nothing above it can be
+        // hit: start the ray where it enters the visible half-space and drop hits above it.
+        let ray = env.clipZ.map { Picking.ray(input.ray, below: $0) } ?? input.ray
+        let localRay = world.inverse.apply(to: ray)
         let g = ctx.geometry
         let tol = env.pixelTolerance
 
@@ -85,7 +88,9 @@ public enum Picker {
         var best: PickHit? = nil
         if let hit = g.pick(localRay) {
             let wp = world.apply(toPoint: hit.point)
-            best = PickHit(kind: .face, entity: context, vertex: nil, edge: nil, face: hit.face, point: wp, t: input.ray.closestParameter(to: wp))
+            if env.clipZ.map({ wp.z <= $0 + 1 }) ?? true {
+                best = PickHit(kind: .face, entity: context, vertex: nil, edge: nil, face: hit.face, point: wp, t: input.ray.closestParameter(to: wp))
+            }
         }
         // Child entities, picked as wholes (walls generated inside a sketch entity count as
         // children too). Hidden (clipped) ones are skipped.
@@ -94,11 +99,22 @@ public enum Picker {
         for child in pickable {
             if child.content.image != nil { continue }   // underlays are never picked
             if let clip = env.clipZ, model.worldBounds(of: child.id).min.z >= clip { continue }
-            if let hit = pickSubtree(child.id, model: model, ray: input.ray), best == nil || hit.t < best!.t {
-                best = PickHit(kind: .entity, entity: child.id, vertex: nil, edge: nil, face: nil, point: hit.point, t: hit.t)
+            if let hit = pickSubtree(child.id, model: model, ray: ray), env.clipZ.map({ hit.point.z <= $0 + 1 }) ?? true {
+                let t = input.ray.closestParameter(to: hit.point)
+                if best == nil || t < best!.t {
+                    best = PickHit(kind: .entity, entity: child.id, vertex: nil, edge: nil, face: nil, point: hit.point, t: t)
+                }
             }
         }
         return best
+    }
+
+    /// The part of `ray` at or below `clip`: a ray starting above the plane and heading
+    /// down is moved to where it crosses it.
+    static func ray(_ ray: Ray, below clip: Double) -> Ray {
+        guard ray.origin.z > clip, ray.direction.z < -1e-12 else { return ray }
+        let t = (clip - ray.origin.z) / ray.direction.z
+        return Ray(origin: ray.point(at: t + 0.01), direction: ray.direction)
     }
 
     static func pickSubtree(_ id: EntityID, model: Model, ray: Ray) -> (t: Double, point: Vec3)? {

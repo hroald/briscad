@@ -42,8 +42,12 @@ public final class EyeLevelTool: Tool {
                 o.lines.append(RenderOverlay.Line(s, Vec3(p.x, p.y, s.z), color: SIMD4(0.1, 0.5, 0.9, 1), width: 2))
             }
         case .up(let input):
-            let s = spot ?? Inference.snap(input, in: env, anchor: nil).point
+            var s = spot ?? Inference.snap(input, in: env, anchor: nil).point
             let p = Inference.snap(input, in: env, anchor: s).point
+            // Stand on the floor of the storey the clicked point belongs to, even if the
+            // click landed on a wall or a piece of furniture.
+            let levels = env.model.settings.sortedLevels
+            if let level = levels.last(where: { $0.elevation <= s.z + 50 }) { s.z = level.elevation }
             let eye = s + Vec3(0, 0, eyeHeight(env))
             var cam = env.camera
             // Dragged: look that way. Clicked: keep looking the way the view already does.
