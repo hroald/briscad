@@ -11,6 +11,7 @@ import SwiftUI
 struct ViewCube: View {
     let env: ToolEnvironment
     let aspect: Double
+    @State private var lastDrag: CGSize = .zero
 
     private struct Face { var normal: Vec3; var label: String }
     private let faces: [Face] = [
@@ -62,8 +63,20 @@ struct ViewCube: View {
             }
             .frame(width: size, height: size)
             .contentShape(Rectangle())
-            .gesture(SpatialTapGesture().onEnded { tap in
-                // Nearest visible face under the tap.
+            // Drag the cube to orbit; click a face for that view, near a corner for the
+            // oblique view from that corner.
+            .gesture(DragGesture(minimumDistance: 3)
+                .onChanged { g in
+                    let dx = g.translation.width - lastDrag.width, dy = g.translation.height - lastDrag.height
+                    lastDrag = g.translation
+                    var cam = env.camera
+                    cam.eyeLevel = false
+                    cam.orbit(deltaYaw: Double(dx) * 0.012, deltaPitch: Double(dy) * 0.012)
+                    env.pendingCamera = cam
+                }
+                .onEnded { _ in lastDrag = .zero })
+            .simultaneousGesture(SpatialTapGesture().onEnded { tap in
+                if let corner = corner(near: tap.location, size: size) { look(along: -corner.normalized, oblique: true); return }
                 for face in visible.reversed() {
                     var path = Path(); path.addLines(polygon(face.normal, size: size)); path.closeSubpath()
                     if path.contains(tap.location) { look(along: -face.normal); return }
@@ -82,9 +95,30 @@ struct ViewCube: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
     }
 
-    private func look(along forward: Vec3) {
+    /// A visible cube corner within 9 pt of the tap (as a direction from the cube's centre).
+    private func corner(near p: CGPoint, size: CGFloat) -> Vec3? {
+        let b = basis
+        let s: Double = Double(size) * 0.3, half: Double = Double(size) / 2
+        var best: (Vec3, Double)? = nil
+        for x in [-1.0, 1.0] { for y in [-1.0, 1.0] { for z in [-1.0, 1.0] {
+            let c = Vec3(x, y, z)
+            guard c.dot(b.toEye) > 0.3 else { continue }
+            let q = CGPoint(x: half + c.dot(b.right) * s, y: half - c.dot(b.up) * s)
+            let d = Double(hypot(q.x - p.x, q.y - p.y))
+            if d < 9, best == nil || d < best!.1 { best = (c, d) }
+        } } }
+        return best?.0
+    }
+
+    private func look(along forward: Vec3, oblique: Bool = false) {
         var cam = env.camera
         cam.eyeLevel = false
+        if oblique {
+            cam.yaw = atan2(-forward.x, forward.y)
+            cam.pitch = -asin(max(-1, min(1, forward.normalized.z)))
+            env.pendingCamera = cam
+            return
+        }
         if abs(forward.z) > 0.9 {
             cam.pitch = forward.z < 0 ? .pi / 2 - 0.001 : -(.pi / 2 - 0.001)
         } else {
