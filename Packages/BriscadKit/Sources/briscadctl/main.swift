@@ -317,29 +317,31 @@ func houseModel() -> Model {
         ("Benkeskap 685", CabinetSpec(kind: .base, width: 685)),
         ("Hjørneskap 1180 ", CabinetSpec(kind: .blindCornerRight, width: 1180)),
     ]
+    // Integrated fridge and freezer side by side by the kitchen door, opening from the middle.
     let westItems: [(String, CabinetSpec)] = [
-        ("Høyskap kjøl/frys 600", CabinetSpec(kind: .tall, width: 600, doors: 2)),
+        ("Integrert fryseskap 600", CabinetSpec(kind: .freezerTall, width: 600, doors: 1)),
+        ("Integrert kjøleskap 600", CabinetSpec(kind: .fridgeTall, width: 600, doors: 1)),
         ("Skuffeskap 800", CabinetSpec(kind: .drawerBase, width: 800)),
-        ("Benkeskap 600", CabinetSpec(kind: .base, width: 600)),
     ]
     let eastItems: [(String, CabinetSpec)] = [
         ("Benkeskap 570", CabinetSpec(kind: .base, width: 570)),
-        ("Høyskap to ovner 600", CabinetSpec(kind: .ovenTower, width: 600)),
-        ("Høyskap ovn og mikro 600", CabinetSpec(kind: .ovenMicrowaveTower, width: 600)),
+        ("Høyskap med ovn 600", CabinetSpec(kind: .ovenTowerSingle, width: 600)),
+        ("Høyskap med ovn 600 ", CabinetSpec(kind: .ovenTowerSingle, width: 600)),
     ]
-    // Island with the induction hob and its downdraft extractor in the middle.
+    // Island with the induction hob and its downdraft extractor in the middle and the
+    // built-in microwave (Siemens BF523LMB1) in a base cabinet beside it.
     let islandItems: [(String, CabinetSpec)] = [
         ("Øyskap 700", CabinetSpec(kind: .drawerBase, width: 700, depth: 900, drawers: 2)),
         ("Platetopp i øy 800", CabinetSpec(kind: .hobBase, width: 800, depth: 900, drawers: 2)),
-        ("Øyskap 800", CabinetSpec(kind: .drawerBase, width: 800, depth: 900, drawers: 2)),
-        ("Øyskap 700 ", CabinetSpec(kind: .drawerBase, width: 700, depth: 900, drawers: 2)),
+        ("Mikro i øy 600", CabinetSpec(kind: .microwaveBase, width: 600, depth: 900)),
+        ("Øyskap 900", CabinetSpec(kind: .drawerBase, width: 900, depth: 900, drawers: 2)),
     ]
     let kitchenRuns = [
         KitchenRun(name: "Nordvegg", start: Vec2(inL, inT - d), direction: Vec2(1, 0), items: northItems,
                    wallCabinets: [800, 800, 800, 800, 800, 800, 800, 845]),
         // Side runs' wall cabinets reach the north run's wall cabinets (320 deep) in the corners.
         KitchenRun(name: "Vestvegg", start: Vec2(inL + d, inT - d - 2000), direction: Vec2(0, 1), items: westItems,
-                   wallCabinets: [700, 700 + d - 320], wallFrom: 600),
+                   wallCabinets: [800 + d - 320], wallFrom: 1200),
         KitchenRun(name: "Østvegg", start: Vec2(6695 - d, inT - d), direction: Vec2(0, -1), items: eastItems,
                    wallCabinets: [570 + d - 320], wallFrom: -(d - 320)),
         KitchenRun(name: "Kjøkkenøy", start: Vec2(2000, 5150), direction: Vec2(1, 0), items: islandItems, splashBack: false, backOverhang: 300),

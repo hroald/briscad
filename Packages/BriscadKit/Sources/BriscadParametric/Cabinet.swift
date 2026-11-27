@@ -7,7 +7,7 @@ import Foundation
 /// corner at floor level; the cabinet extends along +x (width) and +y (depth, towards the wall).
 public struct CabinetSpec: Codable, Sendable, Equatable, Hashable {
     public enum Kind: String, Codable, Sendable, CaseIterable, Identifiable {
-        case base, drawerBase, sinkBase, hobBase, blindCornerLeft, blindCornerRight, wall, tall, ovenTower, ovenMicrowaveTower
+        case base, drawerBase, sinkBase, hobBase, microwaveBase, blindCornerLeft, blindCornerRight, wall, tall, fridgeTall, freezerTall, ovenTowerSingle, ovenTower, ovenMicrowaveTower
         public var id: String { rawValue }
         public var title: String {
             switch self {
@@ -15,6 +15,10 @@ public struct CabinetSpec: Codable, Sendable, Equatable, Hashable {
             case .drawerBase: "Skuffeskap"
             case .sinkBase: "Oppvaskskap med vask"
             case .hobBase: "Skuffeskap med platetopp og avtrekk"
+            case .microwaveBase: "Benkeskap med innbyggingsmikro"
+            case .fridgeTall: "Høyskap integrert kjøleskap"
+            case .freezerTall: "Høyskap integrert fryseskap"
+            case .ovenTowerSingle: "Høyskap med ovn"
             case .blindCornerLeft: "Hjørneskap (blind venstre)"
             case .blindCornerRight: "Hjørneskap (blind høyre)"
             case .wall: "Overskap"
@@ -23,10 +27,10 @@ public struct CabinetSpec: Codable, Sendable, Equatable, Hashable {
             case .ovenMicrowaveTower: "Høyskap med ovn og mikro"
             }
         }
-        public var isTall: Bool { self == .tall || self == .ovenTower || self == .ovenMicrowaveTower }
+        public var isTall: Bool { self == .tall || self == .fridgeTall || self == .freezerTall || self == .ovenTowerSingle || self == .ovenTower || self == .ovenMicrowaveTower }
         public var isBlindCorner: Bool { self == .blindCornerLeft || self == .blindCornerRight }
-        public var hasApplianceStack: Bool { self == .ovenTower || self == .ovenMicrowaveTower }
-        public var isBase: Bool { self == .base || self == .drawerBase || self == .sinkBase || self == .hobBase || self == .blindCornerLeft || self == .blindCornerRight }
+        public var hasApplianceStack: Bool { self == .ovenTowerSingle || self == .ovenTower || self == .ovenMicrowaveTower }
+        public var isBase: Bool { self == .base || self == .drawerBase || self == .sinkBase || self == .hobBase || self == .microwaveBase || self == .blindCornerLeft || self == .blindCornerRight }
     }
 
     public var kind: Kind
@@ -64,9 +68,9 @@ public struct CabinetSpec: Codable, Sendable, Equatable, Hashable {
         self.mountHeight = mountHeight
         self.panelThickness = panelThickness
         self.backThickness = backThickness
-        self.doors = doors ?? ((kind == .drawerBase || kind == .hobBase) ? 0 : (kind.hasApplianceStack || kind.isBlindCorner ? 1 : (width > 600 ? 2 : 1)))
-        self.drawers = drawers ?? ((kind == .drawerBase || kind == .hobBase) ? 3 : (kind.hasApplianceStack ? 1 : 0))
-        self.shelves = shelves ?? (kind == .drawerBase || kind == .hobBase || kind == .sinkBase || kind.hasApplianceStack ? 0 : (kind == .tall ? 4 : 1))
+        self.doors = doors ?? ((kind == .drawerBase || kind == .hobBase || kind == .microwaveBase) ? 0 : (kind.hasApplianceStack || kind.isBlindCorner ? 1 : (width > 600 ? 2 : 1)))
+        self.drawers = drawers ?? ((kind == .drawerBase || kind == .hobBase) ? 3 : (kind.hasApplianceStack || kind == .microwaveBase ? 1 : 0))
+        self.shelves = shelves ?? (kind == .fridgeTall || kind == .freezerTall ? 0 : nil) ?? (kind == .drawerBase || kind == .hobBase || kind == .sinkBase || kind == .microwaveBase || kind.hasApplianceStack ? 0 : (kind == .tall ? 4 : 1))
         self.frontGap = frontGap
         self.worktopThickness = worktopThickness
         self.worktopOverhang = worktopOverhang
@@ -80,7 +84,7 @@ public struct CabinetSpec: Codable, Sendable, Equatable, Hashable {
     /// Oven tower layout: the lower oven's bottom above the carcass bottom, and oven height.
     public static let ovenBottom = 600.0
     public static let ovenHeight = 595.0
-    public static let microwaveHeight = 455.0
+    public static let microwaveHeight = 382.0
     /// Worktop cut-out for a sink or hob, in cabinet coordinates (x, y from the front).
     public var worktopCutout: (origin: Vec2, size: Vec2)? {
         switch kind {
@@ -155,11 +159,26 @@ public enum CabinetGenerator {
             // are not panels (see `appliances`).
             let drawerH = CabinetSpec.ovenBottom - 2 * g
             panel("Skuffefront", spec.frontMaterial, origin: Vec3(g, frontDepth, z0 + g), size: Vec3(w - 2 * g, t, drawerH), banding: "4 sider")
-            let stack = spec.kind == .ovenTower ? 2 * CabinetSpec.ovenHeight + g : CabinetSpec.ovenHeight + g + CabinetSpec.microwaveHeight
+            let stack: Double
+            switch spec.kind {
+            case .ovenTower: stack = 2 * CabinetSpec.ovenHeight + g
+            case .ovenMicrowaveTower: stack = CabinetSpec.ovenHeight + g + CabinetSpec.microwaveHeight
+            default: stack = CabinetSpec.ovenHeight
+            }
             let doorZ = z0 + CabinetSpec.ovenBottom + stack + g
             let doorH = z0 + h - g - doorZ
             if doorH > 50 { panel("Dør", spec.frontMaterial, origin: Vec3(g, frontDepth, doorZ), size: Vec3(w - 2 * g, t, doorH), banding: "4 sider") }
             panel("Sokkel", spec.carcassMaterial, origin: Vec3(0, 60, spec.baseZ), size: Vec3(w, t, spec.plinthHeight))
+            return out
+        }
+        if spec.kind == .microwaveBase {
+            // Microwave niche at the top of the carcass, one drawer front below it.
+            let nicheH = CabinetSpec.microwaveHeight + 20
+            panel("Skuffefront", spec.frontMaterial, origin: Vec3(g, frontDepth, z0 + g), size: Vec3(w - 2 * g, t, h - nicheH - 2 * g), banding: "4 sider")
+            panel("Sokkel", spec.carcassMaterial, origin: Vec3(0, 60, spec.baseZ), size: Vec3(w, t, spec.plinthHeight))
+            if spec.hasWorktop {
+                panel("Benkeplate", spec.worktopMaterial, origin: Vec3(0, -spec.worktopOverhang, z0 + h), size: Vec3(w, d + spec.worktopOverhang, spec.worktopThickness), banding: "forkant")
+            }
             return out
         }
         if spec.kind.isBlindCorner {
@@ -257,8 +276,9 @@ public enum CabinetGenerator {
             } else if p.name == "Dør" {
                 let len = min(200.0, p.size.z - 80)
                 let zc = p.origin.z + (spec.kind == .wall ? 60 : max(60, min(p.size.z - 60 - len, p.size.z * 0.6)))
-                // A single door on a tall/base cabinet: handle at the right edge (hinge left).
-                let atRight = p.origin.x + p.size.x > spec.width / 2 + t
+                // A single door: handle at the right edge (hinge left); a freezer opens the
+                // other way so a fridge/freezer pair opens from the middle.
+                let atRight = spec.kind == .freezerTall ? false : p.origin.x + p.size.x > spec.width / 2 + t
                 let x = atRight ? p.origin.x + p.size.x - 40 : p.origin.x + 30
                 out.append((Vec3(x, front, zc), Vec3(10, 12, len)))
             }
@@ -283,15 +303,21 @@ public enum CabinetGenerator {
             box("Ovn håndtak", Vec3(t + 40, -t - 34, z + CabinetSpec.ovenHeight - 110), Vec3(bw - 80, 16, 16), slot: 5)
             box("Ovn vindu", Vec3(t + 70, -t - 1, z + 90), Vec3(bw - 140, 1, 340), slot: 6)
         }
-        /// Microwave: compact appliance, vertical handle left, control panel right.
+        /// Built-in microwave (594 × 382 × 317, black, left-hinged): black front with the
+        /// window on the door, controls and a vertical handle on the right.
         func microwave(at z: Double) {
-            let bw = w - 2 * t, mh = CabinetSpec.microwaveHeight
-            box("Innbyggingsmikro", Vec3(t, -t, z), Vec3(bw, min(d, 500), mh), slot: 3)
-            box("Mikro betjeningspanel", Vec3(w - t - 110, -t - 2, z + 20), Vec3(100, 2, mh - 40), slot: 5)
-            box("Mikro håndtak", Vec3(t + 30, -t - 34, z + 60), Vec3(16, 16, mh - 120), slot: 5)
-            box("Mikro vindu", Vec3(t + 80, -t - 1, z + 70), Vec3(bw - 220, 1, mh - 140), slot: 6)
+            let mw = min(w - 2 * t, 594.0), mh = CabinetSpec.microwaveHeight, md = min(d, 317.0)
+            let x0 = (w - mw) / 2
+            box("Innbyggingsmikro", Vec3(x0, -t, z), Vec3(mw, md, mh), slot: 3)
+            box("Mikro betjeningspanel", Vec3(x0 + mw - 100, -t - 2, z + 16), Vec3(90, 2, mh - 32), slot: 5)
+            box("Mikro håndtak", Vec3(x0 + mw - 130, -t - 30, z + 50), Vec3(14, 14, mh - 100), slot: 5)
+            box("Mikro vindu", Vec3(x0 + 60, -t - 1, z + 60), Vec3(mw - 220, 1, mh - 120), slot: 6)
         }
         switch spec.kind {
+        case .ovenTowerSingle:
+            oven(at: z0 + CabinetSpec.ovenBottom)
+        case .microwaveBase:
+            microwave(at: z0 + spec.height - CabinetSpec.microwaveHeight - 10)
         case .ovenTower:
             oven(at: z0 + CabinetSpec.ovenBottom)
             oven(at: z0 + CabinetSpec.ovenBottom + CabinetSpec.ovenHeight + spec.frontGap)
@@ -354,6 +380,10 @@ public enum CabinetGenerator {
     public static func hardware(_ spec: CabinetSpec) -> [(name: String, quantity: Double, unit: String)] {
         var out: [(String, Double, String)] = []
         switch spec.kind {
+        case .fridgeTall: out.append(("Integrert kjøleskap 60 cm, nisjehøyde 1780", 1, "stk"))
+        case .freezerTall: out.append(("Integrert fryseskap 60 cm, nisjehøyde 1780", 1, "stk"))
+        case .ovenTowerSingle: out.append(("Innbyggingsovn 60 cm", 1, "stk"))
+        case .microwaveBase: out.append(("Innbyggingsmikro 60 cm (Siemens BF523LMB1, 382 × 594 × 317)", 1, "stk"))
         case .ovenTower: out.append(("Innbyggingsovn 60 cm", 2, "stk"))
         case .ovenMicrowaveTower: out.append(("Innbyggingsovn 60 cm", 1, "stk")); out.append(("Innbyggingsmikro 60 cm", 1, "stk"))
         case .sinkBase: out.append(("Kjøkkenvask rustfri, underlimt", 1, "stk")); out.append(("Blandebatteri", 1, "stk"))
