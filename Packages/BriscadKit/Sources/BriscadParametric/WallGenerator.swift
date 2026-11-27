@@ -179,11 +179,22 @@ public enum WallGenerator {
                         let across2 = Vec2(-along2.y, along2.x)
                         let hinge = ca + dir * (s0 + hingeS) + n * mid
                         let origin3 = lift(hinge - across2 * (leafT / 2), zb + 10)
-                        let leaf = orientedBox(origin: origin3,
-                                               Vec3(along2.x, along2.y, 0) * (w - 2 * gap),
-                                               Vec3(across2.x, across2.y, 0) * leafT,
-                                               Vec3(0, 0, hmax - 20))
-                        mesh.append(leaf, slot: 4)
+                        let alongV: Vec3 = Vec3(along2.x, along2.y, 0), acrossV: Vec3 = Vec3(across2.x, across2.y, 0)
+                        let leafW = w - 2 * gap, leafH = hmax - 20
+                        if o.glazed {
+                            // Stiles and rails (slot 4) round a pane (slot 3).
+                            let stile = 90.0, bottomRail = 160.0
+                            let upV: Vec3 = Vec3(0, 0, 1)
+                            mesh.append(orientedBox(origin: origin3, alongV * stile, acrossV * leafT, upV * leafH), slot: 4)
+                            mesh.append(orientedBox(origin: origin3 + alongV * (leafW - stile), alongV * stile, acrossV * leafT, upV * leafH), slot: 4)
+                            mesh.append(orientedBox(origin: origin3 + alongV * stile, alongV * (leafW - 2 * stile), acrossV * leafT, upV * bottomRail), slot: 4)
+                            mesh.append(orientedBox(origin: origin3 + alongV * stile + upV * (leafH - stile), alongV * (leafW - 2 * stile), acrossV * leafT, upV * stile), slot: 4)
+                            let paneOrigin: Vec3 = origin3 + alongV * stile + acrossV * (leafT / 2 - 12) + upV * bottomRail
+                            mesh.append(orientedBox(origin: paneOrigin, alongV * (leafW - 2 * stile), acrossV * 24, upV * (leafH - bottomRail - stile)), slot: 3)
+                        } else {
+                            let leaf = orientedBox(origin: origin3, alongV * leafW, acrossV * leafT, Vec3(0, 0, leafH))
+                            mesh.append(leaf, slot: 4)
+                        }
                         // Lever handles (dørvridere) on both faces, 1 m above the floor, 75 mm in
                         // from the leaf's free edge, the lever pointing back towards the hinge.
                         let reach = w - 2 * gap - 75

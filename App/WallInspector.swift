@@ -85,6 +85,7 @@ private struct OpeningRow: View {
                 Picker("Dørblad", selection: Binding(get: { Int(opening.openAngle.rounded()) }, set: { v in var o = opening; o.openAngle = Double(v); onChange(o) })) {
                     Text("Lukket").tag(0); Text("Litt åpen").tag(30); Text("Halvåpen").tag(60); Text("Åpen").tag(90)
                 }
+                Toggle("Glassdør", isOn: Binding(get: { opening.glazed }, set: { v in var o = opening; o.glazed = v; onChange(o) }))
             }
             LengthField("Avstand fra start", value: opening.offset) { v in
                 var o = opening; o.offset = min(max(0, v), max(0, segmentLength - o.width)); onChange(o)

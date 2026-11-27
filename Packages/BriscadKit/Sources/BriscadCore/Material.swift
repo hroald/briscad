@@ -49,6 +49,9 @@ public enum MaterialLibrary {
         Material(id: "oak-floor", name: "Eikeparkett", color: SIMD4(0.74, 0.60, 0.41, 1), pattern: .woodPlanks, scale: 1120),
         Material(id: "ash-floor", name: "Askeparkett lys", color: SIMD4(0.86, 0.78, 0.63, 1), pattern: .woodPlanks, scale: 1120),
         Material(id: "walnut-floor", name: "Valnøttparkett", color: SIMD4(0.42, 0.30, 0.22, 1), pattern: .woodPlanks, scale: 1120),
+        // Trim boards (vindskier, foringer): long grain, no board joints.
+        Material(id: "trim-wood", name: "Listverk tre", color: SIMD4(0.62, 0.50, 0.36, 1), pattern: .oak, scale: 900),
+        Material(id: "trim-brown", name: "Listverk brun", color: SIMD4(0.42, 0.33, 0.24, 1), pattern: .oak, scale: 900),
         Material(id: "oak", name: "Eik", color: SIMD4(0.73, 0.57, 0.38, 1), pattern: .oak, scale: 600),
         Material(id: "pine", name: "Furu", color: SIMD4(0.85, 0.70, 0.48, 1), pattern: .oak, scale: 600),
         Material(id: "tiles-white", name: "Fliser hvite", color: SIMD4(0.92, 0.92, 0.90, 1), pattern: .tiles, scale: 1200),

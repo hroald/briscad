@@ -20,13 +20,24 @@ public struct RoofSpec: Codable, Sendable, Equatable, Hashable {
     public var eaveExtension: EaveExtension?
     /// Gutters along the eaves and downpipes at the corners; nil for none.
     public var rainwater: Rainwater?
+    /// Wooden verge boards (vindskier) along the gable edges: depth below the roof edge; nil for none.
+    public var vergeBoardDepth: Double?
 
     public struct Rainwater: Codable, Sendable, Equatable, Hashable {
         /// Where the downpipes end (local z, usually the ground).
         public var downpipeBottomZ: Double
         public var gutterWidth: Double
         public var downpipeSize: Double
-        public init(downpipeBottomZ: Double = 0, gutterWidth: Double = 125, downpipeSize: Double = 80) {
+        /// Where the extended eave is carried by columns: their line (distance out from the wall
+        /// line) and positions along the eave. Downpipes there run down the end columns.
+        public var columnLine: Double?
+        public var columnPositions: [Double]
+        public var columnSize: Double
+        public init(downpipeBottomZ: Double = 0, gutterWidth: Double = 125, downpipeSize: Double = 80,
+                    columnLine: Double? = nil, columnPositions: [Double] = [], columnSize: Double = 120) {
+            self.columnLine = columnLine
+            self.columnPositions = columnPositions
+            self.columnSize = columnSize
             self.downpipeBottomZ = downpipeBottomZ
             self.gutterWidth = gutterWidth
             self.downpipeSize = downpipeSize
@@ -51,8 +62,9 @@ public struct RoofSpec: Codable, Sendable, Equatable, Hashable {
 
     public init(origin: Vec2, size: Vec2, ridgeAlongX: Bool = true, eaveHeight: Double, baseZ: Double = 0,
                 pitch: Double = 30, overhang: Double = 500, thickness: Double = 300, eaveExtension: EaveExtension? = nil,
-                rainwater: Rainwater? = nil) {
+                rainwater: Rainwater? = nil, vergeBoardDepth: Double? = nil) {
         self.rainwater = rainwater
+        self.vergeBoardDepth = vergeBoardDepth
         self.eaveExtension = eaveExtension
         self.origin = origin
         self.size = size
@@ -129,6 +141,34 @@ public enum RoofGenerator {
         }
         mesh.assignSlotsByNormal(up: 0, down: 1, side: 1)   // covering, underside and edges
         mesh.append(rainwaterMesh(spec, pieces: pieces), slot: 2)
+        // Verge boards on the gable edges: a 28 mm board from eave to ridge, covering the roof
+        // edge and reaching vergeBoardDepth below it.
+        if let depth = spec.vergeBoardDepth {
+            var verge = TriMesh(), flashing = TriMesh()
+            let board = 28.0
+            for (side, va, vb, oh) in pieces {
+                let uEave = side == 0 ? -oh : span + oh
+                let zE = spec.baseZ + spec.eaveHeight - oh * s, zR = z(spec.halfSpan)
+                for (v, outward) in [(va, -1.0), (vb, 1.0)] where (outward < 0 && va <= v0 + 1) || (outward > 0 && vb >= v1 - 1) {
+                    let vIn = v, vOut = v + outward * board
+                    let n = (xy(0, 1) - xy(0, 0)).normalized
+                    func sweep(_ profile: [(Double, Double)], from va: Double, width: Double, into m: inout TriMesh) {
+                        let ring = profile.map { u, zz -> Vec3 in let q = xy(u, va); return Vec3(q.x, q.y, zz) }
+                        let plane = Plane(origin: ring[0], normal: Vec3(n.x, n.y, 0))
+                        m.append(TriMesh.extrude(Polygon2(outer: ring.map { plane.to2D($0) }).normalized(), on: plane, height: width))
+                    }
+                    // The board: from just above the roof surface to `depth` below the roof edge.
+                    sweep([(uEave, zE + t + 15), (spec.halfSpan, zR + t + 15), (spec.halfSpan, zR - depth), (uEave, zE - depth)],
+                          from: min(vIn, vOut), width: board, into: &verge)
+                    // Flashing (vindskibeslag) over the board, lapping 100 mm onto the roofing.
+                    let lapStart = outward < 0 ? vOut - 5 : vIn - 100
+                    sweep([(uEave, zE + t + 15), (spec.halfSpan, zR + t + 15), (spec.halfSpan, zR + t + 18), (uEave, zE + t + 18)],
+                          from: lapStart, width: board + 105, into: &flashing)
+                }
+            }
+            mesh.append(verge, slot: 3)
+            mesh.append(flashing, slot: 4)
+        }
         return mesh
     }
 
@@ -149,30 +189,87 @@ public enum RoofGenerator {
             m.append(TriMesh.box(origin: lo, size: hi - lo))
         }
         let gw = rw.gutterWidth, pd = rw.downpipeSize
+        /// World point from (u, v, z).
+        func P(_ u: Double, _ v: Double, _ z: Double) -> Vec3 { let q = xy(u, v); return Vec3(q.x, q.y, z) }
+        let vDir: Vec3 = { let a = P(0, 0, 0), b = P(0, 1, 0); return (b - a).normalized }()
+        let uDir: Vec3 = { let a = P(0, 0, 0), b = P(1, 0, 0); return (b - a).normalized }()
+        /// Extrudes a profile given in (u, z) from v0 to v1.
+        func sweepAlongV(_ profile: [(Double, Double)], _ v0: Double, _ v1: Double) {
+            let pts = profile.map { P($0.0, v0, $0.1) }
+            let plane = Plane(origin: pts[0], normal: vDir)
+            m.append(TriMesh.extrude(Polygon2(outer: pts.map { plane.to2D($0) }).normalized(), on: plane, height: v1 - v0))
+        }
+        /// A round tube between two points (vertical or along u), `segments` sided.
+        func tube(from a: Vec3, to b: Vec3, radius: Double) {
+            let d = b - a
+            guard d.length > 1 else { return }
+            let axis = d.normalized
+            let side = abs(axis.z) > 0.9 ? uDir : Vec3(0, 0, 1)
+            let e1 = axis.cross(side).normalized, e2 = axis.cross(e1).normalized
+            let ring = (0..<16).map { k -> Vec3 in
+                let t = Double(k) / 16 * 2 * .pi
+                return a + e1 * (cos(t) * radius) + e2 * (sin(t) * radius)
+            }
+            let plane = Plane(origin: a, normal: axis)
+            m.append(TriMesh.extrude(Polygon2(outer: ring.map { plane.to2D($0) }).normalized(), on: plane, height: d.length))
+        }
         for p in pieces {
             let out: Double = p.side == 0 ? -1 : 1
             let uEave = p.side == 0 ? -p.overhang : span + p.overhang
             let zE = spec.baseZ + spec.eaveHeight - p.overhang * s
-            // Gutter: an open channel just outside and below the eave edge.
-            let g0 = uEave - out * 10, g1 = uEave + out * (gw - 10)
-            box(g0, g1, p.va, p.vb, zE - 100, zE - 90)                       // bottom
-            box(g1 - out * 4, g1, p.va, p.vb, zE - 100, zE - 10)             // outer lip
-            box(g0, g0 + out * 4, p.va, p.vb, zE - 100, zE - 30)             // inner side
-            for v in [p.va, p.vb] { box(g0, g1, v - 2, v + 2, zE - 100, zE - 10) }   // end caps
-            // Downpipes near both ends of the piece where it ends at a gable or a step.
-            let uPipe = (g0 + g1) / 2
-            let wallU = p.side == 0 ? -(pd / 2 + 40) : span + pd / 2 + 40
+            // Half-round gutter hung just below the eave edge, centre slightly outside it, with a
+            // rolled bead on the outer lip.
+            let r = gw / 2, wall = 2.5
+            let uc = uEave + out * (r - 15), zc = zE - 40
+            var profile: [(Double, Double)] = []
+            for k in 0...12 { let t = Double.pi + Double(k) / 12 * Double.pi; profile.append((uc + cos(t) * r, zc + sin(t) * r)) }
+            for k in (0...12).reversed() { let t = Double.pi + Double(k) / 12 * Double.pi; profile.append((uc + cos(t) * (r - wall), zc + sin(t) * (r - wall))) }
+            sweepAlongV(profile, p.va, p.vb)
+            let beadU = uc + out * r
+            sweepAlongV((0..<8).map { k in let t = Double(k) / 8 * 2 * .pi; return (beadU + cos(t) * 6, zc + sin(t) * 6) }, p.va, p.vb)
+            // End caps.
+            for v in [p.va, p.vb - 2] {
+                let cap = (0...12).map { k -> (Double, Double) in let t = Double.pi + Double(k) / 12 * Double.pi; return (uc + cos(t) * r, zc + sin(t) * r) }
+                sweepAlongV(cap, v, v + 2)
+            }
+            // Downpipes follow the building. A normal eave drains at the gable corners: an outlet,
+            // a swan neck back to the wall and down it. An eave carried out on columns drains
+            // down the outer face of its end columns.
+            let len = spec.ridgeAlongX ? spec.size.x : spec.size.y
             let extended = p.overhang > spec.overhang + 1
-            for (k, v) in [p.va + 250, p.vb - 250].enumerated() where p.vb - p.va > 600 {
-                _ = k
-                let zTop = zE - 100
-                if extended {
-                    box(uPipe - pd / 2, uPipe + pd / 2, v - pd / 2, v + pd / 2, rw.downpipeBottomZ, zTop)
-                } else {
-                    // Outlet, swan neck back to the wall, then down the wall.
-                    box(uPipe - pd / 2, uPipe + pd / 2, v - pd / 2, v + pd / 2, zTop - 200, zTop)
-                    box(min(uPipe, wallU) - pd / 2, max(uPipe, wallU) + pd / 2, v - pd / 2, v + pd / 2, zTop - 300, zTop - 200)
-                    box(wallU - pd / 2, wallU + pd / 2, v - pd / 2, v + pd / 2, rw.downpipeBottomZ, zTop - 200)
+            let neckDrop = 150.0
+            if extended, let line = rw.columnLine {
+                let cols = rw.columnPositions.filter { $0 >= p.va && $0 <= p.vb }.sorted()
+                // One downpipe, down the column at the gable end (the other end meets the plain eave).
+                let ends = cols.isEmpty ? [] : [p.vb >= len + spec.overhang - 1 ? cols.last! : cols.first!]
+                let pipeU = (p.side == 0 ? -line : span + line) + out * (rw.columnSize / 2 + pd / 2 + 5)
+                for v in ends {
+                    let outlet = P(uc, v, zc - r + 5)
+                    let neckTop = P(uc, v, zc - r - neckDrop), neckFoot = P(pipeU, v, zc - r - 2 * neckDrop)
+                    tube(from: neckTop, to: outlet, radius: pd / 2)
+                    tube(from: neckFoot, to: neckTop, radius: pd / 2)
+                    tube(from: P(pipeU, v, rw.downpipeBottomZ), to: neckFoot, radius: pd / 2)
+                }
+            } else {
+                let wallU = p.side == 0 ? -(pd / 2 + 15) : span + pd / 2 + 15     // 15 mm off the cladding
+                var spots: [Double] = []
+                if p.va <= -spec.overhang + 1 { spots.append(150) }            // gable corner at the start
+                if p.vb >= len + spec.overhang - 1 { spots.append(len - 150) }  // gable corner at the end
+                for v in spots {
+                    let outlet = P(uc, v, zc - r + 5)
+                    let neckTop = P(uc, v, zc - r - neckDrop), neckWall = P(wallU, v, zc - r - 2 * neckDrop)
+                    tube(from: neckTop, to: outlet, radius: pd / 2)
+                    tube(from: neckWall, to: neckTop, radius: pd / 2)
+                    tube(from: P(wallU, v, rw.downpipeBottomZ), to: neckWall, radius: pd / 2)
+                    // Brackets (rørholdere) about every 1.5 m, from the pipe back to the wall.
+                    var zb = rw.downpipeBottomZ + 300
+                    while zb < zc - r - 2 * neckDrop - 100 {
+                        let a = P(wallU, v, zb), b = P(p.side == 0 ? 0 : span, v, zb)
+                        let lo = Vec3(min(a.x, b.x), min(a.y, b.y), zb - 15), hi = Vec3(max(a.x, b.x), max(a.y, b.y), zb + 15)
+                        let thick = Vec3(abs(uDir.x) > 0.5 ? 0 : 20, abs(uDir.y) > 0.5 ? 0 : 20, 0)
+                        m.append(TriMesh.box(origin: lo - thick / 2, size: hi - lo + thick))
+                        zb += 1500
+                    }
                 }
             }
         }
@@ -184,8 +281,9 @@ public enum RoofGenerator {
         guard let rw = spec.rainwater else { return (0, 0, 0) }
         let len = spec.ridgeAlongX ? spec.size.x : spec.size.y
         let o = spec.overhang
-        var gutter = 2 * (len + 2 * o), pipes = 4
-        if let e = spec.eaveExtension, e.to > e.from, min(e.to, len + o) < len + o || e.from > -o { pipes += 2 }
+        let gutter = 2 * (len + 2 * o)
+        // Two at the plain eave's corners; a side with a terrace extension drains down its end columns.
+        let pipes = spec.eaveExtension != nil && rw.columnLine != nil ? 4 : 4
         _ = rw
         let drop = spec.baseZ + spec.eaveHeight - rw.downpipeBottomZ
         return (gutter, pipes, Double(pipes) * drop)

@@ -113,7 +113,8 @@ func houseModel() -> Model {
         spec.gables = gables
         var e = Entity(name: name, content: .parametric(.wall(spec)))
         // Facade as built (photo): brown impregnated standing boards, black window and door frames.
-        if exterior { e.materials = [1: "dobbelfals-brun", 2: "dobbelfals-brun", 4: "glass", 5: "paint-black"] }   // glazed doors
+        // Ground-floor doors are solid black (photo); the upper doors are glazed.
+        if exterior { e.materials = [1: "dobbelfals-brun", 2: "dobbelfals-brun", 4: "paint-black", 5: "paint-black", 6: "paint-black"] }   // glazed doors
         b.insert(e)
     }
     func win(_ seg: Int, at chain: Double, w: Double, h: Double, sill: Double, shape: OpeningShape = .rectangle,
@@ -121,8 +122,10 @@ func houseModel() -> Model {
         WallOpening(kind: .window, segment: seg, offset: chain - c, width: w, height: h, sill: sill, shape: shape,
                     mullions: mullions, transoms: transoms)
     }
-    func door(_ seg: Int, at chain: Double, w: Double, h: Double = 2100, hinge: WallOpening.Hinge = .left, mullions: [Double] = []) -> WallOpening {
-        WallOpening(kind: .door, segment: seg, offset: chain - c, width: w, height: h, sill: 0, hinge: hinge, mullions: mullions)
+    func door(_ seg: Int, at chain: Double, w: Double, h: Double = 2100, hinge: WallOpening.Hinge = .left, mullions: [Double] = [], glazed: Bool = false) -> WallOpening {
+        var o = WallOpening(kind: .door, segment: seg, offset: chain - c, width: w, height: h, sill: 0, hinge: hinge, mullions: mullions)
+        o.glazed = glazed
+        return o
     }
     /// Loft window under the roof slope between two model y positions on the east (seg 1) or
     /// west (seg 3) gable; the top follows the rafters, with a peak where the ridge crosses.
@@ -151,7 +154,7 @@ func houseModel() -> Model {
         win(0, at: 2401, w: 800, h: 1400, sill: 870),       // sov 1
         win(0, at: 6131, w: 800, h: 1400, sill: 870),       // sov 2
         win(0, at: 8031, w: 800, h: 1400, sill: 870),       // stue
-        door(0, at: 9081, w: 1000),                         // terrassedør stue
+        door(0, at: 9081, w: 1000, glazed: true),           // terrassedør stue, glazed (photo)
         win(0, at: 11281, w: 900, h: 1400, sill: 870),      // fremtidig sov; 900 wide (drawn 800) for daylight ≥ 10 % (TEK17 § 13-7)
         win(3, at: 5650, w: 1200, h: 1400, sill: 870, mullions: [600]),   // ytter gang, vestvegg (5650–6850 from north); built as two casements
     ])
@@ -195,11 +198,11 @@ func houseModel() -> Model {
         // corner, leaving a 100 × 100 post; the openings run into the mitre.
         win(0, at: 100, w: 1760, h: h2, sill: 0),            // hjørnevindu sør (100–1900), 40 mullion
         win(0, at: 1920, w: 1180, h: h2, sill: 0),           // 1900–3100
-        door(0, at: 4455, w: 2500, h: h2, mullions: [1250]), // terrassedør 2500 × 2300, two leaves
+        door(0, at: 4455, w: 2500, h: h2, mullions: [1250], glazed: true), // terrassedør 2500 × 2300, two leaves
         win(0, at: 7500, w: 800, h: 1300, sill: 900),        // bad
         win(0, at: 10740, w: 800, h: 1300, sill: 900),       // bad / garderobe
         win(1, at: 4050, w: 1000, h: 2000, sill: 0, transoms: [983]),   // sov, østvegg (Y 2950–3950), transom at 983
-        door(3, at: 2950, w: 1000, h: h2),                   // kjøkkendør vest (Y 2950–3950)
+        door(3, at: 2950, w: 1000, h: h2, glazed: true),     // kjøkkendør vest (Y 2950–3950), glazed (photo)
         win(3, at: 4053, w: 2180, h: h2, sill: 0),           // Y 4053–6253, 40 mullion
         win(3, at: 6273, w: 1630, h: h2, sill: 0),           // Y 6253–7903: hjørnevindu vest
     ])
@@ -240,7 +243,8 @@ func houseModel() -> Model {
     b.insert(Entity(name: "Tak", content: .parametric(.roof(RoofSpec(
         origin: Vec2(0, 0), size: Vec2(W, D), ridgeAlongX: true, eaveHeight: eave, baseZ: L3, pitch: pitch,
         overhang: 500, thickness: 250, eaveExtension: .init(side: 0, from: 3400, to: W + 500, extra: 2000),   // the gable overhang carries on over the terrace
-        rainwater: .init(downpipeBottomZ: 0))))))
+        rainwater: .init(downpipeBottomZ: 0, columnLine: 1875, columnPositions: [4026, 7259, 10592, 13676]),
+        vergeBoardDepth: 30)))))
 
     // Floors. Ground slab in concrete; joist floors above with openings for the stair
     // wells and the double-height void over the living room (OPENT on the loft plan).
@@ -305,7 +309,9 @@ func houseModel() -> Model {
     // Terraces (2000 deep, from x = 3900 to the east end), the posts carrying the roof over
     // them, and the glass railing on the upper terrace between the posts.
     b.insert(Entity(name: "Terrasse 1. etg", transform: .translation(Vec3(3900, -2000, -150)), content: .box(size: Vec3(W - 3900, 2000, 150))))
-    b.insert(Entity(name: "Terrasse 2. etg", transform: .translation(Vec3(3900, -2000, L2 - 150)), content: .box(size: Vec3(W - 3900, 2000, 150))))
+    var terrace = Entity(name: "Terrasse 2. etg", transform: .translation(Vec3(3900, -2000, L2 - 150)), content: .box(size: Vec3(W - 3900, 2000, 150)))
+    terrace.materials = [0: "paint-black"]        // black deck edge (photo)
+    b.insert(terrace)
     let posts = [3901.0, 7134, 10467, 13551]
     for (i, x) in posts.enumerated() {
         let top = L3 + eave - 1875 * slope           // roof underside over the post centre
@@ -392,7 +398,7 @@ func houseModel() -> Model {
     // As built: the cladding runs past the floor edges and the eaves are dark.
     for e in b.model.allEntities {
         if e.name.hasPrefix("Dekke 2") || e.name.hasPrefix("Dekke 3") { b.setMaterial(e.id, slot: 2, "dobbelfals-brun") }
-        if e.name == "Tak" { b.setMaterial(e.id, slot: 1, "paint-black") }   // black soffits (as built)
+        if e.name == "Tak" { b.setMaterial(e.id, slot: 1, "paint-black"); b.setMaterial(e.id, slot: 3, "trim-brown") }   // black soffits (as built)
     }
     // Stairs leave out balusters where walls and the shelves already guard their sides.
     StairGuards.update(&b)

@@ -101,6 +101,8 @@ public struct WallOpening: Codable, Sendable, Equatable, Hashable, Identifiable 
     public var barWidth: Double
     /// Doors: how far the leaf stands open, degrees (0 = closed).
     public var openAngle: Double
+    /// Doors: a glazed leaf (frame of stiles and rails round a pane) instead of a solid one.
+    public var glazed: Bool = false
 
     public enum Hinge: String, Codable, Sendable, CaseIterable {
         case left, right
@@ -126,7 +128,7 @@ public struct WallOpening: Codable, Sendable, Equatable, Hashable, Identifiable 
         self.shape = shape
     }
 
-    private enum CodingKeys: String, CodingKey { case id, kind, segment, offset, width, height, sill, hinge, opensToLeft, shape, mullions, transoms, barWidth, openAngle }
+    private enum CodingKeys: String, CodingKey { case id, kind, segment, offset, width, height, sill, hinge, opensToLeft, shape, mullions, transoms, barWidth, openAngle, glazed }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -144,6 +146,7 @@ public struct WallOpening: Codable, Sendable, Equatable, Hashable, Identifiable 
         transoms = try c.decodeIfPresent([Double].self, forKey: .transoms) ?? []
         barWidth = try c.decodeIfPresent(Double.self, forKey: .barWidth) ?? 50
         openAngle = try c.decodeIfPresent(Double.self, forKey: .openAngle) ?? 0
+        glazed = try c.decodeIfPresent(Bool.self, forKey: .glazed) ?? false
     }
 
     public static func door(segment: Int, offset: Double, width: Double = 900, height: Double = 2100) -> WallOpening {
