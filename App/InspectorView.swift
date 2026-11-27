@@ -93,11 +93,22 @@ private struct OutlineList: View {
             if e.content.sketch != nil || e.content.dimension != nil || e.content.image != nil { return 6 }
             return 5
         }
+        /// The floor an object belongs to: its base (walls, stairs, roof), a floor slab's top,
+        /// or where it is placed, with some tolerance for things just below a floor.
+        func floorZ(_ e: Entity) -> Double {
+            let t = env.model.worldTransform(of: e.id)
+            if let w = e.content.wall { return t.apply(toPoint: Vec3(0, 0, w.baseZ)).z }
+            if let s = e.content.slab { return t.apply(toPoint: Vec3(0, 0, s.topZ)).z }
+            if let st = e.content.stair { return t.apply(toPoint: Vec3(0, 0, st.baseZ)).z }
+            if let r = e.content.roof { return t.apply(toPoint: Vec3(0, 0, r.baseZ)).z }
+            if let sk = e.content.sketch { return t.apply(toPoint: Vec3(0, 0, sk.baseZ)).z }
+            let b = env.model.worldBounds(of: e.id)
+            return b.isEmpty ? t.translation.z : max(b.min.z, t.translation.z)
+        }
         var byLevel: [UUID?: [Entity]] = [:]
         for e in env.model.children(of: env.model.rootID) {
-            let b = env.model.worldBounds(of: e.id)
-            let z = b.isEmpty ? env.model.worldTransform(of: e.id).translation.z : b.min.z
-            let level = levels.last { $0.elevation <= z + 50 }
+            let z = floorZ(e)
+            let level = levels.last { $0.elevation <= z + 300 }
             byLevel[level?.id, default: []].append(e)
         }
         func rows(for entities: [Entity]) -> [Row] {

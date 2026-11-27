@@ -85,7 +85,7 @@ public struct Camera: Sendable, Equatable {
     /// Turns the view about the eye (the eye stays, the target moves).
     public mutating func lookAround(deltaYaw: Double, deltaPitch: Double) {
         let eye = position
-        yaw += deltaYaw
+        yaw -= deltaYaw     // dragging right turns the view to the right
         pitch = min(Camera.maxPitch, max(Camera.minPitch, pitch + deltaPitch))
         target = eye - eyeDirection * distance
     }

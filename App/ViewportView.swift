@@ -171,6 +171,8 @@ final class ViewportMetalView: MTKView {
     private var dragOrbits: Bool {
         guard let tool = coordinator?.env.activeToolID else { return false }
         if tool == .orbit { return true }
+        // At eye level the eye-level tool's drag looks around; a click moves the person.
+        if tool == .eyeLevel { return coordinator?.renderer?.camera.eyeLevel ?? false }
         if tool == .select { return !NSEvent.modifierFlags.contains(.shift) }
         return false
     }
@@ -279,6 +281,18 @@ final class ViewportMetalView: MTKView {
         let env = c.env
         let editor = c.editor
         let mods = modifiers(event)
+        // At eye level the arrow keys walk and turn, whatever the tool.
+        if let r = renderer, r.camera.eyeLevel, editor.vcbText.isEmpty, [123, 124, 125, 126].contains(event.keyCode) {
+            switch event.keyCode {
+            case 126: r.camera.walk(300)
+            case 125: r.camera.walk(-300)
+            case 123: r.camera.lookAround(deltaYaw: -0.1, deltaPitch: 0)
+            default: r.camera.lookAround(deltaYaw: 0.1, deltaPitch: 0)
+            }
+            c.syncCamera()
+            needsDisplay = true
+            return
+        }
         switch event.keyCode {
         case 53:  // escape
             if !editor.vcbText.isEmpty { editor.vcbText = "" } else { send(.key(.escape, mods)) }

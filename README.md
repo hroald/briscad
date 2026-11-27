@@ -52,10 +52,11 @@ swift run briscadctl sketch sketch.briscad         # rough sketch solved to exac
   nearest corner. Walls follow the sketch on every change ("Vegger følger skissen");
   doors and windows placed on them survive re-solving. The sketch's inspector lists every
   line with a lock for dimensioned lengths and lets you remove constraints.
-- Eye level (H): click where a person stands (drag to choose the view direction) and the
-  camera is placed at that person's eye height ("Personhøyde" in the options bar, 1800 by
-  default, eye 120 below). Then a right-drag, or a plain drag with the select tool, looks
-  around from the eye, and scrolling walks forward. "Vis alt" or "Plan" leaves eye level.
+- Eye level (H): click where a person stands and the camera is placed at that person's
+  eye height ("Personhøyde" in the options bar, 1800 by default, eye 120 below), looking
+  the way you were looking (drag from a normal view to pick the direction). At eye level a
+  drag turns your head, scrolling or ↑/↓ walks, ←/→ turns, and a click moves the person.
+  "Vis alt" or "Plan" leaves eye level.
 - Navigation: with the select tool (Space) or the orbit tool (O) a plain drag orbits;
   right-drag and control-drag orbit in any tool; option-drag, shift-right-drag or
   shift-scroll pan; scroll or pinch zooms; control-scroll orbits on a trackpad; "Plan"
