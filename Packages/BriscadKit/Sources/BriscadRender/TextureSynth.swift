@@ -63,9 +63,12 @@ enum TextureSynth {
             let factor: Float = tone * streak * edge * joint
             return base * factor
         case .oak:
-            let grain = fbm(u * 1.0, v * 1.0, octaves: 4, period: 6, seed: 9)
-            let rings: Float = 0.92 + 0.12 * sin((v * 18 + grain * 5) * Float.pi)
-            return base * rings
+            // Straight, slightly wavy grain along u with fine pores.
+            let wave = fbm(u * 0.5, v * 2, octaves: 3, period: 4, seed: 9)
+            let rings: Float = 0.95 + 0.07 * sin((v * 26 + wave * 1.2) * Float.pi)
+            let pores: Float = hash(Int(u * 512), Int(v * 64), 13) > 0.93 ? 0.93 : 1.0
+            let factor: Float = rings * pores
+            return base * factor
         case .tiles:
             // Four by four tiles with grout.
             let g: Float = 0.012

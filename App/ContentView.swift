@@ -1,3 +1,4 @@
+import BriscadRender
 import BriscadCore
 import BriscadGeometry
 import BriscadModel
@@ -20,6 +21,19 @@ struct ContentView: View {
         let environment = ProcessInfo.processInfo.environment
         if let v = environment["BRISCAD_INTERIOR"] { env.interiorView = v != "0" }
         if let v = environment["BRISCAD_LABELS"] { env.showRoomLabels = v != "0" }
+        // BRISCAD_CAMERA="ex,ey,ez,tx,ty,tz" stands the camera at a point looking at a target.
+        if let v = environment["BRISCAD_CAMERA"] {
+            let n = v.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+            if n.count == 6 {
+                var cam = Camera()
+                cam.standAt(eye: Vec3(n[0], n[1], n[2]), towards: Vec3(n[3], n[4], n[5]))
+                let dz = n[5] - n[2], dh = (Vec2(n[3] - n[0], n[4] - n[1])).length
+                cam.pitch = -atan2(dz, max(dh, 1))
+                cam.target = Vec3(n[0], n[1], n[2]) - cam.eyeDirection * cam.distance
+                env.pendingCamera = cam
+                env.interiorView = false
+            }
+        }
         if let v = environment["BRISCAD_LEVEL"], let i = Int(v) {
             let levels = document.document.model.settings.sortedLevels
             if levels.indices.contains(i) { env.activeLevelID = levels[i].id }

@@ -23,6 +23,10 @@ public enum SlabQuantities {
             bom.items.append(Item(name: "Mineralull 200 mm (570 mm bredde)", unit: "stk", quantity: (area / (0.57 * 1.2) * 1.05).rounded(.up), source: name))
             bom.items.append(Item(name: "Gulvskruer 4,2×55", unit: "stk", quantity: (area * 25).rounded(.up), source: name))
             bom.items.append(Item(name: "Bjelkesko / beslag", unit: "stk", quantity: Double(count * 2), source: name))
+        case .worktop:
+            // One worktop blank per piece; the cut-outs are noted for the supplier.
+            bom.parts.append(Part(name: "Benkeplate", material: "Benkeplate \(Int(spec.thickness)) mm", thickness: spec.thickness, width: min(size.x, size.y), length: max(size.x, size.y), quantity: 1,
+                                  isSheet: true, notes: spec.holes.isEmpty ? "" : "\(spec.holes.count) utsparing(er)", source: name))
         case .concrete:
             bom.items.append(Item(name: "Betong B30", unit: "m³", quantity: (area * spec.thickness / 1000 * 1.05 * 100).rounded() / 100, source: name))
             bom.items.append(Item(name: "Armeringsnett K131", unit: "m²", quantity: (area * 1.15).rounded(.up), source: name))

@@ -186,7 +186,7 @@ extension EntityContent {
             case .slab: ["Gulv", "Himling", "Kant"]
             case .roof: ["Taktekking", "Underside"]
             case .stair: ["Trinn", "Vanger og opptrinn", "Håndløper"]
-            case .cabinet: ["Skrog", "Fronter", "Benkeplate", "Hvitevarer", "Sokkel", "Håndtak"]
+            case .cabinet: ["Skrog", "Fronter", "Benkeplate", "Hvitevarer", "Sokkel", "Håndtak og stål", "Glass"]
             case .dimension, .sketch: []
             }
         case .box: ["Overflate"]
@@ -209,6 +209,7 @@ extension EntityContent {
                 default: return "plaster-white"
                 }
             case .slab(let s):
+                if s.construction == .worktop { return "stone-light" }
                 switch slot {
                 case 1: return "plaster-white"
                 case 2: return s.construction == .concrete ? "concrete" : "plaster-white"
@@ -223,6 +224,7 @@ extension EntityContent {
                 case 3: return "black-glass"
                 case 4: return "paint-anthracite"
                 case 5: return "steel"
+                case 6: return "glass"
                 default: return "melamine-white"
                 }
             case .dimension, .sketch: return "paint-anthracite"

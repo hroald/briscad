@@ -22,6 +22,24 @@ struct BriscadApp: App {
         .defaultSize(width: 1280, height: 800)
         .commands {
             CommandGroup(after: .pasteboard) {
+                Menu("Sett inn kjøkken") {
+                    ForEach(KitchenPresets.Layout.allCases) { layout in
+                        Menu(layout.title) {
+                            ForEach(KitchenStyle.all) { style in
+                                Button(style.name) {
+                                    guard let env = focusedEnvironment else { return }
+                                    let z = env.activeLevel.elevation
+                                    let runs = KitchenPresets.runs(layout, origin: Vec2(1000, 1000), width: 5000, depth: 4000)
+                                    let ctx = env.context
+                                    env.document.perform("Sett inn kjøkken") { tx in
+                                        let id = KitchenBuilder.build(name: "Kjøkken – \(style.name)", runs: runs, style: style, z: z, into: &tx, parent: ctx)
+                                        _ = id
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 Button("Slett") { focusedEnvironment.map { SelectTool.deleteSelection($0) } }
                     .keyboardShortcut(.delete, modifiers: [])
                     .disabled(focusedEnvironment?.selection.isEmpty ?? true)

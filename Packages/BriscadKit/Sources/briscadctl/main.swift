@@ -24,6 +24,7 @@ import Foundation
 ///   briscadctl report <path.briscad> <out.pdf>  TEK17 compliance report
 ///   briscadctl cutlist <path.briscad> <out.pdf> cut list with nesting
 ///   briscadctl sketch <path.briscad>            rough sketch solved to exact walls
+///   briscadctl kitchen <layout> <style> <out>   demo room with a preset kitchen
 let args = CommandLine.arguments.dropFirst()
 guard let command = args.first else {
     print("usage: briscadctl sample|info <path.briscad>")
@@ -301,72 +302,49 @@ func houseModel() -> Model {
         rail("Glassrekkverk terrasse \(i + 1)", from: Vec2(posts[i] + 275, -1980), to: Vec2(posts[i + 1] - 25, -1980), z: L2, h: 900)
     }
 
-    // Kitchen on the second floor, U-shaped along the north wall, the west wall and the end
-    // wall by the stair well, with the island in the middle. A cabinet's local origin is its
-    // front-left corner and its back is +y, so the angle turns the back towards the wall.
-    func cabinet(_ name: String, _ spec: CabinetSpec, at p: Vec2, angle: Double, parent: EntityID) {
-        b.insert(Entity(name: name, transform: .translation(Vec3(p.x, p.y, L2)) * .rotation(angle: angle, axis: .unitZ),
-                        content: .parametric(.cabinet(spec))), parent: parent)
-    }
-    let depth = 580.0
-    let kitchen = b.insert(Entity(name: "Kjøkken", content: .group))
-    // West run (back on x = 250, fronts east): from the corner down to the kitchen door; a tall
-    // fridge/pantry cabinet at the door end.
-    let west = b.insert(Entity(name: "Vestvegg", content: .group), parent: kitchen)
-    var wy = inT - depth                                     // the north run's depth takes the corner
-    for (name, spec) in [
-        ("Benkeskap 600", CabinetSpec(kind: .base, width: 600)),
-        ("Skuffeskap 800", CabinetSpec(kind: .drawerBase, width: 800)),
-        ("Høyskap kjøl/frys 600", CabinetSpec(kind: .tall, width: 600, doors: 2)),
-    ] {
-        wy -= spec.width
-        cabinet(name, spec, at: Vec2(inL + depth, wy), angle: .pi / 2, parent: west)
-    }
-    for (i, w) in [700.0, 700].enumerated() {
-        cabinet("Overskap \(Int(w))", CabinetSpec(kind: .wall, width: w, height: 900, mountHeight: 1450),
-                at: Vec2(inL + 320, inT - depth - 1400 + Double(i) * 700), angle: .pi / 2, parent: west)
-    }
-    // North run (back on y = 7750, fronts south), from the west corner to the end wall.
-    let north = b.insert(Entity(name: "Nordvegg", content: .group), parent: kitchen)
-    var nx = inL + depth
-    for (name, spec) in [
-        ("Benkeskap 600", CabinetSpec(kind: .base, width: 600)),
-        ("Skuffeskap 800", CabinetSpec(kind: .drawerBase, width: 800)),
-        ("Oppvaskskap 800", CabinetSpec(kind: .sinkBase, width: 800)),
-        ("Oppvaskmaskin 600", CabinetSpec(kind: .base, width: 600, doors: 1)),
+    // Kitchen on the second floor: U-shaped along the north wall, the west wall and the end
+    // wall by the stair well, with the island in the middle. Blind corner cabinets take the
+    // two corners, continuous worktops with sink and hob cut-outs, splash-backs and wall
+    // cabinets up to the ceiling; two ovens and an oven/microwave tower by the stair wall.
+    let d = 580.0
+    let northItems: [(String, CabinetSpec)] = [
+        ("Hjørneskap 1180", CabinetSpec(kind: .blindCornerLeft, width: 1180)),
         ("Skuffeskap 600", CabinetSpec(kind: .drawerBase, width: 600)),
-        ("Benkeskap 800", CabinetSpec(kind: .base, width: 800)),
-        ("Skuffeskap 800 ", CabinetSpec(kind: .drawerBase, width: 800)),
-        ("Benkeskap 600 ", CabinetSpec(kind: .base, width: 600)),
-    ] {
-        cabinet(name, spec, at: Vec2(nx, inT - depth), angle: 0, parent: north)
-        nx += spec.width
-    }
-    var wx = inL + depth
-    for w in [800.0, 800, 800, 800, 800, 800, 500] {
-        cabinet("Overskap \(Int(w))", CabinetSpec(kind: .wall, width: w, height: 900, mountHeight: 1450), at: Vec2(wx, inT - 320), angle: 0, parent: north)
-        wx += w
-    }
-    // East run (back on the end wall at x = 6695, fronts west): the oven tower with two ovens
-    // and a tall pantry at the open end, a base cabinet in the corner.
-    let east = b.insert(Entity(name: "Østvegg", content: .group), parent: kitchen)
-    var ey = inT - depth
-    for (name, spec) in [
+        ("Oppvaskskap 800", CabinetSpec(kind: .sinkBase, width: 800)),
+        ("Oppvaskmaskin 600", CabinetSpec(kind: .base, width: 600, doors: 1, shelves: 0)),
+        ("Skuffeskap 800", CabinetSpec(kind: .drawerBase, width: 800)),
+        ("Skuffeskap 600 ", CabinetSpec(kind: .drawerBase, width: 600)),
+        ("Benkeskap 685", CabinetSpec(kind: .base, width: 685)),
+        ("Hjørneskap 1180 ", CabinetSpec(kind: .blindCornerRight, width: 1180)),
+    ]
+    let westItems: [(String, CabinetSpec)] = [
+        ("Høyskap kjøl/frys 600", CabinetSpec(kind: .tall, width: 600, doors: 2)),
+        ("Skuffeskap 800", CabinetSpec(kind: .drawerBase, width: 800)),
+        ("Benkeskap 600", CabinetSpec(kind: .base, width: 600)),
+    ]
+    let eastItems: [(String, CabinetSpec)] = [
         ("Benkeskap 570", CabinetSpec(kind: .base, width: 570)),
-        ("Høyskap 600", CabinetSpec(kind: .tall, width: 600)),
-        ("Høyskap med to ovner 600", CabinetSpec(kind: .ovenTower, width: 600)),
-    ] {
-        cabinet(name, spec, at: Vec2(6695 - depth, ey), angle: -.pi / 2, parent: east)
-        ey -= spec.width
-    }
-    cabinet("Overskap 570", CabinetSpec(kind: .wall, width: 570, height: 900, mountHeight: 1450), at: Vec2(6695 - 320, inT - depth), angle: -.pi / 2, parent: east)
-    // Island: four drawer cabinets facing south, 1000 deep, 3000 long, a metre from every run.
-    let island = b.insert(Entity(name: "Kjøkkenøy", content: .group), parent: kitchen)
-    var ix = 2000.0
-    for w in [800.0, 700, 800, 700] {
-        cabinet("Øyskap \(Int(w))", CabinetSpec(kind: .drawerBase, width: w, depth: 1000, drawers: 2), at: Vec2(ix, 5150), angle: 0, parent: island)
-        ix += w
-    }
+        ("Høyskap to ovner 600", CabinetSpec(kind: .ovenTower, width: 600)),
+        ("Høyskap ovn og mikro 600", CabinetSpec(kind: .ovenMicrowaveTower, width: 600)),
+    ]
+    // Island with the induction hob and its downdraft extractor in the middle.
+    let islandItems: [(String, CabinetSpec)] = [
+        ("Øyskap 700", CabinetSpec(kind: .drawerBase, width: 700, depth: 900, drawers: 2)),
+        ("Platetopp i øy 800", CabinetSpec(kind: .hobBase, width: 800, depth: 900, drawers: 2)),
+        ("Øyskap 800", CabinetSpec(kind: .drawerBase, width: 800, depth: 900, drawers: 2)),
+        ("Øyskap 700 ", CabinetSpec(kind: .drawerBase, width: 700, depth: 900, drawers: 2)),
+    ]
+    let kitchenRuns = [
+        KitchenRun(name: "Nordvegg", start: Vec2(inL, inT - d), direction: Vec2(1, 0), items: northItems,
+                   wallCabinets: [800, 800, 800, 800, 800, 800, 800, 845]),
+        // Side runs' wall cabinets reach the north run's wall cabinets (320 deep) in the corners.
+        KitchenRun(name: "Vestvegg", start: Vec2(inL + d, inT - d - 2000), direction: Vec2(0, 1), items: westItems,
+                   wallCabinets: [700, 700 + d - 320], wallFrom: 600),
+        KitchenRun(name: "Østvegg", start: Vec2(6695 - d, inT - d), direction: Vec2(0, -1), items: eastItems,
+                   wallCabinets: [570 + d - 320], wallFrom: -(d - 320)),
+        KitchenRun(name: "Kjøkkenøy", start: Vec2(2000, 5150), direction: Vec2(1, 0), items: islandItems, splashBack: false, backOverhang: 300),
+    ]
+    KitchenBuilder.build(name: "Kjøkken", runs: kitchenRuns, style: .scandinavianOak, z: L2, into: &b)
 
     b.modifySettings { s in
         s.levels = [
@@ -401,6 +379,34 @@ case "house":
     let wrapper = try ModelFile.write(houseModel())
     try wrapper.write(to: path, options: .atomic, originalContentsURL: nil)
     print("wrote \(path.path)")
+case "kitchen":
+    // Demo room with a preset kitchen: briscadctl kitchen <layout> <style> <out.briscad>
+    let args2 = Array(args.dropFirst())
+    guard args2.count >= 3, let layout = KitchenPresets.Layout(rawValue: args2[0]),
+          let style = KitchenStyle.all.first(where: { $0.id == args2[1] }) else {
+        print("usage: briscadctl kitchen <\(KitchenPresets.Layout.allCases.map(\.rawValue).joined(separator: "|"))> <\(KitchenStyle.all.map(\.id).joined(separator: "|"))> <out.briscad>")
+        exit(2)
+    }
+    let out = URL(fileURLWithPath: args2[2])
+    var kb = TransactionBuilder.standalone(Model())
+    // A 5.8 × 4.6 m room with a window in the south wall and a door in the east wall.
+    let W = 5800.0, D = 4600.0, T = 250.0, c = T / 2
+    var room = WallSpec(points: [Vec2(c, c), Vec2(W - c, c), Vec2(W - c, D - c), Vec2(c, D - c)], closed: true, thickness: T, height: 2400, isExterior: true)
+    room.openings = [
+        WallOpening(kind: .window, segment: 0, offset: 1200, width: 2400, height: 1500, sill: 800, mullions: [1200]),
+        WallOpening(kind: .door, segment: 1, offset: 600, width: 900, height: 2100, sill: 0, openAngle: 90),
+    ]
+    kb.insert(Entity(name: "Vegger", content: .parametric(.wall(room))))
+    kb.insert(Entity(name: "Gulv", content: .parametric(.slab(SlabSpec(outline: [Vec2(0, 0), Vec2(W, 0), Vec2(W, D), Vec2(0, D)], thickness: 300, topZ: 0)))))
+    var ceiling = Entity(name: "Himling", content: .parametric(.slab(SlabSpec(outline: [Vec2(0, 0), Vec2(W, 0), Vec2(W, D), Vec2(0, D)], thickness: 200, topZ: 2600))))
+    ceiling.materials = [0: "plaster-white", 1: "plaster-white", 2: "plaster-white"]
+    kb.insert(ceiling)
+    let runs = KitchenPresets.runs(layout, origin: Vec2(T, T), width: W - 2 * T, depth: D - 2 * T)
+    KitchenBuilder.build(name: "Kjøkken – \(style.name)", runs: runs, style: style, z: 0, into: &kb)
+    kb.modifySettings { s in s.levels = [Level(name: "Kjøkken", elevation: 0, height: 2600)] }
+    let wrapper = try ModelFile.write(kb.model)
+    try wrapper.write(to: out, options: .atomic, originalContentsURL: nil)
+    print("wrote \(out.path) (\(layout.title), \(style.name))")
 case "sketch":
     guard let path else { print("missing path"); exit(2) }
     // Rough clicks (as a user would make them), then exact lengths typed for some sides.

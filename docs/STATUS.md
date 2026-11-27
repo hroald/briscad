@@ -45,7 +45,26 @@ Updated 2026-11-27 (overnight session). All items below are built, tested and co
   `flightGap` width; handrails follow the fan.
 - **Oven tower** cabinet kind (two built-in ovens, drawer below, door above) and the
   reference kitchen as a U along three walls with the island in the middle.
-- Eye-level tool (H): camera at a person's eye height with look-around and walking.
+- **Materials and textures**: a built-in library (plaster, cladding, parquet, tiles, concrete,
+  brick, decking, roof tiles, stone, fronts, steel, glass) with procedural seamless textures
+  sampled triplanar in world space. Every mesh triangle carries a material slot, so walls
+  (inside/outside/top), floors (floor/ceiling/edge), roofs, stairs and cabinets
+  (carcass/fronts/worktop/appliances/plinth/handles/glass) take separate materials; the paint
+  tool applies a material to the part under the cursor (alt-click samples), the inspector lists
+  every part. Toggles for textures, window glass and door leaves.
+- **Glass and doors in 3D**: windows get panes and frames (mullions/transoms), doors get a
+  leaf with an opening angle (closed by default); glass is drawn translucent.
+- **Kitchen builder** (`KitchenBuilder`, `KitchenPresets`, `KitchenStyle`): cabinets along
+  runs with one continuous worktop per stretch (a `.worktop` slab with sink and hob cut-outs),
+  splash-backs, wall cabinets up to the ceiling, blind corner cabinets, bar handles; appliance
+  cabinets with modelled parts: sink with tap, oven with glass door and controls, microwave,
+  induction hob with integrated downdraft extractor. Four preset layouts (U with island, L
+  with island, galley, straight with island) in four styles, via Edit › Sett inn kjøkken or
+  `briscadctl kitchen`.
+- Eye-level tool (H): camera at a person's eye height with look-around and walking;
+  `BRISCAD_CAMERA="ex,ey,ez,tx,ty,tz"` places the camera at launch (screenshots).
+- Side bar with navigation, measuring and editing tools and the view toggles; creation tools
+  on top, one tooltip per tool; the object list is grouped by floor.
 - Room name/area labels can be hidden (toolbar, Vis menu ⇧⌘R, `BRISCAD_LABELS=0`).
 - **Mullions and transoms** on openings (`WallOpening.mullions/transoms/barWidth`) as frame
   bars at mid-wall, clipped to the opening shape; editable in the inspector.
@@ -78,7 +97,7 @@ remaining deviation: the future bedroom wall is dashed on the drawing and not mo
 - Vector PDF underlay import; sketch arcs/circles and dragging sketch points.
 - Cabinet-run elevations with codes (sections cover the geometry).
 - SKP and IFC export; spiral stairs; dashed/future walls as a wall state.
-- Materials with textures; shadows; styles beyond shaded-with-edges.
+- Image textures from files; shadows; styles beyond shaded-with-edges.
 - Notarisation and an updater.
 
 ## Verification

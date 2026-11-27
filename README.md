@@ -38,6 +38,7 @@ swift run briscadctl dxf    house.briscad plan     # plan-1.dxf, plan-2.dxf, …
 swift run briscadctl report house.briscad tek17.pdf
 swift run briscadctl cutlist house.briscad kapp.pdf
 swift run briscadctl sketch sketch.briscad         # rough sketch solved to exact walls
+swift run briscadctl kitchen uShapeIsland scandinavian-oak k.briscad   # demo room with a preset kitchen
 ```
 
 ## Using the app
@@ -72,6 +73,15 @@ swift run briscadctl sketch sketch.briscad         # rough sketch solved to exac
   from the inner edge along which the going is kept; a U-stair also takes the open core
   width between its flights.
 - "Romareal" in the toolbar (or Vis › Romnavn og areal, ⇧⌘R) hides the room labels.
+- Materials: the paint tool (B) applies the material chosen in the options bar to the part
+  you click (a wall's inside or outside, a cabinet's fronts, a floor…); alt-click samples.
+  The inspector's "Materialer" section lists every part of the selected object. The side
+  bar toggles textures, window glass and door leaves; a door's opening angle is set per
+  opening in the wall inspector.
+- Kitchens: Edit › Sett inn kjøkken inserts a preset layout (U, L, galley, straight; each
+  with an island where it fits) in a chosen style at the active floor; move it into place.
+  Cabinet kinds include sink, hob with downdraft extractor, blind corner cabinets and oven,
+  oven+microwave towers; worktops are continuous slabs with cut-outs.
 - Inspector tabs: Objekter (tree and properties), Rom (name and use each room),
   Kontroll (TEK17 results), Mengder (cut list, nesting, CSV export).
 - File › Importer underlag: an image, a PDF page (rasterised) or a DXF (line work per

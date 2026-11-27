@@ -7,20 +7,26 @@ import Foundation
 /// corner at floor level; the cabinet extends along +x (width) and +y (depth, towards the wall).
 public struct CabinetSpec: Codable, Sendable, Equatable, Hashable {
     public enum Kind: String, Codable, Sendable, CaseIterable, Identifiable {
-        case base, drawerBase, sinkBase, wall, tall, ovenTower
+        case base, drawerBase, sinkBase, hobBase, blindCornerLeft, blindCornerRight, wall, tall, ovenTower, ovenMicrowaveTower
         public var id: String { rawValue }
         public var title: String {
             switch self {
             case .base: "Benkeskap"
             case .drawerBase: "Skuffeskap"
-            case .sinkBase: "Oppvaskskap"
+            case .sinkBase: "Oppvaskskap med vask"
+            case .hobBase: "Skuffeskap med platetopp og avtrekk"
+            case .blindCornerLeft: "Hjørneskap (blind venstre)"
+            case .blindCornerRight: "Hjørneskap (blind høyre)"
             case .wall: "Overskap"
             case .tall: "Høyskap"
             case .ovenTower: "Høyskap med to ovner"
+            case .ovenMicrowaveTower: "Høyskap med ovn og mikro"
             }
         }
-        public var isTall: Bool { self == .tall || self == .ovenTower }
-        public var isBase: Bool { self == .base || self == .drawerBase || self == .sinkBase }
+        public var isTall: Bool { self == .tall || self == .ovenTower || self == .ovenMicrowaveTower }
+        public var isBlindCorner: Bool { self == .blindCornerLeft || self == .blindCornerRight }
+        public var hasApplianceStack: Bool { self == .ovenTower || self == .ovenMicrowaveTower }
+        public var isBase: Bool { self == .base || self == .drawerBase || self == .sinkBase || self == .hobBase || self == .blindCornerLeft || self == .blindCornerRight }
     }
 
     public var kind: Kind
@@ -51,16 +57,16 @@ public struct CabinetSpec: Codable, Sendable, Equatable, Hashable {
                 carcassMaterial: String = "Melamin hvit 18 mm", frontMaterial: String = "Front MDF malt 18 mm", worktopMaterial: String = "Benkeplate laminat 30 mm",
                 baseZ: Double = 0) {
         self.kind = kind
-        self.width = width
+        self.width = kind.isBlindCorner && width < 900 ? 1180 : width
         self.depth = depth ?? (kind == .wall ? 320 : 580)
         self.height = height ?? (kind == .wall ? 720 : (kind.isTall ? 2100 : 720))
         self.plinthHeight = kind == .wall ? 0 : plinthHeight
         self.mountHeight = mountHeight
         self.panelThickness = panelThickness
         self.backThickness = backThickness
-        self.doors = doors ?? (kind == .drawerBase ? 0 : (kind == .ovenTower ? 1 : (width > 600 ? 2 : 1)))
-        self.drawers = drawers ?? (kind == .drawerBase ? 3 : (kind == .ovenTower ? 1 : 0))
-        self.shelves = shelves ?? (kind == .drawerBase || kind == .sinkBase || kind == .ovenTower ? 0 : (kind == .tall ? 4 : 1))
+        self.doors = doors ?? ((kind == .drawerBase || kind == .hobBase) ? 0 : (kind.hasApplianceStack || kind.isBlindCorner ? 1 : (width > 600 ? 2 : 1)))
+        self.drawers = drawers ?? ((kind == .drawerBase || kind == .hobBase) ? 3 : (kind.hasApplianceStack ? 1 : 0))
+        self.shelves = shelves ?? (kind == .drawerBase || kind == .hobBase || kind == .sinkBase || kind.hasApplianceStack ? 0 : (kind == .tall ? 4 : 1))
         self.frontGap = frontGap
         self.worktopThickness = worktopThickness
         self.worktopOverhang = worktopOverhang
@@ -74,6 +80,20 @@ public struct CabinetSpec: Codable, Sendable, Equatable, Hashable {
     /// Oven tower layout: the lower oven's bottom above the carcass bottom, and oven height.
     public static let ovenBottom = 600.0
     public static let ovenHeight = 595.0
+    public static let microwaveHeight = 455.0
+    /// Worktop cut-out for a sink or hob, in cabinet coordinates (x, y from the front).
+    public var worktopCutout: (origin: Vec2, size: Vec2)? {
+        switch kind {
+        case .sinkBase:
+            let sw = min(width - 100, 500.0), sd = min(depth - 120, 400.0)
+            return (Vec2((width - sw) / 2, (depth - sd) / 2 - 20), Vec2(sw, sd))
+        case .hobBase:
+            let hw = min(width - 60, 780.0), hd = min(depth - 80, 500.0)
+            return (Vec2((width - hw) / 2 + 10, (depth - hd) / 2), Vec2(hw - 20, hd - 20))
+        default:
+            return nil
+        }
+    }
 
     /// Bottom of the carcass above the floor.
     public var carcassBottom: Double { kind == .wall ? mountHeight : plinthHeight }
@@ -130,15 +150,30 @@ public enum CabinetGenerator {
         // Fronts: doors side by side, or drawer fronts stacked. Overlay with gaps.
         let g = spec.frontGap
         let frontDepth = -t
-        if spec.kind == .ovenTower {
-            // Drawer front below the ovens, a door above the upper oven; the ovens themselves
-            // are appliances (see `appliances`), not panels.
+        if spec.kind.hasApplianceStack {
+            // Drawer front below the appliances, a door above them; the appliances themselves
+            // are not panels (see `appliances`).
             let drawerH = CabinetSpec.ovenBottom - 2 * g
             panel("Skuffefront", spec.frontMaterial, origin: Vec3(g, frontDepth, z0 + g), size: Vec3(w - 2 * g, t, drawerH), banding: "4 sider")
-            let doorZ = z0 + CabinetSpec.ovenBottom + 2 * CabinetSpec.ovenHeight + 2 * g
+            let stack = spec.kind == .ovenTower ? 2 * CabinetSpec.ovenHeight + g : CabinetSpec.ovenHeight + g + CabinetSpec.microwaveHeight
+            let doorZ = z0 + CabinetSpec.ovenBottom + stack + g
             let doorH = z0 + h - g - doorZ
             if doorH > 50 { panel("Dør", spec.frontMaterial, origin: Vec3(g, frontDepth, doorZ), size: Vec3(w - 2 * g, t, doorH), banding: "4 sider") }
-            if spec.kind.isTall { panel("Sokkel", spec.carcassMaterial, origin: Vec3(0, 60, spec.baseZ), size: Vec3(w, t, spec.plinthHeight)) }
+            panel("Sokkel", spec.carcassMaterial, origin: Vec3(0, 60, spec.baseZ), size: Vec3(w, t, spec.plinthHeight))
+            return out
+        }
+        if spec.kind.isBlindCorner {
+            // A blank front over the part that disappears into the corner, a door on the rest.
+            let doorW = min(600, w - 580)
+            let blindW = w - doorW
+            let doorX = spec.kind == .blindCornerLeft ? blindW : 0
+            let blindX = spec.kind == .blindCornerLeft ? 0 : doorW
+            panel("Blindfront", spec.frontMaterial, origin: Vec3(blindX + g, frontDepth, z0 + g), size: Vec3(blindW - 2 * g, t, h - 2 * g), banding: "4 sider")
+            panel("Dør", spec.frontMaterial, origin: Vec3(doorX + g, frontDepth, z0 + g), size: Vec3(doorW - 2 * g, t, h - 2 * g), banding: "4 sider")
+            panel("Sokkel", spec.carcassMaterial, origin: Vec3(0, 60, spec.baseZ), size: Vec3(w, t, spec.plinthHeight))
+            if spec.hasWorktop {
+                panel("Benkeplate", spec.worktopMaterial, origin: Vec3(0, -spec.worktopOverhang, z0 + h), size: Vec3(w, d + spec.worktopOverhang, spec.worktopThickness), banding: "forkant")
+            }
             return out
         }
         if spec.doors > 0 {
@@ -174,12 +209,39 @@ public enum CabinetGenerator {
     public static func mesh(_ spec: CabinetSpec) -> TriMesh {
         var mesh = TriMesh()
         for p in panels(spec) {
-            let slot: UInt8 = p.name == "Dør" || p.name == "Skuffefront" ? 1 : (p.name == "Benkeplate" ? 2 : (p.name == "Sokkel" ? 4 : 0))
-            mesh.append(TriMesh.box(origin: p.origin, size: p.size), slot: slot)
+            let slot: UInt8 = p.name == "Dør" || p.name == "Skuffefront" || p.name == "Blindfront" ? 1 : (p.name == "Benkeplate" ? 2 : (p.name == "Sokkel" ? 4 : 0))
+            if p.name == "Benkeplate", let cut = spec.worktopCutout {
+                // One worktop piece in the cut list, drawn with the sink or hob cut out.
+                let o = p.origin
+                let outer = [Vec2(o.x, o.y), Vec2(o.x + p.size.x, o.y), Vec2(o.x + p.size.x, o.y + p.size.y), Vec2(o.x, o.y + p.size.y)]
+                let c0 = cut.origin, c1 = cut.origin + cut.size
+                let hole = [Vec2(c0.x, c0.y), Vec2(c1.x, c0.y), Vec2(c1.x, c1.y), Vec2(c0.x, c1.y)]
+                let poly = Polygon2(outer: outer, holes: [hole])
+                mesh.append(TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, o.z), normal: .unitZ), height: p.size.z), slot: 2)
+            } else {
+                mesh.append(TriMesh.box(origin: p.origin, size: p.size), slot: slot)
+            }
         }
-        for a in appliances(spec) { mesh.append(TriMesh.box(origin: a.origin, size: a.size), slot: 3) }
+        for a in appliances(spec) { mesh.append(a.mesh, slot: a.slot) }
         for h in handles(spec) { mesh.append(TriMesh.box(origin: h.origin, size: h.size), slot: 5) }
         return mesh
+    }
+
+    /// A box with its faces turned inward and no top: a basin or a recess.
+    static func openBox(origin o: Vec3, size s: Vec3) -> TriMesh {
+        var m = TriMesh()
+        let x0 = o.x, x1 = o.x + s.x, y0 = o.y, y1 = o.y + s.y, z0 = o.z, z1 = o.z + s.z
+        func quad(_ a: Vec3, _ b: Vec3, _ c: Vec3, _ d: Vec3) {
+            let n = (b - a).cross(d - a).normalized
+            let plane = Plane(origin: a, normal: n)
+            m.addFace(Polygon2(outer: [a, b, c, d].map { plane.to2D($0) }).normalized(), on: plane)
+        }
+        quad(Vec3(x0, y0, z0), Vec3(x1, y0, z0), Vec3(x1, y1, z0), Vec3(x0, y1, z0))          // bottom, faces up
+        quad(Vec3(x0, y0, z0), Vec3(x0, y0, z1), Vec3(x1, y0, z1), Vec3(x1, y0, z0))          // front wall, faces +y
+        quad(Vec3(x1, y1, z0), Vec3(x1, y1, z1), Vec3(x0, y1, z1), Vec3(x0, y1, z0))          // back wall, faces -y
+        quad(Vec3(x0, y1, z0), Vec3(x0, y1, z1), Vec3(x0, y0, z1), Vec3(x0, y0, z0))          // left wall, faces +x
+        quad(Vec3(x1, y0, z0), Vec3(x1, y0, z1), Vec3(x1, y1, z1), Vec3(x1, y1, z0))          // right wall, faces -x
+        return m
     }
 
     /// Bar handles: horizontal at the top of drawer fronts, vertical on doors (at the side
@@ -204,16 +266,81 @@ public enum CabinetGenerator {
         return out
     }
 
-    /// Built-in appliances as boxes (local coordinates): two ovens in an oven tower.
-    public static func appliances(_ spec: CabinetSpec) -> [(name: String, origin: Vec3, size: Vec3)] {
-        guard spec.kind == .ovenTower else { return [] }
-        let t = spec.panelThickness, z0 = spec.baseZ + spec.carcassBottom
-        var out: [(String, Vec3, Vec3)] = []
-        for i in 0..<2 {
-            let z = z0 + CabinetSpec.ovenBottom + Double(i) * (CabinetSpec.ovenHeight + spec.frontGap)
-            out.append(("Innbyggingsovn", Vec3(t, -t, z), Vec3(spec.width - 2 * t, min(spec.depth, 560), CabinetSpec.ovenHeight)))
+    /// Built-in appliances (local coordinates) as meshes with their material slot:
+    /// 3 appliance body (black glass), 5 steel parts (handles, controls, sink, tap, grilles),
+    /// 6 glass.
+    public static func appliances(_ spec: CabinetSpec) -> [(name: String, mesh: TriMesh, slot: UInt8)] {
+        let t = spec.panelThickness, w = spec.width, d = spec.depth
+        let z0 = spec.baseZ + spec.carcassBottom
+        var out: [(String, TriMesh, UInt8)] = []
+        func box(_ name: String, _ o: Vec3, _ s: Vec3, slot: UInt8) { out.append((name, TriMesh.box(origin: o, size: s), slot)) }
+
+        /// Oven: black glass front with a window, a steel control strip and a bar handle.
+        func oven(at z: Double) {
+            let bw = w - 2 * t
+            box("Innbyggingsovn", Vec3(t, -t, z), Vec3(bw, min(d, 560), CabinetSpec.ovenHeight), slot: 3)
+            box("Ovn betjeningspanel", Vec3(t, -t - 2, z + CabinetSpec.ovenHeight - 70), Vec3(bw, 2, 60), slot: 5)
+            box("Ovn håndtak", Vec3(t + 40, -t - 34, z + CabinetSpec.ovenHeight - 110), Vec3(bw - 80, 16, 16), slot: 5)
+            box("Ovn vindu", Vec3(t + 70, -t - 1, z + 90), Vec3(bw - 140, 1, 340), slot: 6)
         }
-        return out
+        /// Microwave: compact appliance, vertical handle left, control panel right.
+        func microwave(at z: Double) {
+            let bw = w - 2 * t, mh = CabinetSpec.microwaveHeight
+            box("Innbyggingsmikro", Vec3(t, -t, z), Vec3(bw, min(d, 500), mh), slot: 3)
+            box("Mikro betjeningspanel", Vec3(w - t - 110, -t - 2, z + 20), Vec3(100, 2, mh - 40), slot: 5)
+            box("Mikro håndtak", Vec3(t + 30, -t - 34, z + 60), Vec3(16, 16, mh - 120), slot: 5)
+            box("Mikro vindu", Vec3(t + 80, -t - 1, z + 70), Vec3(bw - 220, 1, mh - 140), slot: 6)
+        }
+        switch spec.kind {
+        case .ovenTower:
+            oven(at: z0 + CabinetSpec.ovenBottom)
+            oven(at: z0 + CabinetSpec.ovenBottom + CabinetSpec.ovenHeight + spec.frontGap)
+        case .ovenMicrowaveTower:
+            oven(at: z0 + CabinetSpec.ovenBottom)
+            microwave(at: z0 + CabinetSpec.ovenBottom + CabinetSpec.ovenHeight + spec.frontGap)
+        case .sinkBase:
+            guard let cut = spec.worktopCutout else { break }
+            let zTop = z0 + spec.height + spec.worktopThickness
+            // Basin: an open steel box hanging in the cut-out, with a rim on the worktop.
+            let basinDepth = 180.0
+            out.append(("Kjøkkenvask", openBox(origin: Vec3(cut.origin.x + 2, cut.origin.y + 2, zTop - basinDepth), size: Vec3(cut.size.x - 4, cut.size.y - 4, basinDepth)), 5))
+            let rim = 14.0
+            for (o, sz) in [
+                (Vec3(cut.origin.x - rim, cut.origin.y - rim, zTop), Vec3(cut.size.x + 2 * rim, rim, 2)),
+                (Vec3(cut.origin.x - rim, cut.origin.y + cut.size.y, zTop), Vec3(cut.size.x + 2 * rim, rim, 2)),
+                (Vec3(cut.origin.x - rim, cut.origin.y, zTop), Vec3(rim, cut.size.y, 2)),
+                (Vec3(cut.origin.x + cut.size.x, cut.origin.y, zTop), Vec3(rim, cut.size.y, 2)),
+            ] { box("Vaskekant", o, sz, slot: 5) }
+            // Tap behind the basin: a column with a spout reaching over it.
+            let tx = w / 2 - 16, ty = cut.origin.y + cut.size.y + 40
+            box("Blandebatteri", Vec3(tx, ty, zTop), Vec3(32, 32, 240), slot: 5)
+            box("Blandebatteri tut", Vec3(tx + 4, ty - 190, zTop + 210), Vec3(24, 220, 24), slot: 5)
+        case .hobBase:
+            guard let cut = spec.worktopCutout else { break }
+            let zTop = z0 + spec.height + spec.worktopThickness
+            // Glass top sitting in the cut-out, flush with the worktop.
+            let gx = cut.origin.x - 10, gy = cut.origin.y - 10, gw = cut.size.x + 20, gd = cut.size.y + 20
+            box("Platetopp induksjon", Vec3(gx, gy, zTop - 4), Vec3(gw, gd, 6), slot: 3)
+            // Four zones as thin steel-coloured frames, two each side of the downdraft slot.
+            let zone = min(190.0, (gw - 200) / 2 - 40)
+            for (cx, cy) in [(gx + 60, gy + 40), (gx + 60, gy + gd - 40 - zone), (gx + gw - 60 - zone, gy + 40), (gx + gw - 60 - zone, gy + gd - 40 - zone)] {
+                for (o, sz) in [
+                    (Vec3(cx, cy, zTop + 2), Vec3(zone, 6, 1)), (Vec3(cx, cy + zone - 6, zTop + 2), Vec3(zone, 6, 1)),
+                    (Vec3(cx, cy, zTop + 2), Vec3(6, zone, 1)), (Vec3(cx + zone - 6, cy, zTop + 2), Vec3(6, zone, 1)),
+                ] { box("Kokesone", o, sz, slot: 5) }
+            }
+            // Integrated downdraft extractor in the middle: a recessed slot with a grille.
+            let sx = gx + gw / 2 - 60, sw = 120.0, sy = gy + 40, sd = gd - 80
+            out.append(("Avtrekk nedtrekk", openBox(origin: Vec3(sx, sy, zTop - 40), size: Vec3(sw, sd, 42)), 3))
+            let bars = 9
+            for i in 0..<bars {
+                let y = sy + 8 + Double(i) * (sd - 16) / Double(bars - 1)
+                box("Avtrekksrist", Vec3(sx + 6, y - 3, zTop - 2), Vec3(sw - 12, 6, 3), slot: 5)
+            }
+        default:
+            break
+        }
+        return out.map { (name: $0.0, mesh: $0.1, slot: $0.2) }
     }
 
     public static func snapPoints(_ spec: CabinetSpec) -> [Vec3] {
@@ -226,7 +353,13 @@ public enum CabinetGenerator {
     /// Hardware for the cut list.
     public static func hardware(_ spec: CabinetSpec) -> [(name: String, quantity: Double, unit: String)] {
         var out: [(String, Double, String)] = []
-        if spec.kind == .ovenTower { out.append(("Innbyggingsovn 60 cm", 2, "stk")) }
+        switch spec.kind {
+        case .ovenTower: out.append(("Innbyggingsovn 60 cm", 2, "stk"))
+        case .ovenMicrowaveTower: out.append(("Innbyggingsovn 60 cm", 1, "stk")); out.append(("Innbyggingsmikro 60 cm", 1, "stk"))
+        case .sinkBase: out.append(("Kjøkkenvask rustfri, underlimt", 1, "stk")); out.append(("Blandebatteri", 1, "stk"))
+        case .hobBase: out.append(("Platetopp induksjon med integrert avtrekk 80 cm", 1, "stk")); out.append(("Avtrekkskanal / kullfilter", 1, "sett"))
+        default: break
+        }
         if spec.doors > 0 { out.append(("Hengsler 110° med demping", Double(spec.doors * (spec.height > 900 ? 3 : 2)), "stk")) }
         if spec.drawers > 0 { out.append(("Skuffeskinner fullt uttrekk (par)", Double(spec.drawers), "par")) }
         out.append(("Håndtak", Double(spec.doors + spec.drawers), "stk"))

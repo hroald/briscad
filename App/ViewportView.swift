@@ -48,6 +48,7 @@ struct ViewportView: NSViewRepresentable {
         renderer.overlay = overlay
         if let cam = env.pendingCamera {
             renderer.camera = cam
+            c.hasFramedInitially = true   // an explicit camera must not be replaced by the first framing
             // State changes are deferred: this runs inside SwiftUI's update.
             DispatchQueue.main.async {
                 env.pendingCamera = nil
