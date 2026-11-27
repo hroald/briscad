@@ -30,6 +30,7 @@ struct ContentView: View {
                 let dz = n[5] - n[2], dh = (Vec2(n[3] - n[0], n[4] - n[1])).length
                 cam.pitch = -atan2(dz, max(dh, 1))
                 cam.target = Vec3(n[0], n[1], n[2]) - cam.eyeDirection * cam.distance
+                cam.eyeLevel = false        // a placed view, not the person tool: scrolling zooms
                 env.pendingCamera = cam
                 env.interiorView = false
             }
