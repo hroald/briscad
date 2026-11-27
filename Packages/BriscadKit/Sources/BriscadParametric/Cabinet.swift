@@ -5,7 +5,7 @@ import Foundation
 /// A kitchen or wardrobe cabinet built from sheet panels: carcass, back, shelves,
 /// fronts, plinth and (for base cabinets) a worktop piece. Local origin is the front-left
 /// corner at floor level; the cabinet extends along +x (width) and +y (depth, towards the wall).
-public struct CabinetSpec: Codable, Sendable, Equatable {
+public struct CabinetSpec: Codable, Sendable, Equatable, Hashable {
     public enum Kind: String, Codable, Sendable, CaseIterable, Identifiable {
         case base, drawerBase, sinkBase, wall, tall
         public var id: String { rawValue }

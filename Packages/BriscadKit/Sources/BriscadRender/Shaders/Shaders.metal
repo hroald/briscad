@@ -174,3 +174,37 @@ fragment float4 point_fragment(PointVertexOut in [[stage_in]], float2 pc [[point
     float border = smoothstep(0.7, 0.85, m);
     return float4(mix(in.color.rgb, float3(0.1), border * 0.8), in.color.a);
 }
+
+// ---- Textured underlay quads ----
+
+struct TexVertexIn {
+    float3 position [[attribute(0)]];
+    float2 uv       [[attribute(1)]];
+};
+
+struct TexVertexOut {
+    float4 position [[position]];
+    float2 uv;
+    float worldZ;
+};
+
+vertex TexVertexOut tex_vertex(TexVertexIn in [[stage_in]],
+                               constant FrameUniforms &frame [[buffer(1)]],
+                               constant ObjectUniforms &object [[buffer(2)]]) {
+    TexVertexOut out;
+    float4 world = object.model * float4(in.position, 1.0);
+    out.position = frame.viewProjection * world;
+    out.uv = in.uv;
+    out.worldZ = world.z;
+    return out;
+}
+
+fragment float4 tex_fragment(TexVertexOut in [[stage_in]],
+                             constant FrameUniforms &frame [[buffer(1)]],
+                             constant ObjectUniforms &object [[buffer(2)]],
+                             texture2d<float> tex [[texture(0)]]) {
+    if (frame.useClip > 0.5 && in.worldZ > frame.clipZ) discard_fragment();
+    constexpr sampler s(filter::linear, address::clamp_to_edge, mip_filter::linear);
+    float4 c = tex.sample(s, in.uv);
+    return float4(c.rgb, c.a * object.color.a);
+}

@@ -3,7 +3,7 @@ import BriscadGeometry
 import Foundation
 
 /// A linear dimension between two points, drawn offset from the measured line.
-public struct DimensionSpec: Codable, Sendable, Equatable {
+public struct DimensionSpec: Codable, Sendable, Equatable, Hashable {
     public var from: Vec3
     public var to: Vec3
     /// Offset of the dimension line from the measured points (perpendicular, in the

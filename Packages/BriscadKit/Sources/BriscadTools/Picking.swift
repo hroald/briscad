@@ -82,6 +82,7 @@ public enum Picker {
         }
         // Child entities, picked as wholes. Hidden (clipped) ones are skipped.
         for child in model.children(of: context) {
+            if child.content.image != nil { continue }   // underlays are never picked
             if let clip = env.clipZ, model.worldBounds(of: child.id).min.z >= clip { continue }
             if let hit = pickSubtree(child.id, model: model, ray: input.ray), best == nil || hit.t < best!.t {
                 best = PickHit(kind: .entity, entity: child.id, vertex: nil, edge: nil, face: nil, point: hit.point, t: hit.t)

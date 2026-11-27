@@ -3,7 +3,7 @@ import BriscadGeometry
 
 /// Semantic building objects. Each case carries its parameters; generators turn them
 /// into geometry, quantities and facts.
-public enum ParametricObject: Codable, Sendable, Equatable {
+public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
     case wall(WallSpec)
     case roof(RoofSpec)
     case stair(StairSpec)
@@ -22,7 +22,12 @@ public enum ParametricObject: Codable, Sendable, Equatable {
         }
     }
 
-    public func mesh() -> TriMesh {
+    /// Cached geometry; see `MeshCache`.
+    public func mesh() -> TriMesh { MeshCache.shared.mesh(for: self) }
+
+    public func snapPoints() -> [Vec3] { MeshCache.shared.snapPoints(for: self) }
+
+    func generateMesh() -> TriMesh {
         switch self {
         case .wall(let spec): WallGenerator.generate(spec).mesh
         case .roof(let spec): RoofGenerator.mesh(spec)
@@ -47,7 +52,7 @@ public enum ParametricObject: Codable, Sendable, Equatable {
 
     public var stair: StairSpec? { if case .stair(let s) = self { s } else { nil } }
 
-    public func snapPoints() -> [Vec3] {
+    func generateSnapPoints() -> [Vec3] {
         switch self {
         case .wall(let spec): WallGenerator.generate(spec).snapPoints
         case .roof(let spec): RoofGenerator.snapPoints(spec)

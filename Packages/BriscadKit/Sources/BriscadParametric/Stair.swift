@@ -5,7 +5,7 @@ import Foundation
 /// A staircase: straight, L-shaped (quarter landing) or U-shaped (half landing).
 /// The first flight starts at `origin` and climbs along `direction`; later flights turn
 /// `turnsLeft` or right. Dimensions in mm, local to the owning entity.
-public struct StairSpec: Codable, Sendable, Equatable {
+public struct StairSpec: Codable, Sendable, Equatable, Hashable {
     public enum Kind: String, Codable, Sendable, CaseIterable, Identifiable {
         case straight, lShaped, uShaped
         public var id: String { rawValue }

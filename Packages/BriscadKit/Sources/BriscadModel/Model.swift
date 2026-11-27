@@ -174,6 +174,8 @@ public struct Model: Sendable, Equatable, Codable {
     public private(set) var rootID: EntityID
     public private(set) var entities: [EntityID: Entity]
     public var settings: ModelSettings
+    /// Binary assets (underlay images) by file name; stored next to model.json.
+    public var assets: [String: Data] = [:]
 
     public init() {
         let root = Entity(name: "Model", content: .group)
@@ -200,6 +202,7 @@ public struct Model: Sendable, Equatable, Codable {
     }
 
     public func encode(to encoder: Encoder) throws {
+        // Assets are written as separate files by ModelFile.
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(rootID, forKey: .rootID)
         // Deterministic order: root first, then depth-first.

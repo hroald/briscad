@@ -4,7 +4,7 @@ import Foundation
 
 /// A floor (or ceiling) slab: an outline with holes for stairs and voids. `topZ` is the
 /// finished floor level; the slab hangs below it.
-public struct SlabSpec: Codable, Sendable, Equatable {
+public struct SlabSpec: Codable, Sendable, Equatable, Hashable {
     public enum Construction: String, Codable, Sendable, CaseIterable, Identifiable {
         case joists, concrete
         public var id: String { rawValue }

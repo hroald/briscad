@@ -4,13 +4,37 @@ import BriscadParametric
 
 /// What an entity is. M0 has boxes and raw meshes; parametric objects and
 /// half-edge free geometry are added in later milestones.
+/// A reference image (scan, photo, rasterised PDF page) lying on a floor plane.
+public struct ImageUnderlay: Sendable, Equatable, Codable, Hashable {
+    /// File name in the document's assets folder.
+    public var asset: String
+    /// Size on the floor, mm.
+    public var width: Double
+    public var height: Double
+    public var opacity: Double
+    public var pixelWidth: Int
+    public var pixelHeight: Int
+
+    public init(asset: String, width: Double, height: Double, opacity: Double = 0.7, pixelWidth: Int, pixelHeight: Int) {
+        self.asset = asset
+        self.width = width
+        self.height = height
+        self.opacity = opacity
+        self.pixelWidth = pixelWidth
+        self.pixelHeight = pixelHeight
+    }
+}
+
 public enum EntityContent: Sendable, Equatable, Codable {
     case group
     case box(size: Vec3)
     case mesh(TriMesh)
     case parametric(ParametricObject)
+    case image(ImageUnderlay)
 
     public var isGroup: Bool { if case .group = self { true } else { false } }
+
+    public var image: ImageUnderlay? { if case .image(let i) = self { i } else { nil } }
 
     public var wall: WallSpec? {
         if case .parametric(.wall(let w)) = self { w } else { nil }
@@ -48,6 +72,7 @@ public enum EntityContent: Sendable, Equatable, Codable {
         case .box(let size): TriMesh.box(size: size)
         case .mesh(let m): m
         case .parametric(let p): p.mesh()
+        case .image: nil
         }
     }
 
@@ -62,6 +87,8 @@ public enum EntityContent: Sendable, Equatable, Codable {
             return out
         case .parametric(let p):
             return p.snapPoints()
+        case .image:
+            return []
         }
     }
 }

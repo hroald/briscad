@@ -2,12 +2,15 @@ import AppKit
 import BriscadDrawings
 import BriscadModel
 import BriscadReports
+import BriscadTools
+import PDFKit
 import SwiftUI
 import UniformTypeIdentifiers
 
 @main
 struct BriscadApp: App {
     @FocusedValue(\.briscadDocument) private var focusedDocument
+    @FocusedValue(\.toolEnvironment) private var focusedEnvironment
 
     var body: some Scene {
         DocumentGroup(newDocument: { BriscadDocument() }) { configuration in
@@ -17,6 +20,9 @@ struct BriscadApp: App {
         .defaultSize(width: 1280, height: 800)
         .commands {
             CommandGroup(after: .saveItem) {
+                Button("Importer underlag (bilde eller PDF)…") { importUnderlay() }
+                    .keyboardShortcut("i", modifiers: [.command, .shift])
+                    .disabled(focusedEnvironment == nil)
                 Menu("Eksporter") {
                     Button("Plantegninger (PDF)…") { exportPlans() }
                         .keyboardShortcut("e", modifiers: [.command, .shift])
@@ -37,6 +43,41 @@ struct BriscadApp: App {
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             body(url, url.deletingPathExtension().lastPathComponent)
+        }
+    }
+
+    /// Places an image (or the first page of a PDF rendered at 150 dpi) on the active level,
+    /// scaled as if the sheet were 1:100, then starts the calibrate tool.
+    private func importUnderlay() {
+        guard let env = focusedEnvironment else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg, .tiff, .heic, .pdf]
+        panel.allowsMultipleSelection = false
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            let dpi = 150.0
+            var pngData: Data?
+            var pixelSize = (0, 0)
+            if url.pathExtension.lowercased() == "pdf" {
+                guard let doc = PDFDocument(url: url), let page = doc.page(at: 0) else { return }
+                let bounds = page.bounds(for: .mediaBox)
+                let scale = dpi / 72
+                let size = NSSize(width: bounds.width * scale, height: bounds.height * scale)
+                let image = page.thumbnail(of: size, for: .mediaBox)
+                guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) else { return }
+                pngData = png
+                pixelSize = (rep.pixelsWide, rep.pixelsHigh)
+            } else {
+                guard let image = NSImage(contentsOf: url), let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+                      let png = rep.representation(using: .png, properties: [:]) else { return }
+                pngData = png
+                pixelSize = (rep.pixelsWide, rep.pixelsHigh)
+            }
+            guard let data = pngData, pixelSize.0 > 0 else { return }
+            // 1 px at 150 dpi on a 1:100 sheet = 25.4/150 mm paper = 16.9 mm model.
+            let mmPerPixel = 25.4 / dpi * 100
+            UnderlayImport.add(imageData: data, name: url.deletingPathExtension().lastPathComponent, pixelWidth: pixelSize.0, pixelHeight: pixelSize.1,
+                               millimetresPerPixel: mmPerPixel, to: env)
         }
     }
 
@@ -88,5 +129,17 @@ extension FocusedValues {
     var briscadDocument: BriscadDocument? {
         get { self[BriscadDocumentKey.self] }
         set { self[BriscadDocumentKey.self] = newValue }
+    }
+}
+
+
+struct ToolEnvironmentKey: FocusedValueKey {
+    typealias Value = ToolEnvironment
+}
+
+extension FocusedValues {
+    var toolEnvironment: ToolEnvironment? {
+        get { self[ToolEnvironmentKey.self] }
+        set { self[ToolEnvironmentKey.self] = newValue }
     }
 }

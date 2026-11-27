@@ -4,7 +4,7 @@ import Foundation
 
 /// A gable (saddle) roof over a rectangle. The ridge runs along the rectangle's long
 /// axis unless `ridgeAlongX` says otherwise. Eave height is measured at the wall line.
-public struct RoofSpec: Codable, Sendable, Equatable {
+public struct RoofSpec: Codable, Sendable, Equatable, Hashable {
     /// Rectangle of the walls the roof sits on (local XY).
     public var origin: Vec2
     public var size: Vec2

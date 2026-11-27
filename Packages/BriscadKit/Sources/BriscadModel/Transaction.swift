@@ -1,4 +1,5 @@
 import BriscadCore
+import Foundation
 import BriscadGeometry
 
 /// One reversible primitive change. Transactions are lists of these.
@@ -11,6 +12,7 @@ public enum Change: Sendable, Equatable {
     case setGeometry(EntityID, old: SketchMesh, new: SketchMesh)
     case setSettings(old: ModelSettings, new: ModelSettings)
     case setColor(EntityID, old: SIMD4<Float>?, new: SIMD4<Float>?)
+    case setAsset(name: String, old: Data?, new: Data?)
 
     public var inverse: Change {
         switch self {
@@ -22,6 +24,7 @@ public enum Change: Sendable, Equatable {
         case .setGeometry(let id, let o, let n): .setGeometry(id, old: n, new: o)
         case .setSettings(let o, let n): .setSettings(old: n, new: o)
         case .setColor(let id, let o, let n): .setColor(id, old: n, new: o)
+        case .setAsset(let name, let o, let n): .setAsset(name: name, old: n, new: o)
         }
     }
 
@@ -45,6 +48,8 @@ public enum Change: Sendable, Equatable {
             model.settings = n
         case .setColor(let id, _, let n):
             model.update(id) { $0.color = n }
+        case .setAsset(let name, _, let n):
+            model.assets[name] = n
         }
     }
 }
@@ -126,6 +131,11 @@ public struct TransactionBuilder: ~Copyable {
     public mutating func setGeometry(_ id: EntityID, _ new: SketchMesh) {
         guard let e = model[id], e.geometry != new else { return }
         record(.setGeometry(id, old: e.geometry, new: new))
+    }
+
+    public mutating func setAsset(_ name: String, _ data: Data?) {
+        guard model.assets[name] != data else { return }
+        record(.setAsset(name: name, old: model.assets[name], new: data))
     }
 
     public mutating func setColor(_ id: EntityID, _ new: SIMD4<Float>?) {

@@ -53,6 +53,7 @@ struct ContentView: View {
                 .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
         }
         .sheet(isPresented: $editor.showLevelsEditor) { LevelsEditor(env: env) }
+        .focusedSceneValue(\.toolEnvironment, env)
         .toolbar {
             ToolbarItemGroup(placement: .principal) {
                 let selection = Binding(get: { env.activeToolID }, set: { env.setTool($0) })
@@ -109,6 +110,7 @@ struct ContentView: View {
         case .window: "window.horizontal"
         case .stair: "stairs"
         case .cabinet: "cabinet"
+        case .calibrate: "scope"
         }
     }
 }

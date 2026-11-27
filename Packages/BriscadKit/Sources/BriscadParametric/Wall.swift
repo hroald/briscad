@@ -70,7 +70,7 @@ public enum OpeningShape: Codable, Sendable, Equatable, Hashable {
 }
 
 /// A door, window or plain opening in a wall segment.
-public struct WallOpening: Codable, Sendable, Equatable, Identifiable {
+public struct WallOpening: Codable, Sendable, Equatable, Hashable, Identifiable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case door, window, opening
         public var title: String {
@@ -146,8 +146,8 @@ public struct WallOpening: Codable, Sendable, Equatable, Identifiable {
 
 /// A wall run: a centreline polyline with thickness, height and openings.
 /// Points are in the owning entity's local XY plane at `baseZ`.
-public struct WallSpec: Codable, Sendable, Equatable {
-    public enum Justification: String, Codable, Sendable, CaseIterable {
+public struct WallSpec: Codable, Sendable, Equatable, Hashable {
+    public enum Justification: String, Codable, Sendable, CaseIterable, Hashable {
         case center, left, right
         public var title: String {
             switch self { case .center: "Senter"; case .left: "Venstre"; case .right: "Høyre" }
@@ -169,7 +169,7 @@ public struct WallSpec: Codable, Sendable, Equatable {
     /// to `ridgeHeight` at `ridgeOffset` along the segment.
     public var gables: [Int: Gable]
 
-    public struct Gable: Codable, Sendable, Equatable {
+    public struct Gable: Codable, Sendable, Equatable, Hashable {
         public var ridgeOffset: Double
         public var ridgeHeight: Double
         public init(ridgeOffset: Double, ridgeHeight: Double) {

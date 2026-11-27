@@ -36,6 +36,11 @@ struct ThickVertex {
     var width: Float
 }
 
+struct TexVertex {
+    var position: SIMD3<Float>
+    var uv: SIMD2<Float>
+}
+
 struct PointVertex {
     var position: SIMD3<Float>
     var color: SIMD4<Float>

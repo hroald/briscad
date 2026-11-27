@@ -43,22 +43,34 @@ public enum ModelFile {
         return try dec.decode(Model.self, from: modelData)
     }
 
+    public static let assetsDirectoryName = "assets"
+
     public static func write(_ model: Model) throws -> FileWrapper {
         let (manifest, modelData) = try encode(model)
-        let package = FileWrapper(directoryWithFileWrappers: [
+        var files: [String: FileWrapper] = [
             manifestFileName: FileWrapper(regularFileWithContents: manifest),
             modelFileName: FileWrapper(regularFileWithContents: modelData),
-        ])
-        return package
+        ]
+        if !model.assets.isEmpty {
+            let assets = FileWrapper(directoryWithFileWrappers: model.assets.mapValues { FileWrapper(regularFileWithContents: $0) })
+            files[assetsDirectoryName] = assets
+        }
+        return FileWrapper(directoryWithFileWrappers: files)
     }
 
     public static func read(_ wrapper: FileWrapper) throws -> Model {
         guard let manifest = wrapper.fileWrappers?[manifestFileName]?.regularFileContents else {
             throw ReadError.missingFile(manifestFileName)
         }
-        guard let model = wrapper.fileWrappers?[modelFileName]?.regularFileContents else {
+        guard let modelData = wrapper.fileWrappers?[modelFileName]?.regularFileContents else {
             throw ReadError.missingFile(modelFileName)
         }
-        return try decode(manifest: manifest, model: model)
+        var model = try decode(manifest: manifest, model: modelData)
+        if let assets = wrapper.fileWrappers?[assetsDirectoryName]?.fileWrappers {
+            for (name, file) in assets {
+                if let data = file.regularFileContents { model.assets[name] = data }
+            }
+        }
+        return model
     }
 }

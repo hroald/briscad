@@ -41,6 +41,10 @@ public final class Renderer: NSObject, MTKViewDelegate {
     private let edgePipeline: MTLRenderPipelineState
     private let thickPipeline: MTLRenderPipelineState
     private let pointPipeline: MTLRenderPipelineState
+    private let texPipeline: MTLRenderPipelineState
+    private struct Underlay { var texture: MTLTexture; var vertices: MTLBuffer; var model: simd_float4x4; var opacity: Float; var z: Double }
+    private var underlays: [Underlay] = []
+    private var textureCache: [String: MTLTexture] = [:]
     private let depthWrite: MTLDepthStencilState
     private let depthReadOnly: MTLDepthStencilState
     private let depthOff: MTLDepthStencilState
@@ -143,6 +147,13 @@ public final class Renderer: NSObject, MTKViewDelegate {
         thickVD.attributes[4].offset = MemoryLayout<ThickVertex>.offset(of: \.width)!
         thickVD.layouts[0].stride = MemoryLayout<ThickVertex>.stride
 
+        let texVD = MTLVertexDescriptor()
+        texVD.attributes[0].format = .float3
+        texVD.attributes[0].offset = 0
+        texVD.attributes[1].format = .float2
+        texVD.attributes[1].offset = MemoryLayout<TexVertex>.offset(of: \.uv)!
+        texVD.layouts[0].stride = MemoryLayout<TexVertex>.stride
+
         let pointVD = MTLVertexDescriptor()
         pointVD.attributes[0].format = .float3
         pointVD.attributes[0].offset = 0
@@ -158,6 +169,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
         edgePipeline = try pipeline("edge_vertex", "line_fragment", meshVD, blend: false)
         thickPipeline = try pipeline("thick_vertex", "line_fragment", thickVD, blend: true)
         pointPipeline = try pipeline("point_vertex", "point_fragment", pointVD, blend: true)
+        texPipeline = try pipeline("tex_vertex", "tex_fragment", texVD, blend: true)
 
         func depth(_ compare: MTLCompareFunction, write: Bool) -> MTLDepthStencilState {
             let d = MTLDepthStencilDescriptor()
@@ -191,6 +203,23 @@ public final class Renderer: NSObject, MTKViewDelegate {
         builtGeneration = generation
         meshes.removeAll(keepingCapacity: true)
         meshOrder.removeAll(keepingCapacity: true)
+        underlays.removeAll()
+        for entity in model.allEntities {
+            guard let img = entity.content.image, let data = model.assets[img.asset] else { continue }
+            let world = model.worldTransform(of: entity.id)
+            if textureCache[img.asset] == nil {
+                let loader = MTKTextureLoader(device: device)
+                textureCache[img.asset] = try? loader.newTexture(data: data, options: [.SRGB: false, .generateMipmaps: true, .origin: MTKTextureLoader.Origin.bottomLeft])
+            }
+            guard let tex = textureCache[img.asset] else { continue }
+            let w = Float(img.width), h = Float(img.height)
+            let verts: [TexVertex] = [
+                TexVertex(position: SIMD3(0, 0, 0), uv: SIMD2(0, 0)), TexVertex(position: SIMD3(w, 0, 0), uv: SIMD2(1, 0)), TexVertex(position: SIMD3(w, h, 0), uv: SIMD2(1, 1)),
+                TexVertex(position: SIMD3(0, 0, 0), uv: SIMD2(0, 0)), TexVertex(position: SIMD3(w, h, 0), uv: SIMD2(1, 1)), TexVertex(position: SIMD3(0, h, 0), uv: SIMD2(0, 1)),
+            ]
+            guard let vb = device.makeBuffer(bytes: verts, length: verts.count * MemoryLayout<TexVertex>.stride) else { continue }
+            underlays.append(Underlay(texture: tex, vertices: vb, model: world.float, opacity: Float(img.opacity), z: world.apply(toPoint: .zero).z))
+        }
         for entity in model.drawableEntities {
             let world = model.worldTransform(of: entity.id)
             var mesh = entity.content.mesh() ?? TriMesh()
@@ -349,6 +378,22 @@ public final class Renderer: NSObject, MTKViewDelegate {
             enc.setVertexBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
             enc.setFragmentBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
             enc.drawIndexedPrimitives(type: .triangle, indexCount: m.indexCount, indexType: .uint32, indexBuffer: ib, indexBufferOffset: 0)
+        }
+
+        // Underlay images: on top of floors (depth read-only, slight bias towards the eye).
+        if !underlays.isEmpty {
+            enc.setRenderPipelineState(texPipeline)
+            enc.setDepthStencilState(depthReadOnly)
+            enc.setDepthBias(-2, slopeScale: -1, clamp: 0)
+            for u in underlays {
+                var obj = ObjectUniforms(model: u.model, normalMatrix: matrix_identity_float4x4, color: SIMD4(1, 1, 1, u.opacity), backColor: SIMD4(1, 1, 1, u.opacity))
+                enc.setVertexBuffer(u.vertices, offset: 0, index: 0)
+                enc.setVertexBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
+                enc.setFragmentBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
+                enc.setFragmentTexture(u.texture, index: 0)
+                enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
+            }
+            enc.setDepthBias(0, slopeScale: 0, clamp: 0)
         }
 
         // Face highlights: translucent overlay on the chosen triangles.

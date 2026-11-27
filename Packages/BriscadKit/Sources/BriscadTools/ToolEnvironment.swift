@@ -8,7 +8,7 @@ import Observation
 import simd
 
 public enum ToolID: String, CaseIterable, Sendable, Identifiable {
-    case select, line, rectangle, pushPull, move, eraser, paint, tape, wall, door, window, stair, cabinet
+    case select, line, rectangle, pushPull, move, eraser, paint, tape, wall, door, window, stair, cabinet, calibrate
     public var id: String { rawValue }
 
     public var title: String {
@@ -26,6 +26,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .window: "Window"
         case .stair: "Stair"
         case .cabinet: "Cabinet"
+        case .calibrate: "Calibrate"
         }
     }
 
@@ -44,6 +45,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .window: "v"
         case .stair: "t"
         case .cabinet: "k"
+        case .calibrate: "c"
         }
     }
 
@@ -67,6 +69,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .window: OpeningTool(kind: .window)
         case .stair: StairTool()
         case .cabinet: CabinetTool()
+        case .calibrate: CalibrateTool()
         }
     }
 }

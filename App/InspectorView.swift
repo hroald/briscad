@@ -93,7 +93,7 @@ private struct OutlineList: View {
         )
         List(rows, selection: binding) { row in
             HStack(spacing: 6) {
-                Image(systemName: row.entity.content.isGroup ? "folder" : (row.entity.content.wall != nil ? "rectangle.split.3x1" : (row.entity.content.stair != nil ? "stairs" : (row.entity.content.slab != nil ? "square.stack" : (row.entity.content.roof != nil ? "house" : (row.entity.content.cabinet != nil ? "cabinet" : (row.entity.content.dimension != nil ? "ruler" : "cube")))))))
+                Image(systemName: row.entity.content.isGroup ? "folder" : (row.entity.content.wall != nil ? "rectangle.split.3x1" : (row.entity.content.stair != nil ? "stairs" : (row.entity.content.slab != nil ? "square.stack" : (row.entity.content.roof != nil ? "house" : (row.entity.content.cabinet != nil ? "cabinet" : (row.entity.content.dimension != nil ? "ruler" : (row.entity.content.image != nil ? "photo" : "cube"))))))))
                     .foregroundStyle(.secondary)
                 Text(row.entity.name)
                 if !row.entity.geometry.isEmpty {
@@ -190,6 +190,24 @@ private struct EntityProperties: View {
                     LengthField("Width", value: size.x) { v in setSize(size, axis: 0, v) }
                     LengthField("Depth", value: size.y) { v in setSize(size, axis: 1, v) }
                     LengthField("Height", value: size.z) { v in setSize(size, axis: 2, v) }
+                }
+            }
+            if let img = e.content.image {
+                Section("Underlag") {
+                    LengthField("Bredde", value: img.width) { v in
+                        var i = img; let f = v / img.width; i.width = v; i.height *= f
+                        document.perform("Underlay size") { tx in tx.setContent(e.id, .image(i)) }
+                    }
+                    LengthField("Høyde", value: img.height) { v in
+                        var i = img; let f = v / img.height; i.height = v; i.width *= f
+                        document.perform("Underlay size") { tx in tx.setContent(e.id, .image(i)) }
+                    }
+                    Slider(value: Binding(get: { img.opacity }, set: { v in var i = img; i.opacity = v; document.perform("Underlay opacity") { tx in tx.setContent(e.id, .image(i)) } }), in: 0.1...1) {
+                        Text("Gjennomsiktighet")
+                    }
+                    LabeledContent("Bilde", value: "\(img.pixelWidth) × \(img.pixelHeight) px")
+                    Text("Bruk Kalibrer-verktøyet (C): klikk to punkter med kjent avstand og skriv inn avstanden.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
             if let dim = e.content.dimension {

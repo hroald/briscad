@@ -231,3 +231,36 @@ struct Harness {
         #expect(h.env.model[wall.id]?.color == nil)
     }
 }
+
+@Suite @MainActor struct UnderlayTests {
+    @Test func calibrateScalesUnderlayAboutFirstPoint() {
+        let h = Harness()
+        // A 1000 × 800 px image placed at 10 mm/px: 10 000 × 8 000 mm.
+        UnderlayImport.add(imageData: Data([1, 2, 3]), name: "plan", pixelWidth: 1000, pixelHeight: 800, millimetresPerPixel: 10, to: h.env)
+        let before = h.env.model.allEntities.first { $0.content.image != nil }!
+        #expect(before.content.image?.width == 10_000)
+        #expect(h.env.activeToolID == .calibrate)
+        #expect(h.env.model.assets.count == 1)
+        // The image shows a 4 000 mm wall as 2 000 mm: pick two points 2 000 apart, type 4000.
+        h.click(1000, 1000)
+        h.click(3000, 1000)
+        h.env.handle(.typed("4000"))
+        let after = h.env.model[before.id]!
+        #expect(abs((after.content.image?.width ?? 0) - 20_000) < 0.01)
+        #expect(abs((after.content.image?.height ?? 0) - 16_000) < 0.01)
+        // The first point stays fixed: origin moved from (0,0) to 1000 - 2×1000 = -1000.
+        #expect(after.transform.translation.isApproximately(Vec3(-1000, -1000, 0)))
+        h.um.undo()
+        #expect(h.env.model[before.id]?.content.image?.width == 10_000)
+    }
+
+    @Test func assetsRoundTripThroughTheFile() throws {
+        let h = Harness()
+        UnderlayImport.add(imageData: Data([9, 8, 7, 6]), name: "scan", pixelWidth: 10, pixelHeight: 10, millimetresPerPixel: 100, to: h.env)
+        let wrapper = try ModelFile.write(h.env.model)
+        #expect(wrapper.fileWrappers?["assets"]?.fileWrappers?.count == 1)
+        let back = try ModelFile.read(wrapper)
+        #expect(back.assets.values.first == Data([9, 8, 7, 6]))
+        #expect(back == h.env.model)
+    }
+}
