@@ -26,10 +26,15 @@ Updated 2026-11-27 (overnight session). All items below are built, tested and co
 - **Reference house** `briscadctl house`: three storeys transcribed from the owner's
   plans, section and facades; room areas within 2 % of the drawings.
 
+- **Underlays** image or PDF page import with two-point calibration, rendered on the
+  active floor with opacity; traced with the normal tools.
+- **Elevations and sections** painter's-order hidden-line drawings of the whole model
+  (facades, sections at any depth) with glass in openings and level lines.
+
 ## Not yet
 
-- Underlay import (images, DXF, PDF) and tracing; constraint sketches.
-- Elevation and section drawings; cabinet-run elevations.
+- DXF/vector PDF underlay import; constraint sketches.
+- Cabinet-run elevations with codes (facades/sections cover the geometry).
 - SKP/IFC/USDZ export; DXF import.
 - Materials with textures; shadows; styles beyond shaded-with-edges.
 - Winder stairs, spiral stairs; openings that cross a wall corner.
@@ -38,7 +43,7 @@ Updated 2026-11-27 (overnight session). All items below are built, tested and co
 
 ## Verification
 
-- `swift test` in `Packages/BriscadKit`: 106 tests across 20 suites.
+- `swift test` in `Packages/BriscadKit`: 111 tests across 23 suites.
 - `briscadctl rooms/plan/report/cutlist` on the reference house produce the expected
   rooms, areas, drawings and reports (PDFs rendered and inspected).
 - The app was launched and screenshotted for every milestone; interaction with the
