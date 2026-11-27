@@ -359,9 +359,9 @@ public struct Model: Sendable, Equatable, Codable {
             if roofs.isEmpty {
                 total += poly.area
             } else {
-                // Sample on a 100 mm grid for the 1.9 m rule.
+                // Sample on a 25 mm grid for the 1.9 m rule (a coarse grid jumps a whole row at a time).
                 let (lo, hi) = poly.bounds
-                let step = 100.0
+                let step = 25.0
                 var count = 0, inside = 0
                 var y = lo.y + step / 2
                 while y < hi.y {

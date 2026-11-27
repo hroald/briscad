@@ -5,7 +5,7 @@ import Foundation
 /// usual Norwegian house surfaces.
 public struct Material: Codable, Sendable, Equatable, Hashable, Identifiable {
     public enum Pattern: String, Codable, Sendable, CaseIterable {
-        case plain, plaster, woodPlanks, oak, tiles, concrete, brick, cladding, shadowBoards, decking, roofTiles, stone, steel, blackGlass, image
+        case plain, plaster, woodPlanks, oak, tiles, concrete, brick, cladding, shadowBoards, decking, roofTiles, stone, steel, blackGlass, image, slats
     }
 
     public var id: String
@@ -54,6 +54,10 @@ public enum MaterialLibrary {
         // Trim boards (vindskier, foringer): long grain, no board joints.
         Material(id: "trim-wood", name: "Listverk tre", color: SIMD4(0.62, 0.50, 0.36, 1), pattern: .oak, scale: 900),
         Material(id: "trim-brown", name: "Listverk brun", color: SIMD4(0.42, 0.33, 0.24, 1), pattern: .oak, scale: 900),
+        // Spilepanel (Snapwall Deco type): 600 wide sheets, 9 oak slats on black felt, 15 mm gaps.
+        Material(id: "spilepanel-eik", name: "Spilepanel eik natur", color: SIMD4(0.74, 0.58, 0.40, 1), pattern: .slats, scale: 600),
+        Material(id: "spilepanel-valnott", name: "Spilepanel valnøtt", color: SIMD4(0.42, 0.30, 0.21, 1), pattern: .slats, scale: 600),
+        Material(id: "spilepanel-hvitlasert", name: "Spilepanel hvitlasert eik", color: SIMD4(0.86, 0.80, 0.70, 1), pattern: .slats, scale: 600),
         Material(id: "oak", name: "Eik", color: SIMD4(0.73, 0.57, 0.38, 1), pattern: .oak, scale: 600),
         Material(id: "pine", name: "Furu", color: SIMD4(0.85, 0.70, 0.48, 1), pattern: .oak, scale: 600),
         Material(id: "tiles-white", name: "Fliser hvite", color: SIMD4(0.92, 0.92, 0.90, 1), pattern: .tiles, scale: 1200),

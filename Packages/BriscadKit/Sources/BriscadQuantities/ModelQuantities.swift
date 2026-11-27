@@ -21,6 +21,16 @@ public enum ModelQuantities {
                 bom.append(RailingQuantities.bill(for: railing, name: e.name))
             } else if let skirting = e.content.skirting {
                 bom.append(SkirtingQuantities.bill(for: skirting, name: e.name))
+            } else if let roof = e.content.roof, e.materialID(slot: 1).hasPrefix("spilepanel") {
+                // A ceiling lining of slat panels: sheets of 0.6 × 2.4 m, 10 % offcut.
+                let span = roof.ridgeAlongX ? roof.size.y : roof.size.x, len = roof.ridgeAlongX ? roof.size.x : roof.size.y
+                let area = span * len / cos(roof.pitch * .pi / 180) / 1_000_000
+                var b = BillOfMaterials()
+                let name = MaterialLibrary.material(e.materialID(slot: 1))?.name ?? "Spilepanel"
+                b.items.append(Item(name: "\(name) 12×600×2400", unit: "plater", quantity: (area * 1.1 / 1.44).rounded(.up),
+                                    notes: String(format: "%.1f m² himling", area), source: e.name))
+                b.items.append(Item(name: "Lekter 23×48 c/c 600 for spilepanel", unit: "m", quantity: (area / 0.6 * 1.05).rounded(.up), source: e.name))
+                bom.append(b)
             } else if let roof = e.content.roof, roof.rainwater != nil {
                 let q = RoofGenerator.rainwaterQuantities(roof)
                 var b = BillOfMaterials()

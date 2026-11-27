@@ -305,6 +305,14 @@ func houseModel() -> Model {
     wall("Bodvegg under trapp", [Vec2(bodX - o, inL + w23), Vec2(9850 - o, inL + w23)], h: 300, z: L2)
     b.insert(Entity(name: "Hyller 3. etg", transform: .translation(Vec3(9800 - w23 - 270, 250, L3)), content: .box(size: Vec3(270, stairEnd23 - 250, 1200))))
 
+    // Loft ceiling lined with slat panels (spilepanel eik), just under the roof and inside the
+    // walls; the slats run down the slope.
+    var ceiling3 = Entity(name: "Himling spilepanel 3. etg", content: .parametric(.roof(RoofSpec(
+        origin: Vec2(T, T), size: Vec2(W - 2 * T, D - 2 * T), ridgeAlongX: true, eaveHeight: eave - 1 + T * slope - 12, baseZ: L3, pitch: pitch,
+        overhang: 0, thickness: 12))))
+    ceiling3.materials = [0: "spilepanel-eik", 1: "spilepanel-eik", 2: "spilepanel-eik"]
+    b.insert(ceiling3)
+
     // Structure seen on site: a glulam ridge beam (140 × 405) along the whole roof, gable to
     // gable, under the ridge, carried mid-house by a post (2 × 48 × 198) standing on the
     // second floor at the open void's east edge and rising past the loft floor to the beam.

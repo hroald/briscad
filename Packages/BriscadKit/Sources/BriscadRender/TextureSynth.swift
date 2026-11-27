@@ -118,6 +118,17 @@ enum TextureSynth {
             let edge: Float = fu < 0.12 ? 0.8 : 1    // the rebate catches less light
             let factor: Float = tone * grain * saw * knot * edge
             return base * factor
+        case .slats:
+            // Nine slats across the tile with 15 mm felt gaps (of 66.7 mm pitch), grain along v.
+            let n: Float = 9
+            let slat = floor(u * n)
+            let fu = frac(u * n)
+            if fu > 1 - 0.225 { return SIMD3(0.045, 0.045, 0.05) }
+            let tone: Float = 0.9 + 0.16 * hash(Int(slat), 7, 41)
+            let grain: Float = 0.9 + 0.16 * fbm(u * 3 + hash(Int(slat), 8, 42), v * 0.6, octaves: 3, period: 16, seed: 43 + Int(slat))
+            let edge: Float = fu < 0.03 || fu > 1 - 0.255 ? 0.85 : 1
+            let factor: Float = tone * grain * edge
+            return base * factor
         case .decking:
             let boards: Float = 10
             let board = floor(v * boards)
