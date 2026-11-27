@@ -301,7 +301,7 @@ func houseModel() -> Model {
     // gable, under the ridge, carried mid-house by a post (2 × 48 × 198) standing on the
     // second floor at the open void's east edge and rising past the loft floor to the beam.
     let ridgeUnderside = L3 + eave + (D / 2) * slope
-    var ridgeBeam = Entity(name: "Mønebjelke limtre 140×405", transform: .translation(Vec3(-500, D / 2 - 70, ridgeUnderside - 405)), content: .box(size: Vec3(W + 1000, 140, 405)))
+    var ridgeBeam = Entity(name: "Mønebjelke limtre 140×405", transform: .translation(Vec3(T / 2, D / 2 - 70, ridgeUnderside - 405)), content: .box(size: Vec3(W - T, 140, 405)))   // bears in the gable walls, hidden behind the cladding
     ridgeBeam.materials = [0: "pine"]
     b.insert(ridgeBeam)
     // The 198 side runs along the beam (east–west), the 96 side across it.
