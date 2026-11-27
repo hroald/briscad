@@ -21,7 +21,7 @@
       "source": "TEK17 § 12-7 (veiledning)",
       "subject": "room",
       "title": "Romhøyde i bod, bad og andre birom",
-      "when": "not varig_opphold",
+      "when": "not varig_opphold and usage != \"trappebod\"",
       "check": "height >= 2.2",
       "severity": "preakseptert",
       "message": "{name} har romhøyde {height:m}; birom bør ha minst 2,2 m.",

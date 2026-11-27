@@ -283,8 +283,28 @@ func houseModel() -> Model {
     // Shelves (HYLLER) along the loft stair, both floors.
     // Moved west with the wider stair, backs against its open side.
     // From the stair's inner corner (its first flight ends at y = 250 + 900) north, 2800 long.
-    b.insert(Entity(name: "Hyller 2. etg", transform: .translation(Vec3(9800 - w23 - 255, inL + w23, L2)), content: .box(size: Vec3(255, 2800, 2200))))
+    b.insert(Entity(name: "Hyller 2. etg", transform: .translation(Vec3(9800 - w23 - 100 - 255, inL + w23, L2)), content: .box(size: Vec3(255, 2800, 2200))))
+    // Storage under the loft stair: a wall along the stair's open side (the shelves stand
+    // against it), a wall with a 700 door at the tall north end, and a low wall under the
+    // turning treads closing the low end.
+    let bodX = 9800 - w23 - 50                    // wall centre: its face is the stair's side
+    wall("Bodvegg vest", [Vec2(bodX, inL + w23), Vec2(bodX, 4005 + o)], h: h2, z: L2)
+    wall("Bodvegg nord", [Vec2(bodX - o, 4005), Vec2(9850 - o, 4005)], h: h2, z: L2, openings: [
+        .door(segment: 0, offset: 150, width: 700),
+    ])
+    wall("Bodvegg under trapp", [Vec2(bodX - o, inL + w23), Vec2(9850 - o, inL + w23)], h: 300, z: L2)
     b.insert(Entity(name: "Hyller 3. etg", transform: .translation(Vec3(9800 - w23 - 270, 250, L3)), content: .box(size: Vec3(270, stairEnd23 - 250, 1200))))
+
+    // Structure seen on site: a post (2 × 48 × 198) from the second floor to the loft floor
+    // at the south-east corner of the open void, and a glulam ridge beam (140 × 405) along
+    // the whole roof, gable to gable, under the ridge.
+    var post23 = Entity(name: "Søyle 2.–3. etg", transform: .translation(Vec3(6750, 1800 - 198, L2)), content: .box(size: Vec3(96, 198, L3 - 150 - L2)))
+    post23.materials = [0: "pine"]
+    b.insert(post23)
+    let ridgeUnderside = L3 + eave + (D / 2) * slope
+    var ridgeBeam = Entity(name: "Mønebjelke limtre 140×405", transform: .translation(Vec3(-500, D / 2 - 70, ridgeUnderside - 405)), content: .box(size: Vec3(W + 1000, 140, 405)))
+    ridgeBeam.materials = [0: "pine"]
+    b.insert(ridgeBeam)
 
     // Railings: around the stair well on the second floor, the void and the well on the loft.
     func rail(_ name: String, from a: Vec2, to bb: Vec2, z: Double, h: Double = 1000, infill: RailingSpec.Infill = .balusters, location: RailingSpec.Location = .gallery) {
@@ -393,6 +413,7 @@ func houseModel() -> Model {
             RoomAnnotation(anchor: Vec2(10800, 2000), z: L2, name: "Bad", usage: .bad),
             RoomAnnotation(anchor: Vec2(12700, 2700), z: L2, name: "Garderobe", usage: .bod),
             RoomAnnotation(anchor: Vec2(10000, 5000), z: L3, name: "TV-stue", usage: .oppholdsrom),
+            RoomAnnotation(anchor: Vec2(9350, 3000), z: L2, name: "Bod under trapp", usage: .trappebod),
         ]
     }
     // As built: the cladding runs past the floor edges and the eaves are dark.

@@ -5,7 +5,7 @@ import BriscadParametric
 
 /// What a room is used for. Drives TEK17 rules (daylight, escape, ventilation, UU).
 public enum RoomUsage: String, Codable, Sendable, CaseIterable, Identifiable {
-    case oppholdsrom, soverom, kjokken, bad, wc, vaskerom, bod, gang, kontor, annet
+    case oppholdsrom, soverom, kjokken, bad, wc, vaskerom, bod, gang, kontor, annet, trappebod
     public var id: String { rawValue }
 
     public var title: String {
@@ -20,6 +20,7 @@ public enum RoomUsage: String, Codable, Sendable, CaseIterable, Identifiable {
         case .gang: "Gang"
         case .kontor: "Kontor"
         case .annet: "Annet"
+        case .trappebod: "Bod under trapp"
         }
     }
 
