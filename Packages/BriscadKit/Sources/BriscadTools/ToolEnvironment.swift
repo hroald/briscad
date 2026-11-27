@@ -34,6 +34,11 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         }
     }
 
+    /// Tools that create geometry or objects (top toolbar).
+    public static let creationTools: [ToolID] = [.line, .rectangle, .pushPull, .wall, .door, .window, .stair, .cabinet, .sketch, .calibrate]
+    /// Navigation, measuring and editing tools (side bar).
+    public static let sidebarTools: [ToolID] = [.select, .orbit, .eyeLevel, .tape, .move, .rotate, .eraser, .paint]
+
     /// One-line description with the shortcut, for tooltips.
     public var help: String {
         let key = self == .select ? "mellomrom" : String(shortcut).uppercased()
@@ -134,6 +139,8 @@ public struct BuildingDefaults: Sendable, Equatable {
     public var cabinetKind: CabinetSpec.Kind = .base
     public var cabinetWidth: Double = 600
     public var paintColor: SIMD4<Float> = SIMD4(0.85, 0.80, 0.70, 1)
+    /// Paint tool: material to apply (nil paints the colour instead).
+    public var paintMaterial: String? = "oak-floor"
     /// Eye-level tool: the person's height; the eye sits 120 mm below the top of the head.
     public var personHeight: Double = 1800
     /// Sketch tool: regenerate walls from the sketch after every change.
@@ -188,6 +195,10 @@ public final class ToolEnvironment {
     public var interiorView = true
     /// Room name and area labels over the viewport.
     public var showRoomLabels = true
+    /// Viewport: material textures, window glass and door leaves.
+    public var showTextures = true
+    public var showGlass = true
+    public var showDoors = true
     public var interiorCutHeight: Double = 1400
     /// Camera the viewport should adopt (set when restoring a saved scene).
     public var pendingCamera: Camera?

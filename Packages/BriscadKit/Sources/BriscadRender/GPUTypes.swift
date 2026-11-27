@@ -16,6 +16,8 @@ struct ObjectUniforms {
     var normalMatrix: simd_float4x4
     var color: SIMD4<Float>
     var backColor: SIMD4<Float>
+    /// x: mm per texture tile, y: 1 = sample the texture (triplanar), z/w unused.
+    var texture: SIMD4<Float> = SIMD4(1000, 0, 0, 0)
 }
 
 struct MeshVertex {

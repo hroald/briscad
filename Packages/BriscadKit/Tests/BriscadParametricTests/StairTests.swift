@@ -136,7 +136,7 @@ import Testing
         #expect(side.thickness == 18 && side.width == 580 && side.length == 720)
         let mesh = CabinetGenerator.mesh(spec)
         #expect(abs(mesh.bounds.max.z - (150 + 720 + 30)) < 0.01)
-        #expect(abs(mesh.bounds.min.y - (-20)) < 0.01)     // worktop overhang in front
+        #expect(abs(mesh.bounds.min.y - (-30)) < 0.01)     // handle standing 12 mm off the 18 mm door
         #expect(spec.doors == 1)
         #expect(CabinetSpec(kind: .base, width: 800).doors == 2)
     }

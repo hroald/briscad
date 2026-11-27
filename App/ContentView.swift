@@ -35,7 +35,10 @@ struct ContentView: View {
         // only redo them when the model changed, never per mouse move or orbit step.
         let analysis = analysisCache.analysis(for: doc.model, generation: doc.generation)
         HSplitView {
-            VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                SideToolbar(env: env, editor: editor)
+                Divider()
+                VStack(spacing: 0) {
                 ToolOptionsBar(env: env)
                 ViewportView(
                     env: env,
@@ -47,11 +50,15 @@ struct ContentView: View {
                     isPerspective: editor.isPerspective,
                     frameAllRequest: editor.frameAllRequest,
                     planViewRequest: editor.planViewRequest,
-                    clipZ: env.clipZ
+                    clipZ: env.clipZ,
+                    textures: env.showTextures,
+                    showGlass: env.showGlass,
+                    showDoors: env.showDoors
                 )
                 .overlay { RoomLabelsOverlay(env: env, rooms: analysis.rooms, results: analysis.results) }
                 .frame(minWidth: 480, minHeight: 360)
                 StatusBar(env: env, editor: editor)
+                }
             }
             InspectorView(env: env, editor: editor, rooms: analysis.rooms, results: analysis.results)
                 .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
@@ -60,36 +67,16 @@ struct ContentView: View {
         .focusedSceneValue(\.toolEnvironment, env)
         .toolbar {
             ToolbarItemGroup(placement: .principal) {
-                // One toggle per tool so each gets its own tooltip.
-                ForEach(ToolID.allCases.filter { !$0.isArchitectural }) { tool in
-                    toolButton(tool)
-                }
-                Divider()
-                ForEach(ToolID.allCases.filter { $0.isArchitectural }) { tool in
+                // Creation tools on top; navigation, measuring and editing live in the side bar.
+                ForEach(ToolID.creationTools) { tool in
                     toolButton(tool)
                 }
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 LevelPicker(env: env, editor: editor)
                 ScenesMenu(env: env)
-                Toggle(isOn: Binding(get: { env.interiorView }, set: { env.interiorView = $0 })) {
-                    Label("Innvendig", systemImage: "house.lodge")
-                }
-                .help("Innvendig: skjær bort alt over aktiv etasje så du ser inn i planen. Utvendig: vis alt.")
-                Toggle(isOn: Binding(get: { env.showRoomLabels }, set: { env.showRoomLabels = $0 })) {
-                    Label("Romareal", systemImage: "textformat.size")
-                }
-                .help("Vis eller skjul romnavn og areal i 3D-visningen")
                 Button { EditActions.addBox(to: env) } label: { Label("Legg til boks", systemImage: "plus.square") }
                     .help("Legg til en boks på 600 mm")
-                Button { editor.frameAllRequest += 1 } label: {
-                    Label("Vis alt", systemImage: "arrow.up.left.and.arrow.down.right")
-                }
-                .help("Vis hele modellen")
-                Button { editor.planViewRequest += 1 } label: { Label("Plan", systemImage: "square.grid.3x3.topleft.filled") }
-                    .help("Planvisning ovenfra av aktiv etasje")
-                Toggle(isOn: $editor.isPerspective) { Label("Perspektiv", systemImage: "perspective") }
-                    .help("Perspektiv eller parallellprojeksjon")
             }
         }
         .onAppear { doc.undoManager = undoManager }
@@ -98,12 +85,12 @@ struct ContentView: View {
 
     private func toolButton(_ tool: ToolID) -> some View {
         Toggle(isOn: Binding(get: { env.activeToolID == tool }, set: { if $0 { env.setTool(tool) } })) {
-            Label(tool.title, systemImage: icon(for: tool))
+            Label(tool.title, systemImage: ContentView.icon(for: tool))
         }
         .help(tool.help)
     }
 
-    private func icon(for tool: ToolID) -> String {
+    static func icon(for tool: ToolID) -> String {
         switch tool {
         case .select: "cursorarrow"
         case .orbit: "rotate.3d"
@@ -169,5 +156,47 @@ final class AnalysisCache {
             self.generation = generation
         }
         return cached
+    }
+}
+
+
+/// Navigation, measuring and editing tools plus the view toggles, down the left side.
+private struct SideToolbar: View {
+    let env: ToolEnvironment
+    let editor: EditorState
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ForEach(ToolID.sidebarTools) { tool in
+                sideButton(tool.title, icon: ContentView.icon(for: tool), help: tool.help, active: env.activeToolID == tool) { env.setTool(tool) }
+            }
+            Divider().padding(.vertical, 4)
+            sideButton("Innvendig", icon: "house.lodge", help: "Innvendig: skjær bort alt over aktiv etasje så du ser inn i planen (⌘I).", active: env.interiorView) { env.interiorView.toggle() }
+            sideButton("Romareal", icon: "textformat.size", help: "Vis romnavn og areal (⇧⌘R).", active: env.showRoomLabels) { env.showRoomLabels.toggle() }
+            sideButton("Teksturer", icon: "paintpalette", help: "Vis materialteksturer (⇧⌘T); av gir flate farger.", active: env.showTextures) { env.showTextures.toggle() }
+            sideButton("Glass", icon: "window.casement", help: "Vis glass i vinduer (⇧⌘G).", active: env.showGlass) { env.showGlass.toggle() }
+            sideButton("Dører", icon: "door.left.hand.closed", help: "Vis dørblad (⇧⌘D).", active: env.showDoors) { env.showDoors.toggle() }
+            Divider().padding(.vertical, 4)
+            sideButton("Vis alt", icon: "arrow.up.left.and.arrow.down.right", help: "Vis hele modellen.", active: false) { editor.frameAllRequest += 1 }
+            sideButton("Plan", icon: "square.grid.3x3.topleft.filled", help: "Planvisning ovenfra av aktiv etasje.", active: false) { editor.planViewRequest += 1 }
+            sideButton("Perspektiv", icon: "perspective", help: "Perspektiv eller parallellprojeksjon.", active: editor.isPerspective) { editor.isPerspective.toggle() }
+            Spacer()
+        }
+        .padding(.vertical, 8)
+        .frame(width: 44)
+        .background(.bar)
+    }
+
+    private func sideButton(_ title: String, icon: String, help: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 15))
+                .frame(width: 32, height: 28)
+                .background(active ? Color.accentColor.opacity(0.9) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                .foregroundStyle(active ? Color.white : Color.primary)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(title)
     }
 }

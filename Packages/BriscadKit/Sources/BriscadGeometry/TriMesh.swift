@@ -6,11 +6,68 @@ public struct TriMesh: Sendable, Equatable, Codable {
     public var positions: [Vec3]
     public var normals: [Vec3]
     public var indices: [UInt32]
+    /// Material slot per triangle (which part of the object it belongs to); empty means
+    /// every triangle is in slot 0.
+    public var slots: [UInt8]
 
-    public init(positions: [Vec3] = [], normals: [Vec3] = [], indices: [UInt32] = []) {
+    public init(positions: [Vec3] = [], normals: [Vec3] = [], indices: [UInt32] = [], slots: [UInt8] = []) {
         self.positions = positions
         self.normals = normals
         self.indices = indices
+        self.slots = slots
+    }
+
+    private enum CodingKeys: String, CodingKey { case positions, normals, indices, slots }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        positions = try c.decode([Vec3].self, forKey: .positions)
+        normals = try c.decode([Vec3].self, forKey: .normals)
+        indices = try c.decode([UInt32].self, forKey: .indices)
+        slots = try c.decodeIfPresent([UInt8].self, forKey: .slots) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(positions, forKey: .positions)
+        try c.encode(normals, forKey: .normals)
+        try c.encode(indices, forKey: .indices)
+        if !slots.isEmpty { try c.encode(slots, forKey: .slots) }
+    }
+
+    /// Slot of a triangle (0 when none were assigned).
+    public func slot(ofTriangle t: Int) -> UInt8 { t < slots.count ? slots[t] : 0 }
+
+    /// Gives every triangle from `first` on the given slot, materialising the slot array.
+    public mutating func setSlot(_ slot: UInt8, fromTriangle first: Int = 0) {
+        let n = triangleCount
+        if slots.count < n { slots += Array(repeating: 0, count: n - slots.count) }
+        for t in first..<n { slots[t] = slot }
+    }
+
+    /// Appends `other` with all its triangles in `slot`.
+    public mutating func append(_ other: TriMesh, slot: UInt8) {
+        let first = triangleCount
+        append(other)
+        setSlot(slot, fromTriangle: first)
+    }
+
+    /// The triangles whose slot passes `keep` (positions are kept as they are).
+    public func filteringSlots(_ keep: (UInt8) -> Bool) -> TriMesh {
+        var out = TriMesh(positions: positions, normals: normals)
+        for t in 0..<triangleCount where keep(slot(ofTriangle: t)) {
+            out.indices += [indices[t * 3], indices[t * 3 + 1], indices[t * 3 + 2]]
+            out.slots.append(slot(ofTriangle: t))
+        }
+        return out
+    }
+
+    /// Slots by face direction: upward faces, downward faces and the rest.
+    public mutating func assignSlotsByNormal(up: UInt8, down: UInt8, side: UInt8) {
+        slots = (0..<triangleCount).map { t in
+            let n = normals[Int(indices[t * 3])]
+            return n.z > 0.5 ? up : (n.z < -0.5 ? down : side)
+        }
     }
 
     public var triangleCount: Int { indices.count / 3 }
@@ -20,16 +77,23 @@ public struct TriMesh: Sendable, Equatable, Codable {
 
     public mutating func append(_ other: TriMesh) {
         let offset = UInt32(positions.count)
+        let mine = triangleCount
         positions.append(contentsOf: other.positions)
         normals.append(contentsOf: other.normals)
         indices.append(contentsOf: other.indices.map { $0 + offset })
+        if !slots.isEmpty || !other.slots.isEmpty {
+            if slots.count < mine { slots += Array(repeating: 0, count: mine - slots.count) }
+            slots += other.slots
+            if slots.count < triangleCount { slots += Array(repeating: 0, count: triangleCount - slots.count) }
+        }
     }
 
     public func transformed(by t: Transform) -> TriMesh {
         TriMesh(
             positions: positions.map { t.apply(toPoint: $0) },
             normals: normals.map { t.apply(toNormal: $0) },
-            indices: indices
+            indices: indices,
+            slots: slots
         )
     }
 

@@ -26,6 +26,12 @@ public enum WallGenerator {
         }
         let (left, right) = offsetLines(spec)
         let z0 = spec.baseZ, z1 = spec.baseZ + spec.height
+        // Material slots: 0 inside face, 1 outside face (exterior walls), 2 top and ends,
+        // 3 glass, 4 door leaves, 5 frames and bars. A counter-clockwise closed exterior wall
+        // has its outside on the right.
+        let ccw = spec.closed && Polygon2.signedArea(spec.points) > 0
+        let leftSlot: UInt8 = spec.isExterior ? (spec.closed ? (ccw ? 0 : 1) : 0) : 0
+        let rightSlot: UInt8 = spec.isExterior ? (spec.closed ? (ccw ? 1 : 0) : 1) : 0
         var mesh = TriMesh()
         var faceSegments: [(Vec2, Vec2)] = []
         var openingOutlines: [(kind: WallOpening.Kind, points: [Vec3])] = []
@@ -131,13 +137,53 @@ public enum WallGenerator {
                         let ring = [Vec2(x0, y0), Vec2(x1, y0), Vec2(x1, y1), Vec2(x0, y1)].map { point($0, mid - bd / 2) }
                         let plane = Plane(origin: ring[0], normal: Vec3(n.x, n.y, 0))
                         let poly = Polygon2(outer: ring.map { plane.to2D($0) }).normalized()
-                        mesh.append(TriMesh.extrude(poly, on: plane, height: bd))
+                        mesh.append(TriMesh.extrude(poly, on: plane, height: bd), slot: 5)
                     }
                     for m in o.mullions where m > bw && m < w - bw {
                         if let (lo, hi) = vertical(at: m) { bar(x0: m - bw / 2, x1: m + bw / 2, y0: lo, y1: hi) }
                     }
                     for tr in o.transoms where tr > bw {
                         if let (lo, hi) = horizontal(at: tr) { bar(x0: lo, x1: hi, y0: tr - bw / 2, y1: tr + bw / 2) }
+                    }
+                }
+                // Glass pane, frame and door leaf at mid-wall (slots 3, 5 and 4) so the viewport
+                // can show or hide them.
+                if !mShape.isEmpty, o.kind != .opening {
+                    let mid = (oL + oR) / 2
+                    let fw = max(10, o.barWidth), fd = 2 * fw
+                    let plane = Plane(origin: point(.zero, mid - fd / 2), normal: Vec3(n.x, n.y, 0))
+                    let centre = mShape.reduce(Vec2.zero, +) / Double(mShape.count)
+                    for k in mShape.indices {
+                        let a = mShape[k], b2 = mShape[(k + 1) % mShape.count]
+                        if o.kind == .door, abs(a.y) < 1e-6, abs(b2.y) < 1e-6 { continue }   // no sill on a door
+                        let e = (b2 - a)
+                        guard e.length > fw * 2 else { continue }
+                        var inward = Vec2(-e.y, e.x).normalized
+                        if inward.dot(centre - (a + b2) * 0.5) < 0 { inward = -inward }
+                        let ring = [a, b2, b2 + inward * fw, a + inward * fw].map { point($0, mid - fd / 2) }
+                        let poly = Polygon2(outer: ring.map { plane.to2D($0) }).normalized()
+                        mesh.append(TriMesh.extrude(poly, on: plane, height: fd), slot: 5)
+                    }
+                    if o.kind == .window {
+                        let gplane = Plane(origin: point(.zero, mid - 12), normal: Vec3(n.x, n.y, 0))
+                        let pane = Polygon2(outer: mShape.map { gplane.to2D(point($0, mid - 12)) }).normalized()
+                        mesh.append(TriMesh.extrude(pane, on: gplane, height: 24), slot: 3)
+                    } else if o.kind == .door, let hmax = mShape.map(\.y).max() {
+                        // Leaf hinged at the start or end jamb, swung towards the chosen face.
+                        let gap = 6.0, leafT = 40.0
+                        let hingeS = o.hinge == .left ? gap : w - gap
+                        let alongDir: Vec2 = o.hinge == .left ? dir : -dir
+                        let swing: Vec2 = o.opensToLeft ? n : -n
+                        let theta = min(max(o.openAngle, 0), 180) * Double.pi / 180
+                        let along2 = alongDir * cos(theta) + swing * sin(theta)
+                        let across2 = Vec2(-along2.y, along2.x)
+                        let hinge = ca + dir * (s0 + hingeS) + n * mid
+                        let origin3 = lift(hinge - across2 * (leafT / 2), zb + 10)
+                        let leaf = orientedBox(origin: origin3,
+                                               Vec3(along2.x, along2.y, 0) * (w - 2 * gap),
+                                               Vec3(across2.x, across2.y, 0) * leafT,
+                                               Vec3(0, 0, hmax - 20))
+                        mesh.append(leaf, slot: 4)
                     }
                 }
                 // Reveals face into the opening (towards its centre), skipping the floor edge of a door.
@@ -200,14 +246,14 @@ public enum WallGenerator {
             // Top cap per segment (sloped for gables).
             if let rl = ridgeL, let rr = ridgeR {
                 let up0 = (rl - lift(L0, z1)).cross(lift(R0, z1) - lift(L0, z1)).normalized
-                addQuad(&mesh, [lift(L0, z1), rl, rr, lift(R0, z1)], normal: up0.z < 0 ? -up0 : up0)
+                addQuad(&mesh, [lift(L0, z1), rl, rr, lift(R0, z1)], normal: up0.z < 0 ? -up0 : up0, slot: 2)
                 let up1 = (lift(L1, z1) - rl).cross(rr - rl).normalized
-                addQuad(&mesh, [rl, lift(L1, z1), lift(R1, z1), rr], normal: up1.z < 0 ? -up1 : up1)
+                addQuad(&mesh, [rl, lift(L1, z1), lift(R1, z1), rr], normal: up1.z < 0 ? -up1 : up1, slot: 2)
             } else {
-                addQuad(&mesh, [lift(L0, z1), lift(L1, z1), lift(R1, z1), lift(R0, z1)], normal: .unitZ)
+                addQuad(&mesh, [lift(L0, z1), lift(L1, z1), lift(R1, z1), lift(R0, z1)], normal: .unitZ, slot: 2)
             }
-            addFace(&mesh, outer: leftOutline, holes: cuts.filter { !$0.floor && !$0.l.isEmpty }.map(\.l), normal: leftNormal)
-            addFace(&mesh, outer: rightOutline, holes: cuts.filter { !$0.floor && !$0.r.isEmpty }.map(\.r), normal: -leftNormal)
+            addFace(&mesh, outer: leftOutline, holes: cuts.filter { !$0.floor && !$0.l.isEmpty }.map(\.l), normal: leftNormal, slot: leftSlot)
+            addFace(&mesh, outer: rightOutline, holes: cuts.filter { !$0.floor && !$0.r.isEmpty }.map(\.r), normal: -leftNormal, slot: rightSlot)
             faceSegments.append((L0, L1))
             faceSegments.append((R0, R1))
         }
@@ -216,10 +262,10 @@ public enum WallGenerator {
         if !spec.closed, let lf = left.first, let rf = right.first, let ll = left.last, let rl = right.last {
             let (a0, b0) = spec.segment(0)
             let d0 = (b0 - a0).normalized
-            addQuad(&mesh, [lift(rf, z0), lift(lf, z0), lift(lf, z1), lift(rf, z1)], normal: Vec3(-d0.x, -d0.y, 0))
+            addQuad(&mesh, [lift(rf, z0), lift(lf, z0), lift(lf, z1), lift(rf, z1)], normal: Vec3(-d0.x, -d0.y, 0), slot: 2)
             let (a1, b1) = spec.segment(spec.segmentCount - 1)
             let d1 = (b1 - a1).normalized
-            addQuad(&mesh, [lift(ll, z0), lift(rl, z0), lift(rl, z1), lift(ll, z1)], normal: Vec3(d1.x, d1.y, 0))
+            addQuad(&mesh, [lift(ll, z0), lift(rl, z0), lift(rl, z1), lift(ll, z1)], normal: Vec3(d1.x, d1.y, 0), slot: 2)
             faceSegments.append((lf, rf))
             faceSegments.append((ll, rl))
         }
@@ -298,14 +344,33 @@ public enum WallGenerator {
         return Polygon2(outer: left + right.reversed()).normalized()
     }
 
-    private static func addQuad(_ mesh: inout TriMesh, _ pts: [Vec3], normal: Vec3) {
-        addFace(&mesh, outer: pts, holes: [], normal: normal)
+    private static func addQuad(_ mesh: inout TriMesh, _ pts: [Vec3], normal: Vec3, slot: UInt8 = 0) {
+        addFace(&mesh, outer: pts, holes: [], normal: normal, slot: slot)
     }
 
-    private static func addFace(_ mesh: inout TriMesh, outer: [Vec3], holes: [[Vec3]], normal: Vec3) {
+    private static func addFace(_ mesh: inout TriMesh, outer: [Vec3], holes: [[Vec3]], normal: Vec3, slot: UInt8 = 0) {
         let plane = Plane(origin: outer[0], normal: normal)
         let poly = Polygon2(outer: outer.map { plane.to2D($0) }, holes: holes.map { $0.map { plane.to2D($0) } })
+        let first = mesh.triangleCount
         mesh.addFace(poly.normalized(), on: plane)
+        mesh.setSlot(slot, fromTriangle: first)
+    }
+
+    /// Box spanned by an origin and three edge vectors (not necessarily axis-aligned).
+    private static func orientedBox(origin o: Vec3, _ a: Vec3, _ b: Vec3, _ c: Vec3) -> TriMesh {
+        var m = TriMesh()
+        let p = [o, o + a, o + a + b, o + b, o + c, o + a + c, o + a + b + c, o + b + c]
+        func quad(_ i: Int, _ j: Int, _ k: Int, _ l: Int) {
+            let n = (p[j] - p[i]).cross(p[l] - p[i]).normalized
+            addQuad(&m, [p[i], p[j], p[k], p[l]], normal: n)
+        }
+        quad(0, 3, 2, 1)   // bottom (-c)
+        quad(4, 5, 6, 7)   // top (+c)
+        quad(0, 1, 5, 4)   // -b side
+        quad(1, 2, 6, 5)   // +a side
+        quad(2, 3, 7, 6)   // +b side
+        quad(3, 0, 4, 7)   // -a side
+        return m
     }
 
     /// Nearest segment and distance along it for a local point. Returns nil for empty walls.

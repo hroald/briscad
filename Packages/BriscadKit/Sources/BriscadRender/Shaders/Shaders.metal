@@ -15,6 +15,7 @@ struct ObjectUniforms {
     float4x4 normalMatrix;
     float4 color;
     float4 backColor;
+    float4 texture;   // x: mm per tile, y: 1 = textured
 };
 
 // ---- Shaded faces ----
@@ -44,7 +45,8 @@ vertex MeshVertexOut mesh_vertex(MeshVertexIn in [[stage_in]],
 fragment float4 mesh_fragment(MeshVertexOut in [[stage_in]],
                               bool isFront [[front_facing]],
                               constant FrameUniforms &frame [[buffer(1)]],
-                              constant ObjectUniforms &object [[buffer(2)]]) {
+                              constant ObjectUniforms &object [[buffer(2)]],
+                              texture2d<float> tex [[texture(0)]]) {
     if (frame.useClip > 0.5 && in.worldPosition.z > frame.clipZ) discard_fragment();
     float3 n = isFront ? in.worldNormal : -in.worldNormal;
     float3 l = normalize(frame.lightDirection);
@@ -53,6 +55,20 @@ fragment float4 mesh_fragment(MeshVertexOut in [[stage_in]],
     float ambient = 0.42;
     float shade = ambient + 0.55 * diffuse + fill;
     float4 base = isFront ? object.color : object.backColor;
+    if (object.texture.y > 0.5) {
+        // Triplanar projection in world space: no UVs needed, seams hidden by the blend.
+        constexpr sampler s(filter::linear, address::repeat, mip_filter::linear);
+        float3 p = in.worldPosition / max(object.texture.x, 1.0);
+        float3 an = abs(in.worldNormal);
+        float3 w = pow(an, 4.0);
+        w /= max(w.x + w.y + w.z, 1e-5);
+        float3 cx = tex.sample(s, p.yz).rgb;
+        float3 cy = tex.sample(s, p.xz).rgb;
+        float3 cz = tex.sample(s, p.xy).rgb;
+        float3 c = cx * w.x + cy * w.y + cz * w.z;
+        float back = isFront ? 1.0 : 0.85;
+        return float4(c * shade * back, base.a);
+    }
     return float4(base.rgb * shade, base.a);
 }
 

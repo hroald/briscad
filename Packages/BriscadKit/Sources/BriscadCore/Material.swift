@@ -1,0 +1,74 @@
+import Foundation
+
+/// A surface material: a colour, a procedural texture pattern and the size of one texture
+/// tile in millimetres. Materials are referenced by id; the built-in library covers the
+/// usual Norwegian house surfaces.
+public struct Material: Codable, Sendable, Equatable, Hashable, Identifiable {
+    public enum Pattern: String, Codable, Sendable, CaseIterable {
+        case plain, plaster, woodPlanks, oak, tiles, concrete, brick, cladding, decking, roofTiles, stone, steel, blackGlass
+    }
+
+    public var id: String
+    public var name: String
+    /// Linear RGBA; alpha below 1 makes the material translucent (glass).
+    public var color: SIMD4<Float>
+    public var pattern: Pattern
+    /// Millimetres covered by one texture tile.
+    public var scale: Double
+
+    public init(id: String, name: String, color: SIMD4<Float>, pattern: Pattern = .plain, scale: Double = 1000) {
+        self.id = id
+        self.name = name
+        self.color = color
+        self.pattern = pattern
+        self.scale = scale
+    }
+
+    public var isTranslucent: Bool { color.w < 0.999 }
+    public var hasTexture: Bool { pattern != .plain }
+}
+
+public enum MaterialLibrary {
+    public static let builtIn: [Material] = [
+        Material(id: "plaster-white", name: "Gips hvit", color: SIMD4(0.93, 0.92, 0.89, 1), pattern: .plaster, scale: 1000),
+        Material(id: "plaster-grey", name: "Gips lys grå", color: SIMD4(0.78, 0.78, 0.76, 1), pattern: .plaster, scale: 1000),
+        Material(id: "plaster-sage", name: "Malt salviegrønn", color: SIMD4(0.62, 0.68, 0.58, 1), pattern: .plaster, scale: 1000),
+        Material(id: "plaster-blue", name: "Malt støvblå", color: SIMD4(0.55, 0.63, 0.70, 1), pattern: .plaster, scale: 1000),
+        Material(id: "cladding-dark", name: "Kledning mørk grå", color: SIMD4(0.27, 0.27, 0.26, 1), pattern: .cladding, scale: 1200),
+        Material(id: "cladding-black", name: "Kledning sort", color: SIMD4(0.13, 0.13, 0.13, 1), pattern: .cladding, scale: 1200),
+        Material(id: "cladding-wood", name: "Kledning ubehandlet", color: SIMD4(0.62, 0.50, 0.36, 1), pattern: .cladding, scale: 1200),
+        Material(id: "cladding-white", name: "Kledning hvit", color: SIMD4(0.92, 0.92, 0.90, 1), pattern: .cladding, scale: 1200),
+        Material(id: "oak-floor", name: "Eikeparkett", color: SIMD4(0.74, 0.60, 0.41, 1), pattern: .woodPlanks, scale: 1120),
+        Material(id: "ash-floor", name: "Askeparkett lys", color: SIMD4(0.86, 0.78, 0.63, 1), pattern: .woodPlanks, scale: 1120),
+        Material(id: "walnut-floor", name: "Valnøttparkett", color: SIMD4(0.42, 0.30, 0.22, 1), pattern: .woodPlanks, scale: 1120),
+        Material(id: "oak", name: "Eik", color: SIMD4(0.73, 0.57, 0.38, 1), pattern: .oak, scale: 600),
+        Material(id: "pine", name: "Furu", color: SIMD4(0.85, 0.70, 0.48, 1), pattern: .oak, scale: 600),
+        Material(id: "tiles-white", name: "Fliser hvite", color: SIMD4(0.92, 0.92, 0.90, 1), pattern: .tiles, scale: 1200),
+        Material(id: "tiles-grey", name: "Fliser grå", color: SIMD4(0.58, 0.58, 0.57, 1), pattern: .tiles, scale: 1200),
+        Material(id: "tiles-black", name: "Fliser sort", color: SIMD4(0.20, 0.20, 0.21, 1), pattern: .tiles, scale: 1200),
+        Material(id: "concrete", name: "Betong", color: SIMD4(0.62, 0.62, 0.60, 1), pattern: .concrete, scale: 1500),
+        Material(id: "brick", name: "Tegl", color: SIMD4(0.60, 0.34, 0.27, 1), pattern: .brick, scale: 920),
+        Material(id: "decking", name: "Terrassebord", color: SIMD4(0.64, 0.51, 0.36, 1), pattern: .decking, scale: 1200),
+        Material(id: "roof-tiles-dark", name: "Takstein sort", color: SIMD4(0.21, 0.21, 0.22, 1), pattern: .roofTiles, scale: 1200),
+        Material(id: "roof-tiles-red", name: "Takstein rød", color: SIMD4(0.55, 0.28, 0.20, 1), pattern: .roofTiles, scale: 1200),
+        Material(id: "stone-light", name: "Kvarts lys", color: SIMD4(0.90, 0.89, 0.86, 1), pattern: .stone, scale: 1500),
+        Material(id: "stone-dark", name: "Granitt mørk", color: SIMD4(0.28, 0.28, 0.29, 1), pattern: .stone, scale: 1500),
+        Material(id: "marble", name: "Marmor", color: SIMD4(0.93, 0.92, 0.90, 1), pattern: .stone, scale: 1500),
+        Material(id: "front-white", name: "Front matt hvit", color: SIMD4(0.95, 0.95, 0.93, 1)),
+        Material(id: "front-black", name: "Front matt sort", color: SIMD4(0.15, 0.15, 0.16, 1)),
+        Material(id: "front-sage", name: "Front salviegrønn", color: SIMD4(0.58, 0.64, 0.55, 1)),
+        Material(id: "front-oak", name: "Front eik finér", color: SIMD4(0.72, 0.57, 0.39, 1), pattern: .oak, scale: 600),
+        Material(id: "front-walnut", name: "Front valnøtt", color: SIMD4(0.40, 0.29, 0.21, 1), pattern: .oak, scale: 600),
+        Material(id: "melamine-white", name: "Melamin hvit", color: SIMD4(0.94, 0.94, 0.93, 1)),
+        Material(id: "laminate-grey", name: "Laminat lys grå", color: SIMD4(0.76, 0.76, 0.75, 1)),
+        Material(id: "black-glass", name: "Sort glass", color: SIMD4(0.07, 0.07, 0.08, 1), pattern: .blackGlass, scale: 400),
+        Material(id: "steel", name: "Rustfritt stål", color: SIMD4(0.70, 0.71, 0.72, 1), pattern: .steel, scale: 400),
+        Material(id: "glass", name: "Glass", color: SIMD4(0.70, 0.84, 0.88, 0.32)),
+        Material(id: "paint-white", name: "Maling hvit", color: SIMD4(0.96, 0.96, 0.95, 1)),
+        Material(id: "paint-anthracite", name: "Maling antrasitt", color: SIMD4(0.24, 0.25, 0.26, 1)),
+    ]
+
+    private static let byID: [String: Material] = Dictionary(uniqueKeysWithValues: builtIn.map { ($0.id, $0) })
+
+    public static func material(_ id: String?) -> Material? { id.flatMap { byID[$0] } }
+}

@@ -183,6 +183,12 @@ public enum StairGenerator {
             mesh.append(TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, z0), normal: .unitZ), height: z1 - z0))
         }
 
+        var railMesh = TriMesh()   // handrails and posts, material slot 2
+        func railBox(_ frame: Frame, u0: Double, u1: Double, v0: Double, v1: Double, z0: Double, z1: Double) {
+            let corners = [frame.point(u0, v0), frame.point(u1, v0), frame.point(u1, v1), frame.point(u0, v1)]
+            let poly = Polygon2(outer: corners).normalized()
+            railMesh.append(TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, z0), normal: .unitZ), height: z1 - z0))
+        }
         var frame = Frame(origin: spec.origin, dir: Vec2(cos(spec.direction), sin(spec.direction)))
         var z = spec.baseZ
         var run = 0.0
@@ -218,9 +224,9 @@ public enum StairGenerator {
                 let a = frame.point(0, v), b = frame.point(length, v)
                 let rail = [Vec3(a.x, a.y, zStart), Vec3(b.x, b.y, zEnd), Vec3(b.x, b.y, zEnd + 40), Vec3(a.x, a.y, zStart + 40)]
                 let plane = Plane(origin: rail[0], normal: Vec3(frame.left.x, frame.left.y, 0))
-                mesh.append(TriMesh.extrude(Polygon2(outer: rail.map { plane.to2D($0) }).normalized(), on: plane, height: 30))
+                railMesh.append(TriMesh.extrude(Polygon2(outer: rail.map { plane.to2D($0) }).normalized(), on: plane, height: 30))
                 for (u, zz) in [(0.0, z + r), (length, z + Double(steps) * r)] {
-                    box(frame, u0: u, u1: u + 40, v0: v, v1: v + 40, z0: zz, z1: zz + spec.handrailHeight)
+                    railBox(frame, u0: u, u1: u + 40, v0: v, v1: v + 40, z0: zz, z1: zz + spec.handrailHeight)
                 }
                 handrail += (Vec3(b.x, b.y, zEnd) - Vec3(a.x, a.y, zStart)).length
             }
@@ -376,7 +382,7 @@ public enum StairGenerator {
                     let n2 = d.perpendicular.normalized
                     let rail = [a, b, Vec3(b.x, b.y, b.z + 40), Vec3(a.x, a.y, a.z + 40)]
                     let plane = Plane(origin: rail[0], normal: Vec3(n2.x, n2.y, 0))
-                    mesh.append(TriMesh.extrude(Polygon2(outer: rail.map { plane.to2D($0) }).normalized(), on: plane, height: 30))
+                    railMesh.append(TriMesh.extrude(Polygon2(outer: rail.map { plane.to2D($0) }).normalized(), on: plane, height: 30))
                     handrail += (b - a).length
                 }
             }
@@ -415,6 +421,8 @@ public enum StairGenerator {
             landing(turnLeft: spec.turnsLeft, half: true)
             flight(sol.flightSteps[1])
         }
+        mesh.assignSlotsByNormal(up: 0, down: 1, side: 1)   // treads; stringers, risers and undersides
+        mesh.append(railMesh, slot: 2)
         return Output(mesh: mesh, solution: sol, snapPoints: snaps, footprint: footprint, run: run, handrailLength: handrail)
     }
 }

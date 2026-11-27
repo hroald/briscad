@@ -42,6 +42,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
     private let thickPipeline: MTLRenderPipelineState
     private let pointPipeline: MTLRenderPipelineState
     private let texPipeline: MTLRenderPipelineState
+    private let glassPipeline: MTLRenderPipelineState
     private struct Underlay { var texture: MTLTexture; var vertices: MTLBuffer; var model: simd_float4x4; var opacity: Float; var z: Double }
     private var underlays: [Underlay] = []
     private var textureCache: [String: MTLTexture] = [:]
@@ -62,7 +63,20 @@ public final class Renderer: NSObject, MTKViewDelegate {
         var normalMatrix: simd_float4x4
         var world: Transform
         var color: SIMD4<Float>?
+        /// Triangles grouped by material slot, each with its resolved material.
+        var parts: [GPUPart]
     }
+
+    private struct GPUPart {
+        var slot: Int
+        var indices: MTLBuffer
+        var count: Int
+        var material: Material?
+        var color: SIMD4<Float>
+        var entityKind: Int   // 1 = wall (glass/door toggles apply)
+    }
+    private var materialTextures: [String: MTLTexture] = [:]
+    private var whiteTexture: MTLTexture?
 
     private var meshes: [EntityID: GPUMesh] = [:]
     private var meshOrder: [EntityID] = []
@@ -164,6 +178,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
         pointVD.layouts[0].stride = MemoryLayout<PointVertex>.stride
 
         meshPipeline = try pipeline("mesh_vertex", "mesh_fragment", meshVD, blend: false)
+        glassPipeline = try pipeline("mesh_vertex", "mesh_fragment", meshVD, blend: true)
         flatPipeline = try pipeline("mesh_vertex", "flat_fragment", meshVD, blend: true)
         linePipeline = try pipeline("line_vertex", "line_fragment", lineVD, blend: true)
         edgePipeline = try pipeline("edge_vertex", "line_fragment", meshVD, blend: false)
@@ -236,9 +251,47 @@ public final class Renderer: NSObject, MTKViewDelegate {
             }
             guard var gpu = upload(mesh: mesh, faces: faces, segments: segments, edgeIDs: edgeIDs, world: world) else { continue }
             gpu.color = entity.displayColor
+            // Split the triangles by material slot; sketch geometry (appended last) has no slots.
+            var bySlot: [Int: [UInt32]] = [:]
+            for t in 0..<mesh.triangleCount {
+                let slot = Int(mesh.slot(ofTriangle: t))
+                bySlot[slot, default: []] += [mesh.indices[t * 3], mesh.indices[t * 3 + 1], mesh.indices[t * 3 + 2]]
+            }
+            var parts: [GPUPart] = []
+            let isWall = entity.content.wall != nil
+            for (slot, idx) in bySlot.sorted(by: { $0.key < $1.key }) {
+                guard let ib = device.makeBuffer(bytes: idx, length: idx.count * 4) else { continue }
+                let material = MaterialLibrary.material(entity.materialID(slot: slot))
+                // Painted colour wins for the main surface; parts take their material's colour.
+                let color: SIMD4<Float> = (slot == 0 ? entity.color : nil) ?? material?.color ?? entity.displayColor ?? style.faceFront
+                parts.append(GPUPart(slot: slot, indices: ib, count: idx.count, material: material, color: color, entityKind: isWall ? 1 : 0))
+            }
+            gpu.parts = parts
             meshes[entity.id] = gpu
             meshOrder.append(entity.id)
         }
+    }
+
+    private func texture(for material: Material) -> MTLTexture? {
+        if let t = materialTextures[material.id] { return t }
+        guard let t = TextureSynth.makeTexture(material, device: device) else { return nil }
+        if let cmd = queue.makeCommandBuffer(), let blit = cmd.makeBlitCommandEncoder() {
+            blit.generateMipmaps(for: t)
+            blit.endEncoding()
+            cmd.commit()
+        }
+        materialTextures[material.id] = t
+        return t
+    }
+
+    private func fallbackTexture() -> MTLTexture? {
+        if let w = whiteTexture { return w }
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false)
+        guard let t = device.makeTexture(descriptor: desc) else { return nil }
+        var px: [UInt8] = [255, 255, 255, 255]
+        px.withUnsafeMutableBytes { t.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: 4) }
+        whiteTexture = t
+        return t
     }
 
     private func upload(mesh: TriMesh, faces: [SketchMesh.FaceID], segments: [(Vec3, Vec3)],
@@ -259,7 +312,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
         let eb = edgeVerts.isEmpty ? nil : device.makeBuffer(bytes: edgeVerts, length: edgeVerts.count * MemoryLayout<MeshVertex>.stride)
         return GPUMesh(vertices: vb, indices: ib, indexCount: mesh.indices.count, triangleFaces: faces,
                        edgeVertices: eb, edgeVertexCount: edgeVerts.count, edgeIDs: edgeIDs, edgeSegments: segments,
-                       model: world.float, normalMatrix: simd_float4x4(converting: world.matrix.inverse.transpose), world: world)
+                       model: world.float, normalMatrix: simd_float4x4(converting: world.matrix.inverse.transpose), world: world, parts: [])
     }
 
     private func updatePreviews(model: Model) {
@@ -361,23 +414,55 @@ public final class Renderer: NSObject, MTKViewDelegate {
         func meshFor(_ id: EntityID) -> GPUMesh? { previewMeshes[id] ?? meshes[id] }
         let drawIDs = meshOrder + previewMeshes.keys.filter { meshes[$0] == nil }
 
-        // Faces, pushed back so edges win the depth test.
+        // Faces, pushed back so edges win the depth test. Each material part is drawn with
+        // its own colour/texture; translucent parts (glass) come after everything opaque.
         enc.setRenderPipelineState(meshPipeline)
         enc.setDepthStencilState(depthWrite)
         enc.setDepthBias(1, slopeScale: 1, clamp: 0)
-        for id in drawIDs {
-            guard let m = meshFor(id), let vb = m.vertices, let ib = m.indices, m.indexCount > 0 else { continue }
-            let selected = selectedEntities.contains(id)
-            let front = m.color ?? style.faceFront
-            let back = m.color.map { SIMD4($0.x * 0.75, $0.y * 0.78, $0.z * 0.85, $0.w) } ?? style.faceBack
-            var obj = ObjectUniforms(
-                model: m.model, normalMatrix: m.normalMatrix,
-                color: selected ? style.selectedFace : front,
-                backColor: selected ? style.selectedFace : back)
+        var translucent: [(GPUMesh, GPUPart, Bool)] = []
+        func hidden(_ part: GPUPart) -> Bool {
+            part.entityKind == 1 && ((part.slot == 3 && !style.showGlass) || (part.slot == 4 && !style.showDoors))
+        }
+        func drawPart(_ m: GPUMesh, _ part: GPUPart, selected: Bool) {
+            guard let vb = m.vertices else { return }
+            let textured = style.textures && (part.material?.hasTexture ?? false)
+            let front = selected ? style.selectedFace : part.color
+            let back = selected ? style.selectedFace : SIMD4(part.color.x * 0.8, part.color.y * 0.82, part.color.z * 0.88, part.color.w)
+            var obj = ObjectUniforms(model: m.model, normalMatrix: m.normalMatrix, color: front, backColor: back,
+                                     texture: SIMD4(Float(part.material?.scale ?? 1000), textured ? 1 : 0, 0, 0))
             enc.setVertexBuffer(vb, offset: 0, index: 0)
             enc.setVertexBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
             enc.setFragmentBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
-            enc.drawIndexedPrimitives(type: .triangle, indexCount: m.indexCount, indexType: .uint32, indexBuffer: ib, indexBufferOffset: 0)
+            enc.setFragmentTexture(textured ? (part.material.flatMap { texture(for: $0) } ?? fallbackTexture()) : fallbackTexture(), index: 0)
+            enc.drawIndexedPrimitives(type: .triangle, indexCount: part.count, indexType: .uint32, indexBuffer: part.indices, indexBufferOffset: 0)
+        }
+        for id in drawIDs {
+            guard let m = meshFor(id), let vb = m.vertices, let ib = m.indices, m.indexCount > 0 else { continue }
+            let selected = selectedEntities.contains(id)
+            if m.parts.isEmpty {
+                // Previews and sketch-only meshes: one colour.
+                let front = m.color ?? style.faceFront
+                let back = m.color.map { SIMD4($0.x * 0.75, $0.y * 0.78, $0.z * 0.85, $0.w) } ?? style.faceBack
+                var obj = ObjectUniforms(model: m.model, normalMatrix: m.normalMatrix,
+                                         color: selected ? style.selectedFace : front, backColor: selected ? style.selectedFace : back)
+                enc.setVertexBuffer(vb, offset: 0, index: 0)
+                enc.setVertexBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
+                enc.setFragmentBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
+                enc.setFragmentTexture(fallbackTexture(), index: 0)
+                enc.drawIndexedPrimitives(type: .triangle, indexCount: m.indexCount, indexType: .uint32, indexBuffer: ib, indexBufferOffset: 0)
+                continue
+            }
+            for part in m.parts where !hidden(part) {
+                if part.color.w < 0.999 && !selected { translucent.append((m, part, selected)); continue }
+                drawPart(m, part, selected: selected)
+            }
+        }
+        if !translucent.isEmpty {
+            enc.setRenderPipelineState(glassPipeline)
+            enc.setDepthStencilState(depthReadOnly)
+            for (m, part, selected) in translucent { drawPart(m, part, selected: selected) }
+            enc.setRenderPipelineState(meshPipeline)
+            enc.setDepthStencilState(depthWrite)
         }
 
         // Underlay images: on top of floors (depth read-only, slight bias towards the eye).

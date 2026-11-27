@@ -111,6 +111,7 @@ public enum RoofGenerator {
             addQuad(&mesh, [bottom[0], top[0], top[3], bottom[3]], normal: endN)
             addQuad(&mesh, [bottom[1], bottom[2], top[2], top[1]], normal: -endN)
         }
+        mesh.assignSlotsByNormal(up: 0, down: 1, side: 1)   // covering, underside and edges
         return mesh
     }
 

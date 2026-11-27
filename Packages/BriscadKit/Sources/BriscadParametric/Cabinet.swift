@@ -173,9 +173,35 @@ public enum CabinetGenerator {
 
     public static func mesh(_ spec: CabinetSpec) -> TriMesh {
         var mesh = TriMesh()
-        for p in panels(spec) { mesh.append(TriMesh.box(origin: p.origin, size: p.size)) }
-        for a in appliances(spec) { mesh.append(TriMesh.box(origin: a.origin, size: a.size)) }
+        for p in panels(spec) {
+            let slot: UInt8 = p.name == "Dør" || p.name == "Skuffefront" ? 1 : (p.name == "Benkeplate" ? 2 : (p.name == "Sokkel" ? 4 : 0))
+            mesh.append(TriMesh.box(origin: p.origin, size: p.size), slot: slot)
+        }
+        for a in appliances(spec) { mesh.append(TriMesh.box(origin: a.origin, size: a.size), slot: 3) }
+        for h in handles(spec) { mesh.append(TriMesh.box(origin: h.origin, size: h.size), slot: 5) }
         return mesh
+    }
+
+    /// Bar handles: horizontal at the top of drawer fronts, vertical on doors (at the side
+    /// away from the hinge; both sides on a pair).
+    public static func handles(_ spec: CabinetSpec) -> [(origin: Vec3, size: Vec3)] {
+        var out: [(Vec3, Vec3)] = []
+        let t = spec.panelThickness
+        for p in panels(spec) {
+            let front = p.origin.y - 12   // standing 12 mm off the front
+            if p.name == "Skuffefront" {
+                let len = min(200.0, p.size.x - 80)
+                out.append((Vec3(p.origin.x + (p.size.x - len) / 2, front, p.origin.z + p.size.z - 50), Vec3(len, 12, 10)))
+            } else if p.name == "Dør" {
+                let len = min(200.0, p.size.z - 80)
+                let zc = p.origin.z + (spec.kind == .wall ? 60 : max(60, min(p.size.z - 60 - len, p.size.z * 0.6)))
+                // A single door on a tall/base cabinet: handle at the right edge (hinge left).
+                let atRight = p.origin.x + p.size.x > spec.width / 2 + t
+                let x = atRight ? p.origin.x + p.size.x - 40 : p.origin.x + 30
+                out.append((Vec3(x, front, zc), Vec3(10, 12, len)))
+            }
+        }
+        return out
     }
 
     /// Built-in appliances as boxes (local coordinates): two ovens in an oven tower.

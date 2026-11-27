@@ -82,6 +82,9 @@ private struct OpeningRow: View {
                     ForEach(WallOpening.Hinge.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 Toggle("Slår mot venstre side", isOn: Binding(get: { opening.opensToLeft }, set: { v in var o = opening; o.opensToLeft = v; onChange(o) }))
+                Picker("Dørblad", selection: Binding(get: { Int(opening.openAngle.rounded()) }, set: { v in var o = opening; o.openAngle = Double(v); onChange(o) })) {
+                    Text("Lukket").tag(0); Text("Litt åpen").tag(30); Text("Halvåpen").tag(60); Text("Åpen").tag(90)
+                }
             }
             LengthField("Avstand fra start", value: opening.offset) { v in
                 var o = opening; o.offset = min(max(0, v), max(0, segmentLength - o.width)); onChange(o)

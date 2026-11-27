@@ -74,6 +74,7 @@ struct ToolOptionsBar: View {
                 OptionLength("Høyde", value: env.defaults.wallHeight) { env.defaults.wallHeight = max(10, $0) }
                 Toggle("Vegger følger skissen", isOn: $env.defaults.sketchAutoWalls)
             case .paint:
+                MaterialMenu(selection: env.defaults.paintMaterial) { env.defaults.paintMaterial = $0 }
                 Text("Farge").foregroundStyle(.secondary)
                 ForEach(Array(palette.enumerated()), id: \.offset) { _, c in
                     Button { env.defaults.paintColor = c } label: {
@@ -146,5 +147,38 @@ struct OptionLength: View {
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 90)
         }
+    }
+}
+
+
+/// Menu of the built-in materials with a colour swatch each; nil means "paint a colour".
+struct MaterialMenu: View {
+    let selection: String?
+    let onSelect: (String?) -> Void
+
+    var body: some View {
+        Menu {
+            Button("Bare farge (ingen tekstur)") { onSelect(nil) }
+            Divider()
+            ForEach(MaterialLibrary.builtIn) { m in
+                Button { onSelect(m.id) } label: {
+                    Label { Text(m.name) } icon: { swatch(m) }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                if let m = MaterialLibrary.material(selection) { swatch(m); Text(m.name) } else { Text("Materiale") }
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Materiale som påføres med maleverktøyet")
+    }
+
+    private func swatch(_ m: BriscadCore.Material) -> some View {
+        RoundedRectangle(cornerRadius: 3)
+            .fill(Color(red: Double(m.color.x), green: Double(m.color.y), blue: Double(m.color.z)))
+            .frame(width: 14, height: 14)
+            .overlay(RoundedRectangle(cornerRadius: 3).stroke(.secondary.opacity(0.5), lineWidth: 0.5))
     }
 }

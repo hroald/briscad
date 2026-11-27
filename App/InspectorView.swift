@@ -186,16 +186,21 @@ private struct PropertiesPane: View {
                 switch item {
                 case .entity(let id):
                     if let e = document.model[id] {
-                        if let wall = e.content.wall {
-                            WallProperties(env: env, entity: e, spec: wall)
-                        } else if let stair = e.content.stair {
-                            StairProperties(env: env, entity: e, spec: stair)
-                        } else if let cabinet = e.content.cabinet {
-                            CabinetProperties(env: env, entity: e, spec: cabinet)
-                        } else if let sketch = e.content.sketch {
-                            SketchProperties(env: env, entity: e, sketch: sketch)
-                        } else {
-                            EntityProperties(document: document, entity: e)
+                        VStack(spacing: 0) {
+                            if let wall = e.content.wall {
+                                WallProperties(env: env, entity: e, spec: wall)
+                            } else if let stair = e.content.stair {
+                                StairProperties(env: env, entity: e, spec: stair)
+                            } else if let cabinet = e.content.cabinet {
+                                CabinetProperties(env: env, entity: e, spec: cabinet)
+                            } else if let sketch = e.content.sketch {
+                                SketchProperties(env: env, entity: e, sketch: sketch)
+                            } else {
+                                EntityProperties(document: document, entity: e)
+                            }
+                            if !e.content.materialSlotNames.isEmpty {
+                                MaterialsSection(env: env, entity: e)
+                            }
                         }
                     }
                 case .face(let id, let f):
@@ -333,5 +338,30 @@ struct LengthField: View {
                 if let v = LengthFormatter.parse(text) { onCommit(v) } else { text = LengthFormatter.string(value) }
             }
             .monospacedDigit()
+    }
+}
+
+
+/// Material per part of the selected object.
+struct MaterialsSection: View {
+    let env: ToolEnvironment
+    let entity: Entity
+
+    var body: some View {
+        Form {
+            Section("Materialer") {
+                ForEach(Array(entity.content.materialSlotNames.enumerated()), id: \.offset) { slot, name in
+                    HStack {
+                        Text(name)
+                        Spacer()
+                        MaterialMenu(selection: entity.materialID(slot: slot)) { id in
+                            env.document.perform("Material") { tx in tx.setMaterial(entity.id, slot: slot, id) }
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(maxHeight: 260)
     }
 }

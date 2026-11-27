@@ -223,6 +223,7 @@ struct Harness {
         h.click(5000, 1000)
         h.env.handle(.key(.enter, []))
         h.env.setTool(.paint)
+        h.env.defaults.paintMaterial = nil   // paint a colour, not a material
         h.env.defaults.paintColor = SIMD4(1, 0, 0, 1)
         h.click(3000, 1000)
         let wall = h.env.model.allEntities.first { $0.content.wall != nil }!
@@ -311,6 +312,26 @@ struct Harness {
     }
 }
 
+
+@Suite @MainActor struct MaterialPaintTests {
+    @Test func paintAppliesMaterialToTheHitPart() {
+        let h = Harness()
+        h.env.setTool(.wall)
+        h.click(1000, 1000)
+        h.click(5000, 1000)
+        h.env.handle(.key(.enter, []))
+        h.env.setTool(.paint)
+        h.env.defaults.paintMaterial = "tiles-white"
+        h.click(3000, 1000)
+        let wall = h.env.model.allEntities.first { $0.content.wall != nil }!
+        #expect(wall.materials.values.contains("tiles-white"))
+        #expect(wall.materialID(slot: 0) == "tiles-white" || wall.materialID(slot: 1) == "tiles-white" || wall.materialID(slot: 2) == "tiles-white")
+        // Undo removes it again.
+        h.env.document.undoManager?.undo()
+        let after = h.env.model.allEntities.first { $0.content.wall != nil }!
+        #expect(after.materials.isEmpty)
+    }
+}
 
 @Suite @MainActor struct SketchToolTests {
     @Test func roughRectangleBecomesExactWalls() {

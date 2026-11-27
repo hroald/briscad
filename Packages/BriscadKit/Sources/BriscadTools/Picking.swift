@@ -117,6 +117,14 @@ public enum Picker {
         return Ray(origin: ray.point(at: t + 0.01), direction: ray.direction)
     }
 
+    /// Material slot of the triangle a ray hits on an entity's own mesh (0 if none).
+    public static func hitSlot(_ id: EntityID, model: Model, ray: Ray) -> Int {
+        guard let e = model[id], let mesh = e.localMesh() else { return 0 }
+        let local = model.worldTransform(of: id).inverse.apply(to: ray)
+        guard let hit = mesh.intersect(local) else { return 0 }
+        return Int(mesh.slot(ofTriangle: hit.triangle))
+    }
+
     static func pickSubtree(_ id: EntityID, model: Model, ray: Ray) -> (t: Double, point: Vec3)? {
         var best: (Double, Vec3)? = nil
         func visit(_ eid: EntityID) {

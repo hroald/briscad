@@ -108,6 +108,8 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
     public var geometry: SketchMesh
     /// Painted colour (linear RGBA), overriding the type default.
     public var color: SIMD4<Float>?
+    /// Material id per mesh slot (part of the object), overriding the type defaults.
+    public var materials: [Int: String] = [:]
 
     public init(
         id: EntityID = EntityID(),
@@ -134,7 +136,7 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
         return m.isEmpty ? nil : m
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, parent, children, transform, content, geometry, color }
+    private enum CodingKeys: String, CodingKey { case id, name, parent, children, transform, content, geometry, color, materials }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -148,6 +150,9 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
         if let rgba = try c.decodeIfPresent([Float].self, forKey: .color), rgba.count == 4 {
             color = SIMD4(rgba[0], rgba[1], rgba[2], rgba[3])
         }
+        if let m = try c.decodeIfPresent([String: String].self, forKey: .materials) {
+            for (k, v) in m { if let slot = Int(k) { materials[slot] = v } }
+        }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -160,8 +165,69 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
         try c.encode(content, forKey: .content)
         if !geometry.isEmpty { try c.encode(geometry, forKey: .geometry) }
         if let color { try c.encode([color.x, color.y, color.z, color.w], forKey: .color) }
+        if !materials.isEmpty { try c.encode(Dictionary(uniqueKeysWithValues: materials.map { (String($0.key), $0.value) }), forKey: .materials) }
     }
+
+    /// Material id for a slot: painted, else the type default.
+    public func materialID(slot: Int) -> String { materials[slot] ?? content.defaultMaterialID(slot: slot) }
 
     /// Colour to draw with: painted, else the type default.
     public var displayColor: SIMD4<Float>? { color ?? content.defaultColor }
+}
+
+
+extension EntityContent {
+    /// Names of the material slots a mesh of this content uses, by slot index.
+    public var materialSlotNames: [String] {
+        switch self {
+        case .parametric(let p):
+            switch p {
+            case .wall: ["Innside", "Utside", "Topp og ender", "Glass", "Dørblad", "Karm og sprosser"]
+            case .slab: ["Gulv", "Himling", "Kant"]
+            case .roof: ["Taktekking", "Underside"]
+            case .stair: ["Trinn", "Vanger og opptrinn", "Håndløper"]
+            case .cabinet: ["Skrog", "Fronter", "Benkeplate", "Hvitevarer", "Sokkel", "Håndtak"]
+            case .dimension, .sketch: []
+            }
+        case .box: ["Overflate"]
+        case .group: []
+        default: ["Overflate"]
+        }
+    }
+
+    /// Built-in material for a slot when nothing is painted.
+    public func defaultMaterialID(slot: Int) -> String {
+        switch self {
+        case .parametric(let p):
+            switch p {
+            case .wall(let w):
+                switch slot {
+                case 1: return w.isExterior ? "cladding-dark" : "plaster-white"
+                case 3: return "glass"
+                case 4: return "front-white"
+                case 5: return "front-white"
+                default: return "plaster-white"
+                }
+            case .slab(let s):
+                switch slot {
+                case 1: return "plaster-white"
+                case 2: return s.construction == .concrete ? "concrete" : "plaster-white"
+                default: return "oak-floor"
+                }
+            case .roof: return slot == 0 ? "roof-tiles-dark" : "cladding-wood"
+            case .stair: return slot == 2 ? "paint-anthracite" : "oak"
+            case .cabinet:
+                switch slot {
+                case 1: return "front-white"
+                case 2: return "laminate-grey"
+                case 3: return "black-glass"
+                case 4: return "paint-anthracite"
+                case 5: return "steel"
+                default: return "melamine-white"
+                }
+            case .dimension, .sketch: return "paint-anthracite"
+            }
+        default: return "plaster-white"
+        }
+    }
 }

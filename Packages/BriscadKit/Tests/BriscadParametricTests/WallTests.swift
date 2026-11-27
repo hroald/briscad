@@ -4,6 +4,9 @@ import BriscadParametric
 import Foundation
 import Testing
 
+/// The wall body without glass, door leaves and frames (slots 3–5).
+private func solid(_ m: TriMesh) -> TriMesh { m.filteringSlots { $0 < 3 } }
+
 @Suite struct WallGeneratorTests {
     @Test func straightWallIsABox() {
         let spec = WallSpec(points: [Vec2(0, 0), Vec2(3000, 0)], thickness: 100, height: 2400)
@@ -43,22 +46,25 @@ import Testing
         var spec = WallSpec(points: [Vec2(0, 0), Vec2(3000, 0)], thickness: 100, height: 2400)
         spec.openings = [.door(segment: 0, offset: 1000)]
         let out = WallGenerator.generate(spec)
-        // Box minus the two side faces (8) + two notched faces (6 each) + head and two jambs (6).
-        #expect(out.mesh.triangleCount == 8 + 12 + 6)
-        // A ray through the door opening passes; one through the wall beside it hits.
+        // A ray through the door opening meets only the (closed) door leaf, slot 4; one
+        // through the wall beside it hits the wall face, slot 0.
         let through = Ray(origin: Vec3(1450, -500, 1000), direction: Vec3(0, 1, 0))
-        #expect(out.mesh.intersect(through) == nil)
+        let leafHit = out.mesh.intersect(through)
+        #expect(leafHit.map { out.mesh.slot(ofTriangle: $0.triangle) } == 4)
+        var open = spec
+        open.openings[0].openAngle = 90
+        let swung = WallGenerator.generate(open)
+        #expect(swung.mesh.intersect(through) == nil)
         let blocked = Ray(origin: Vec3(500, -500, 1000), direction: Vec3(0, 1, 0))
-        #expect(out.mesh.intersect(blocked) != nil)
+        #expect(out.mesh.intersect(blocked).map { out.mesh.slot(ofTriangle: $0.triangle) } == 0)
     }
 
     @Test func windowIsAHole() {
         var spec = WallSpec(points: [Vec2(0, 0), Vec2(3000, 0)], thickness: 100, height: 2400)
         spec.openings = [.window(segment: 0, offset: 1000)]
         let out = WallGenerator.generate(spec)
-        #expect(out.mesh.triangleCount == 8 + 16 + 8)
         let through = Ray(origin: Vec3(1600, -500, 1500), direction: Vec3(0, 1, 0))
-        #expect(out.mesh.intersect(through) == nil)
+        #expect(solid(out.mesh).intersect(through) == nil)
         let belowSill = Ray(origin: Vec3(1600, -500, 500), direction: Vec3(0, 1, 0))
         #expect(out.mesh.intersect(belowSill) != nil)
     }
@@ -73,7 +79,7 @@ import Testing
         _ = left
         // Rays: through both doors pass, between them blocked.
         for x in [1450.0, 4450] {
-            #expect(out.mesh.intersect(Ray(origin: Vec3(x, -500, 1000), direction: Vec3(0, 1, 0))) == nil)
+            #expect(solid(out.mesh).intersect(Ray(origin: Vec3(x, -500, 1000), direction: Vec3(0, 1, 0))) == nil)
         }
         #expect(out.mesh.intersect(Ray(origin: Vec3(2500, -500, 1000), direction: Vec3(0, 1, 0))) != nil)
         #expect(out.mesh.intersect(Ray(origin: Vec3(2500, -500, 2300), direction: Vec3(0, 1, 0))) != nil)
@@ -91,18 +97,19 @@ import Testing
             // Centre of the opening is always open, a corner just inside the bounding box is
             // open only for the rectangle.
             let centre = Ray(origin: Vec3(1500, -500, 1300), direction: Vec3(0, 1, 0))
-            #expect(out.mesh.intersect(centre) == nil, "\(shape) centre")
+            #expect(out.mesh.intersect(centre).map { out.mesh.slot(ofTriangle: $0.triangle) } == 3, "\(shape) centre is glass")
             // Top-right corner of the bounding box: open only for the rectangle (the
             // trapezoid's right jamb is 600 high, the others are rounded or pointed there).
             let corner = Ray(origin: Vec3(1980, -500, 1780), direction: Vec3(0, 1, 0))
-            let cornerOpen = out.mesh.intersect(corner) == nil
+            let cornerOpen = solid(out.mesh).intersect(corner) == nil
             #expect(cornerOpen == (shape == .rectangle), "\(shape) corner")
             // Every reveal normal points into the opening: a ray from the centre outwards
             // along the wall must hit a reveal whose normal faces the ray origin.
-            let hit = out.mesh.intersect(Ray(origin: Vec3(1500, 0, 1300), direction: Vec3(1, 0, 0)))
+            let body = solid(out.mesh)
+            let hit = body.intersect(Ray(origin: Vec3(1500, 0, 1300), direction: Vec3(1, 0, 0)))
             #expect(hit != nil)
             if let hit {
-                let n = out.mesh.normals[Int(out.mesh.indices[hit.triangle * 3])]
+                let n = body.normals[Int(body.indices[hit.triangle * 3])]
                 #expect(n.x < 0, "\(shape) reveal faces inward")
             }
         }
@@ -124,7 +131,7 @@ import Testing
         spec.openings = [WallOpening(kind: .window, segment: 0, offset: 2000, width: 3000, height: 2400, sill: 100,
                                      shape: .gable(leftHeight: 1500, rightHeight: 1500, peak: 0.5))]
         let withWindow = WallGenerator.generate(spec)
-        #expect(withWindow.mesh.intersect(Ray(origin: Vec3(3500, -500, 2300), direction: Vec3(0, 1, 0))) == nil)
+        #expect(withWindow.mesh.intersect(Ray(origin: Vec3(3500, -500, 2300), direction: Vec3(0, 1, 0))).map { withWindow.mesh.slot(ofTriangle: $0.triangle) } == 3)
         #expect(withWindow.mesh.intersect(Ray(origin: Vec3(2100, -500, 2300), direction: Vec3(0, 1, 0))) != nil)
     }
 
@@ -214,7 +221,7 @@ import Testing
             WallOpening(kind: .window, segment: 3, offset: 6273 - c, width: 1630, height: 2300, sill: 0),
         ]
         let out = WallGenerator.generate(spec)
-        let mesh = out.mesh
+        let mesh = solid(out.mesh)
         var covered = 0
         for (_, pts) in out.openingOutlines {
             // Opening polygon in (along, z) of its own plane; test every triangle centroid near that plane.

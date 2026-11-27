@@ -12,6 +12,7 @@ public enum Change: Sendable, Equatable {
     case setGeometry(EntityID, old: SketchMesh, new: SketchMesh)
     case setSettings(old: ModelSettings, new: ModelSettings)
     case setColor(EntityID, old: SIMD4<Float>?, new: SIMD4<Float>?)
+    case setMaterial(EntityID, slot: Int, old: String?, new: String?)
     case setAsset(name: String, old: Data?, new: Data?)
 
     public var inverse: Change {
@@ -24,6 +25,7 @@ public enum Change: Sendable, Equatable {
         case .setGeometry(let id, let o, let n): .setGeometry(id, old: n, new: o)
         case .setSettings(let o, let n): .setSettings(old: n, new: o)
         case .setColor(let id, let o, let n): .setColor(id, old: n, new: o)
+        case .setMaterial(let id, let slot, let o, let n): .setMaterial(id, slot: slot, old: n, new: o)
         case .setAsset(let name, let o, let n): .setAsset(name: name, old: n, new: o)
         }
     }
@@ -48,6 +50,8 @@ public enum Change: Sendable, Equatable {
             model.settings = n
         case .setColor(let id, _, let n):
             model.update(id) { $0.color = n }
+        case .setMaterial(let id, let slot, _, let n):
+            model.update(id) { $0.materials[slot] = n }
         case .setAsset(let name, _, let n):
             model.assets[name] = n
         }
@@ -141,6 +145,11 @@ public struct TransactionBuilder: ~Copyable {
     public mutating func setColor(_ id: EntityID, _ new: SIMD4<Float>?) {
         guard let e = model[id], e.color != new else { return }
         record(.setColor(id, old: e.color, new: new))
+    }
+
+    public mutating func setMaterial(_ id: EntityID, slot: Int, _ new: String?) {
+        guard let e = model[id], e.materials[slot] != new else { return }
+        record(.setMaterial(id, slot: slot, old: e.materials[slot], new: new))
     }
 
     public mutating func setSettings(_ new: ModelSettings) {

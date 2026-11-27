@@ -20,6 +20,9 @@ struct ViewportView: NSViewRepresentable {
     var frameAllRequest: Int
     var planViewRequest: Int
     var clipZ: Double?
+    var textures = true
+    var showGlass = true
+    var showDoors = true
 
     func makeCoordinator() -> Coordinator { Coordinator(env: env, editor: editor) }
 
@@ -52,6 +55,9 @@ struct ViewportView: NSViewRepresentable {
             }
         }
         renderer.clipZ = clipZ
+        renderer.style.textures = textures
+        renderer.style.showGlass = showGlass
+        renderer.style.showDoors = showDoors
         renderer.camera.isPerspective = isPerspective
         renderer.prepare(model: model, generation: generation)
         let bounds = model.bounds

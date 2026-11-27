@@ -18,6 +18,12 @@ public struct RenderStyle: Sendable, Equatable {
     public var gridExtent: Double = 20_000
     public var gridMinor: Double = 500
     public var gridMajor: Double = 5_000
+    /// Draw material textures (else flat material colours).
+    public var textures = true
+    /// Show glass panes in windows.
+    public var showGlass = true
+    /// Show door leaves.
+    public var showDoors = true
 
     public init() {}
 }

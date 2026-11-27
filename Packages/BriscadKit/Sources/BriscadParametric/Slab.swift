@@ -34,7 +34,9 @@ public enum SlabGenerator {
     public static func mesh(_ spec: SlabSpec) -> TriMesh {
         guard spec.isValid else { return TriMesh() }
         let plane = Plane(origin: Vec3(0, 0, spec.topZ - spec.thickness), normal: .unitZ)
-        return TriMesh.extrude(spec.polygon, on: plane, height: spec.thickness)
+        var m = TriMesh.extrude(spec.polygon, on: plane, height: spec.thickness)
+        m.assignSlotsByNormal(up: 0, down: 1, side: 2)   // floor, ceiling, edge
+        return m
     }
 
     public static func snapPoints(_ spec: SlabSpec) -> [Vec3] {

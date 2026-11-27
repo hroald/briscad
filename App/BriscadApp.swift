@@ -42,6 +42,12 @@ struct BriscadApp: App {
                     .keyboardShortcut("i", modifiers: [.command])
                 Button("Romnavn og areal") { focusedEnvironment.map { $0.showRoomLabels.toggle() } }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
+                Button("Teksturer") { focusedEnvironment.map { $0.showTextures.toggle() } }
+                    .keyboardShortcut("t", modifiers: [.command, .shift])
+                Button("Glass i vinduer") { focusedEnvironment.map { $0.showGlass.toggle() } }
+                    .keyboardShortcut("g", modifiers: [.command, .shift])
+                Button("Dørblad") { focusedEnvironment.map { $0.showDoors.toggle() } }
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
                 Menu("Verktøy") {
                     ForEach(ToolID.allCases) { tool in
                         Button(tool.title) { focusedEnvironment?.setTool(tool) }
