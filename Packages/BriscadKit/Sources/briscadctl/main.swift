@@ -176,12 +176,12 @@ func houseModel() -> Model {
     wall("Nisjevegg vask/tek", [Vec2(1200, inT + o), Vec2(1200, inT - 925)], h: h1, z: L1)
     // Stair east wall (X 9800–9900, Y 250–1350) and the shower nook south wall (Y 1250–1350).
     wall("Trappevegg øst 1. etg", [Vec2(9850, inT + o), Vec2(9850, 6700 - o)], h: h1, z: L1)
-    wall("Nisjevegg dusj", [Vec2(9850 - o, 6700), Vec2(10850 + o, 6700)], h: h1, z: L1)
-    // Bath west wall (X 10800–10900) from the corridor wall to the north wall: bath door
-    // (Y 2201–3101) and a sliding door into the shower nook.
-    wall("Badvegg 1. etg", [Vec2(10850, 4000 - o), Vec2(10850, inT + o)], h: h1, z: L1, openings: [
+    wall("Nisjevegg dusj", [Vec2(9850 - o, 6700), Vec2(10850 + o, 6700)], h: h1, z: L1)   // the niche's south side
+    // Bath west wall (X 10800–10900) from the corridor wall up to the shower niche, with the
+    // bath door (Y 2201–3101). The niche (X 9900–10800, Y 250–1250) is open to the bath; the
+    // drawing's dashed line there is a shower screen, not a wall.
+    wall("Badvegg 1. etg", [Vec2(10850, 4000 - o), Vec2(10850, 6700 + o)], h: h1, z: L1, openings: [
         .door(segment: 0, offset: 899 + o, width: 900),
-        .door(segment: 0, offset: 2800 + o, width: 800),
     ])
 
     // ---- 2. etasje (wall height 2300, slab 150 above) ----
@@ -383,7 +383,6 @@ func houseModel() -> Model {
             RoomAnnotation(anchor: Vec2(5000, 4700), z: L1, name: "Gang", usage: .gang),
             RoomAnnotation(anchor: Vec2(3500, 6500), z: L1, name: "Vask / teknisk", usage: .vaskerom),
             RoomAnnotation(anchor: Vec2(12200, 6000), z: L1, name: "Bad", usage: .bad),
-            RoomAnnotation(anchor: Vec2(10350, 7250), z: L1, name: "Dusj", usage: .bad),
             RoomAnnotation(anchor: Vec2(4000, 4000), z: L2, name: "Kjøkken / stue", usage: .kjokken),
             RoomAnnotation(anchor: Vec2(11700, 6000), z: L2, name: "Sov", usage: .soverom, beds: 2),
             RoomAnnotation(anchor: Vec2(10800, 2000), z: L2, name: "Bad", usage: .bad),
