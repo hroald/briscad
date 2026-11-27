@@ -74,34 +74,86 @@ private struct OutlineList: View {
         var id: EntityID { entity.id }
     }
 
-    private var rows: [Row] {
-        var out: [Row] = []
-        func visit(_ id: EntityID, depth: Int) {
-            for e in env.model.children(of: id) {
-                out.append(Row(entity: e, depth: depth))
-                visit(e.id, depth: depth + 1)
-            }
+    private struct LevelGroup: Identifiable {
+        let id: String
+        let title: String
+        let rows: [Row]
+    }
+
+    /// Top-level objects grouped by the floor their base sits on, children nested below
+    /// them; within a floor walls come first, then floors, stairs, cabinets, the rest.
+    private var groups: [LevelGroup] {
+        let levels = env.model.settings.sortedLevels
+        func kindOrder(_ e: Entity) -> Int {
+            if e.content.wall != nil { return 0 }
+            if e.content.slab != nil { return 1 }
+            if e.content.roof != nil { return 2 }
+            if e.content.stair != nil { return 3 }
+            if e.content.cabinet != nil || e.content.isGroup { return 4 }
+            if e.content.sketch != nil || e.content.dimension != nil || e.content.image != nil { return 6 }
+            return 5
         }
-        visit(env.model.rootID, depth: 0)
+        var byLevel: [UUID?: [Entity]] = [:]
+        for e in env.model.children(of: env.model.rootID) {
+            let b = env.model.worldBounds(of: e.id)
+            let z = b.isEmpty ? env.model.worldTransform(of: e.id).translation.z : b.min.z
+            let level = levels.last { $0.elevation <= z + 50 }
+            byLevel[level?.id, default: []].append(e)
+        }
+        func rows(for entities: [Entity]) -> [Row] {
+            var out: [Row] = []
+            func visit(_ e: Entity, depth: Int) {
+                out.append(Row(entity: e, depth: depth))
+                for c in env.model.children(of: e.id) { visit(c, depth: depth + 1) }
+            }
+            for e in entities.sorted(by: { (kindOrder($0), $0.name) < (kindOrder($1), $1.name) }) { visit(e, depth: 0) }
+            return out
+        }
+        var out: [LevelGroup] = []
+        if let below = byLevel[nil], !below.isEmpty {
+            out.append(LevelGroup(id: "below", title: "Under 1. etasje", rows: rows(for: below)))
+        }
+        for level in levels {
+            guard let entities = byLevel[level.id], !entities.isEmpty else { continue }
+            out.append(LevelGroup(id: level.id.uuidString, title: level.name, rows: rows(for: entities)))
+        }
+        if levels.isEmpty, let all = byLevel[nil] {
+            return [LevelGroup(id: "all", title: "Objekter", rows: rows(for: all))]
+        }
         return out
     }
+
+    private var rows: [Row] { groups.flatMap(\.rows) }
 
     var body: some View {
         let binding = Binding<Set<EntityID>>(
             get: { env.selection.entities },
             set: { ids in env.selection = Set(ids.map { SelectionItem.entity($0) }) }
         )
-        List(rows, selection: binding) { row in
-            HStack(spacing: 6) {
-                Image(systemName: row.entity.content.isGroup ? "folder" : (row.entity.content.wall != nil ? "rectangle.split.3x1" : (row.entity.content.stair != nil ? "stairs" : (row.entity.content.slab != nil ? "square.stack" : (row.entity.content.roof != nil ? "house" : (row.entity.content.cabinet != nil ? "cabinet" : (row.entity.content.dimension != nil ? "ruler" : (row.entity.content.image != nil ? "photo" : (row.entity.content.sketch != nil ? "pencil.and.ruler" : "cube")))))))))
-                    .foregroundStyle(.secondary)
-                Text(row.entity.name)
-                if !row.entity.geometry.isEmpty {
-                    Text("\(row.entity.geometry.faces.count) flater")
-                        .font(.caption).foregroundStyle(.tertiary)
+        List(selection: binding) {
+            ForEach(groups) { group in
+                Section {
+                    ForEach(group.rows) { row in
+                        HStack(spacing: 6) {
+                            Image(systemName: row.entity.content.isGroup ? "folder" : (row.entity.content.wall != nil ? "rectangle.split.3x1" : (row.entity.content.stair != nil ? "stairs" : (row.entity.content.slab != nil ? "square.stack" : (row.entity.content.roof != nil ? "house" : (row.entity.content.cabinet != nil ? "cabinet" : (row.entity.content.dimension != nil ? "ruler" : (row.entity.content.image != nil ? "photo" : (row.entity.content.sketch != nil ? "pencil.and.ruler" : "cube")))))))))
+                                .foregroundStyle(.secondary)
+                            Text(row.entity.name)
+                            if !row.entity.geometry.isEmpty {
+                                Text("\(row.entity.geometry.faces.count) flater")
+                                    .font(.caption).foregroundStyle(.tertiary)
+                            }
+                        }
+                        .padding(.leading, CGFloat(row.depth) * 14)
+                        .tag(row.entity.id)
+                    }
+                } header: {
+                    HStack {
+                        Text(group.title)
+                        Spacer()
+                        Text("\(group.rows.filter { $0.depth == 0 }.count)").foregroundStyle(.tertiary)
+                    }
                 }
             }
-            .padding(.leading, CGFloat(row.depth) * 14)
         }
         .listStyle(.sidebar)
         .overlay {
