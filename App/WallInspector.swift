@@ -222,6 +222,7 @@ struct RoomLabelsOverlay: View {
                                 .padding(.horizontal, 4).padding(.vertical, 1)
                                 .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 3))
                                 .position(x: p.x, y: geo.size.height - p.y - 10)
+                                .allowsHitTesting(false)
                         }
                     }
                 }
@@ -236,28 +237,7 @@ struct RoomLabelsOverlay: View {
                             .padding(.horizontal, 4).padding(.vertical, 1)
                             .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 3))
                             .position(x: p.x, y: geo.size.height - p.y - 8)
-                    }
-                }
-            }
-            // Rule failures pinned where they apply.
-            if env.showBadges {
-                let fails = Dictionary(grouping: results.filter { $0.status == .fail && $0.anchor != nil && !$0.subjectID.hasPrefix("room-") }, by: \.subjectID)
-                ForEach(Array(fails.keys.sorted()), id: \.self) { key in
-                    if let list = fails[key], let anchor = list.first?.anchor,
-                       env.clipZ.map({ anchor.z - 1500 < $0 }) ?? true, let p = env.project(anchor) {
-                        let worst = list.map(\.rule.severity).max() ?? .anbefaling
-                        let focused = list.contains { $0.id == env.focusedResultID }
-                        HStack(spacing: 3) {
-                            Image(systemName: worst == .anbefaling ? "info.circle.fill" : "exclamationmark.triangle.fill")
-                            if list.count > 1 || focused { Text(focused ? list.first { $0.id == env.focusedResultID }!.rule.title : "\(list.count)") }
-                        }
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 5).padding(.vertical, 2)
-                        .background(worst == .anbefaling ? Color.blue : (worst == .krav ? Color.red : Color.orange), in: Capsule())
-                        .scaleEffect(focused ? 1.3 : 1)
-                        .help(list.map { "\($0.rule.source): \($0.message)" }.joined(separator: "\n"))
-                        .position(x: p.x, y: geo.size.height - p.y)
+                            .allowsHitTesting(false)
                     }
                 }
             }
@@ -277,10 +257,87 @@ struct RoomLabelsOverlay: View {
                     .padding(.horizontal, 6).padding(.vertical, 3)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 5))
                     .position(x: p.x, y: geo.size.height - p.y)
+                    .allowsHitTesting(false)
                 }
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// Rule badges over the viewport. Each badge is offset from the top-left corner rather than
+/// positioned in a full-size container, so the layer only covers the badges themselves and
+/// scrolling, zooming and clicks elsewhere still reach the 3D view.
+struct RuleBadgeLayer: View {
+    let env: ToolEnvironment
+    let results: [RuleResult]
+
+    var body: some View {
+        if env.showBadges {
+            let fails = Dictionary(grouping: results.filter { $0.status == .fail && $0.anchor != nil && !$0.subjectID.hasPrefix("room-") }, by: \.subjectID)
+            let height = env.viewportSize.y
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(fails.keys.sorted()), id: \.self) { key in
+                    if let list = fails[key], let anchor = list.first?.anchor,
+                       env.clipZ.map({ anchor.z - 1500 < $0 }) ?? true, let p = env.project(anchor) {
+                        // Offset (not position): the layout frame stays a badge-sized box in the corner.
+                        RuleBadge(env: env, results: list)
+                            .fixedSize()
+                            .frame(width: 44, height: 20)
+                            .offset(x: p.x - 22, y: height - p.y - 10)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A badge for one object's rule failures: colour by the worst severity, a count, and a
+/// popover with every finding when clicked.
+struct RuleBadge: View {
+    let env: ToolEnvironment
+    let results: [RuleResult]
+    @State private var open = false
+
+    var body: some View {
+        let worst = results.map(\.rule.severity).max() ?? .anbefaling
+        let focused = results.contains { $0.id == env.focusedResultID }
+        Button { open.toggle(); env.focusedResultID = results.first?.id } label: {
+            HStack(spacing: 3) {
+                Image(systemName: worst == .anbefaling ? "info.circle.fill" : "exclamationmark.triangle.fill")
+                if results.count > 1 { Text("\(results.count)") }
+            }
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .background(worst == .anbefaling ? Color.blue : (worst == .krav ? Color.red : Color.orange), in: Capsule())
+            .scaleEffect(focused ? 1.3 : 1)
+        }
+        .buttonStyle(.plain)
+        .help(results.map(\.rule.title).joined(separator: "\n"))
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(results.first?.subjectName ?? "").font(.headline)
+                ForEach(results) { r in
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(r.rule.severity.title)
+                                .font(.caption2.weight(.semibold)).foregroundStyle(.white)
+                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(r.rule.severity == .anbefaling ? Color.blue : (r.rule.severity == .krav ? Color.red : Color.orange), in: Capsule())
+                            Text(r.rule.title).font(.callout.weight(.medium))
+                        }
+                        Text(r.message).font(.callout).fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            Text(r.rule.source).font(.caption).foregroundStyle(.secondary)
+                            if let ref = r.rule.reference, let url = URL(string: ref) { Link("DiBK", destination: url).font(.caption) }
+                        }
+                    }
+                }
+            }
+            .padding(14)
+            .frame(width: 360)
+        }
     }
 }
 

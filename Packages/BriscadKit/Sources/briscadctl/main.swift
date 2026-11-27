@@ -284,10 +284,11 @@ func houseModel() -> Model {
                                                                               fallHeight: z - L1)))))
     }
     // The well's south edge east of the arriving flight, and the open core between the flights.
-    rail("Rekkverk trappeåpning sør", from: Vec2(7950, 6060), to: Vec2(9800, 6060), z: L2)
-    rail("Rekkverk kjerne vest", from: Vec2(7970, 6100), to: Vec2(7970, 6750), z: L2)
-    rail("Rekkverk kjerne nord", from: Vec2(7950, 6730), to: Vec2(8800, 6730), z: L2)
-    rail("Rekkverk kjerne øst", from: Vec2(8780, 6100), to: Vec2(8780, 6750), z: L2)
+    // One run: along the well's south edge from the east wall, round the open core between
+    // the flights (west, north, east side) and back to the south edge, so corners share posts.
+    b.insert(Entity(name: "Rekkverk trappeåpning", content: .parametric(.railing(RailingSpec(
+        path: [Vec2(9770, 6080), Vec2(7970, 6080), Vec2(7970, 6730), Vec2(8780, 6730), Vec2(8780, 6115)],
+        baseZ: L2, height: 1000, infill: .balusters, location: .gallery, fallHeight: L2 - L1)))))
     rail("Rekkverk opent nord", from: Vec2(250, 6100), to: Vec2(6790, 6100), z: L3)
     rail("Rekkverk opent øst", from: Vec2(6750, 6100), to: Vec2(6750, 1800), z: L3)
     rail("Rekkverk opent sør", from: Vec2(250, 1760), to: Vec2(6790, 1760), z: L3)

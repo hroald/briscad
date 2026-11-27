@@ -69,6 +69,8 @@ public struct RuleResult: Sendable, Equatable, Identifiable {
     public var message: String
     /// World point to pin a badge on in the viewport.
     public var anchor: SIMD3<Double>? = nil
+    /// Floor level the subject stands on (world z), for jumping to the right storey.
+    public var floorZ: Double? = nil
 
     public var isProblem: Bool { status == .fail }
 }
@@ -99,7 +101,7 @@ public enum RuleEngine {
                     status = .error
                     message = "Ugyldig regeluttrykk"
                 }
-                out.append(RuleResult(rule: rule, subjectID: subject.id, subjectName: subject.name, status: status, message: message, anchor: subject.anchor))
+                out.append(RuleResult(rule: rule, subjectID: subject.id, subjectName: subject.name, status: status, message: message, anchor: subject.anchor, floorZ: subject.floorZ))
             }
         }
         return out.sorted { a, b in
@@ -147,8 +149,10 @@ public struct RuleSubject: Sendable, Equatable {
     public var name: String
     public var facts: Facts
     public var anchor: SIMD3<Double>?
+    public var floorZ: Double?
 
-    public init(kind: Rule.Subject, id: String, name: String, facts: Facts, anchor: SIMD3<Double>? = nil) {
+    public init(kind: Rule.Subject, id: String, name: String, facts: Facts, anchor: SIMD3<Double>? = nil, floorZ: Double? = nil) {
+        self.floorZ = floorZ
         self.kind = kind
         self.id = id
         self.name = name

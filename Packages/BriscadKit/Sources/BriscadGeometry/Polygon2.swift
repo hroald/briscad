@@ -123,4 +123,29 @@ public struct Polygon2: Sendable, Equatable, Codable {
     public func triangulate() -> (vertices: [Vec2], triangles: [(Int, Int, Int)]) {
         EarClipper.triangulate(self.normalized())
     }
+
+    /// The part of `subject` inside this polygon, which must be convex (Sutherland–Hodgman).
+    /// Works on the outer rings only.
+    public func clip(_ subject: [Vec2]) -> [Vec2] {
+        var ring = Polygon2.signedArea(outer) < 0 ? Array(outer.reversed()) : outer
+        if ring.count > 1, ring.first!.isApproximately(ring.last!) { ring.removeLast() }
+        var out = subject
+        for i in 0..<ring.count {
+            guard !out.isEmpty else { break }
+            let a = ring[i], e = ring[(i + 1) % ring.count] - a
+            func inside(_ p: Vec2) -> Bool { e.cross(p - a) >= -1e-9 }
+            let input = out
+            out = []
+            for j in 0..<input.count {
+                let p = input[j], q = input[(j + 1) % input.count]
+                if inside(p) { out.append(p) }
+                if inside(p) != inside(q) {
+                    let d = q - p
+                    let denom = e.cross(d)
+                    if abs(denom) > 1e-12 { out.append(p + d * (e.cross(a - p) / denom)) }
+                }
+            }
+        }
+        return out
+    }
 }

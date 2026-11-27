@@ -34,6 +34,7 @@ struct ContentView: View {
                 env.interiorView = false
             }
         }
+        if let v = environment["BRISCAD_INTERIOR"] { env.interiorView = v != "0" }   // wins over the camera hook
         if let v = environment["BRISCAD_LEVEL"], let i = Int(v) {
             let levels = document.document.model.settings.sortedLevels
             if levels.indices.contains(i) { env.activeLevelID = levels[i].id }
@@ -70,6 +71,7 @@ struct ContentView: View {
                     showDoors: env.showDoors
                 )
                 .overlay { RoomLabelsOverlay(env: env, rooms: analysis.rooms, results: analysis.results) }
+                .overlay(alignment: .topLeading) { RuleBadgeLayer(env: env, results: analysis.results) }
                 .frame(minWidth: 480, minHeight: 360)
                 StatusBar(env: env, editor: editor)
                 }

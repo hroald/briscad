@@ -15,7 +15,23 @@ public enum FloorFinish {
     public static func entity(for model: Model, at point: Vec2, z: Double, material: Material) -> Entity? {
         guard let room = model.detectRooms().first(where: { abs($0.z - z) <= 50 && $0.polygon.contains(point) }) else { return nil }
         let name = model.settings.annotation(for: room.polygon, z: room.z)?.name ?? "Rom \(room.id + 1)"
-        var spec = SlabSpec(outline: room.polygon.outer, holes: room.polygon.holes, thickness: thickness, topZ: room.z + thickness, construction: .finish)
+        // Openings in the floor under the room (stair wells, voids) are left open: the part of
+        // each slab hole inside the room becomes a hole in the finish, pulled in a hair so it
+        // never touches the room outline.
+        var holes = room.polygon.holes
+        for e in model.allEntities {
+            guard let s = e.content.slab, s.construction != .finish, s.construction != .worktop else { continue }
+            let t = model.worldTransform(of: e.id)
+            guard abs(t.apply(toPoint: Vec3(0, 0, s.topZ)).z - room.z) <= 50 else { continue }
+            for hole in s.holes {
+                let world = hole.map { t.apply(toPoint: Vec3($0.x, $0.y, s.topZ)).xy }
+                let inside = Polygon2(outer: world).clip(room.polygon.outer)
+                guard inside.count >= 3, abs(Polygon2.signedArea(inside)) > 10_000 else { continue }
+                let c = inside.reduce(Vec2.zero, +) / Double(inside.count)
+                holes.append(inside.map { p in let d = c - p; return d.length > 2 ? p + d.normalized * 1 : p })
+            }
+        }
+        var spec = SlabSpec(outline: room.polygon.outer, holes: holes, thickness: thickness, topZ: room.z + thickness, construction: .finish)
         spec.finishName = material.name
         var e = Entity(name: entityName(name), content: .parametric(.slab(spec)))
         e.materials = [0: material.id, 1: material.id, 2: material.id]

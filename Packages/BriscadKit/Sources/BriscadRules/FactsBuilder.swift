@@ -139,7 +139,7 @@ public enum FactsBuilder {
                 "required_extract_forced": .number(usage == .kjokken ? 108 : requiredExtract(usage)),
             ]
             let centre = room.polygon.outer.reduce(Vec2.zero, +) / Double(max(1, room.polygon.outer.count))
-            subjects.append(RuleSubject(kind: .room, id: "room-\(room.id)", name: name, facts: facts, anchor: Vec3(centre.x, centre.y, room.z + 1200)))
+            subjects.append(RuleSubject(kind: .room, id: "room-\(room.id)", name: name, facts: facts, anchor: Vec3(centre.x, centre.y, room.z + 1200), floorZ: room.z))
         }
 
         for (i, o) in openings.enumerated() {
@@ -161,7 +161,7 @@ public enum FactsBuilder {
             ]
             let mid = (o.sideA + o.sideB) * 0.5
             subjects.append(RuleSubject(kind: .opening, id: "opening-\(i)-\(spec.id.uuidString.prefix(4))", name: name, facts: facts,
-                                        anchor: Vec3(mid.x, mid.y, o.z + spec.sill + spec.height + 150)))
+                                        anchor: Vec3(mid.x, mid.y, o.z + spec.sill + spec.height + 150), floorZ: o.z))
         }
 
         for e in model.allEntities {
@@ -202,7 +202,7 @@ public enum FactsBuilder {
                 "handrail_right": .bool(stair.handrailRight),
                 "handrail_height": .number(stair.handrailHeight),
                 "tilgjengelig_boenhet": .bool(settings.compliance.tilgjengeligBoenhet),
-            ], anchor: first))
+            ], anchor: first, floorZ: world.apply(toPoint: Vec3(0, 0, stair.baseZ)).z))
         }
 
         subjects += railingSubjects(model)
@@ -230,7 +230,7 @@ public enum FactsBuilder {
                 "largest_opening": .number(r.largestOpening),
                 "climbable": .bool(r.isClimbable),
                 "length": .number(r.length),
-            ], anchor: anchor)
+            ], anchor: anchor, floorZ: model.worldTransform(of: e.id).apply(toPoint: Vec3(0, 0, r.baseZ)).z)
         }
     }
 
@@ -285,7 +285,7 @@ public enum FactsBuilder {
                 "has_downdraft": .bool(s.kind == .hobBase),
                 "clearance_above": .number(above),
                 "tilgjengelig_boenhet": .bool(tilgjengelig),
-            ], anchor: c.point(s.width / 2, -100, s.baseZ + s.carcassBottom + s.height + 300)))
+            ], anchor: c.point(s.width / 2, -100, s.baseZ + s.carcassBottom + s.height + 300), floorZ: c.point(0, 0, s.baseZ).z))
         }
         // Working triangle per level.
         var levels: [Double: [Placed]] = [:]
@@ -302,7 +302,7 @@ public enum FactsBuilder {
                 "triangle": .number(legs.reduce(0, +)),
                 "shortest_leg": .number(legs.min()!),
                 "longest_leg": .number(legs.max()!),
-            ], anchor: Vec3((sink.x + hob.x + fridge.x) / 3, (sink.y + hob.y + fridge.y) / 3, z + 1800)))
+            ], anchor: Vec3((sink.x + hob.x + fridge.x) / 3, (sink.y + hob.y + fridge.y) / 3, z + 1800), floorZ: z))
         }
         return out
     }

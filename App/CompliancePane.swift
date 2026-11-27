@@ -60,7 +60,11 @@ struct CompliancePane: View {
         env.focusedResultID = r.id
         env.showBadges = true
         guard let anchor = r.anchor else { return }
-        if let level = env.model.settings.level(at: anchor.z - 1300) { env.activeLevelID = level.id }
+        // The storey the object stands on (not where its badge floats).
+        let floor = r.floorZ ?? (anchor.z - 1300)
+        let levels = env.model.settings.sortedLevels
+        if let level = levels.last(where: { $0.elevation <= floor + 50 }) ?? levels.first { env.activeLevelID = level.id }
+        env.interiorView = true
         var cam = env.camera
         cam.target = anchor - Vec3(0, 0, 1000)
         cam.distance = min(cam.distance, 9000)
