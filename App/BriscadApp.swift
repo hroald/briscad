@@ -19,6 +19,34 @@ struct BriscadApp: App {
         }
         .defaultSize(width: 1280, height: 800)
         .commands {
+            CommandGroup(after: .pasteboard) {
+                Button("Slett") { focusedEnvironment.map { SelectTool.deleteSelection($0) } }
+                    .keyboardShortcut(.delete, modifiers: [])
+                    .disabled(focusedEnvironment?.selection.isEmpty ?? true)
+                Button("Velg alt") {
+                    guard let env = focusedEnvironment else { return }
+                    env.selection = Set(env.model.children(of: env.context).map { .entity($0.id) })
+                }
+                .keyboardShortcut("a", modifiers: [.command])
+                .disabled(focusedEnvironment == nil)
+                Button("Velg ingen") { focusedEnvironment?.selection.removeAll() }
+                    .keyboardShortcut("a", modifiers: [.command, .shift])
+            }
+            CommandMenu("Vis") {
+                Button("Innvendig / utvendig") { focusedEnvironment.map { $0.interiorView.toggle() } }
+                    .keyboardShortcut("i", modifiers: [.command])
+                Menu("Verktøy") {
+                    ForEach(ToolID.allCases) { tool in
+                        Button(tool.title) { focusedEnvironment?.setTool(tool) }
+                    }
+                }
+                Divider()
+                Menu("Etasje") {
+                    ForEach(focusedEnvironment?.model.settings.sortedLevels ?? []) { level in
+                        Button(level.name) { focusedEnvironment?.activeLevelID = level.id }
+                    }
+                }
+            }
             CommandGroup(after: .saveItem) {
                 Button("Importer underlag (bilde eller PDF)…") { importUnderlay() }
                     .keyboardShortcut("i", modifiers: [.command, .shift])
@@ -27,6 +55,7 @@ struct BriscadApp: App {
                     Button("Plantegninger (PDF)…") { exportPlans() }
                         .keyboardShortcut("e", modifiers: [.command, .shift])
                     Button("Plantegninger (DXF)…") { exportDXF() }
+                    Button("Fasader (PDF)…") { exportFacades() }
                     Divider()
                     Button("Kontroll mot TEK17 (PDF)…") { exportReport() }
                     Button("Kappliste og mengder (PDF)…") { exportCutList() }
@@ -78,6 +107,15 @@ struct BriscadApp: App {
             let mmPerPixel = 25.4 / dpi * 100
             UnderlayImport.add(imageData: data, name: url.deletingPathExtension().lastPathComponent, pixelWidth: pixelSize.0, pixelHeight: pixelSize.1,
                                millimetresPerPixel: mmPerPixel, to: env)
+        }
+    }
+
+    private func exportFacades() {
+        guard let doc = focusedDocument else { return }
+        save(name: "fasader.pdf", type: .pdf) { url, name in
+            var options = ElevationDrawing.Options()
+            options.projectName = name
+            try? PDFExporter.write(ElevationDrawing.facades(for: doc.document.model, options: options), to: url)
         }
     }
 

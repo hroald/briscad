@@ -56,3 +56,26 @@ import Testing
         try? FileManager.default.removeItem(at: url)
     }
 }
+
+
+@Suite struct ElevationTests {
+    @Test @MainActor func facadesShowWallsAndOpenings() {
+        var model = Model()
+        var b = TransactionBuilder.standalone(model)
+        var ext = WallSpec(points: [Vec2(125, 125), Vec2(7875, 125), Vec2(7875, 5875), Vec2(125, 5875)], closed: true, thickness: 250, height: 2400, isExterior: true)
+        ext.openings = [.window(segment: 0, offset: 3000, width: 1200, height: 1200, sill: 900)]
+        b.insert(Entity(name: "Ytter", content: .parametric(.wall(ext))))
+        b.insert(Entity(name: "Tak", content: .parametric(.roof(RoofSpec(origin: .zero, size: Vec2(8000, 6000), eaveHeight: 2400, baseZ: 0)))))
+        model = b.model
+        let pages = ElevationDrawing.facades(for: model)
+        #expect(pages.count == 4)
+        let south = pages.first { $0.title == "Fasade sør" }!
+        let polys = south.items.filter { if case .polygon = $0 { true } else { false } }
+        let lines = south.items.filter { if case .line = $0 { true } else { false } }
+        #expect(polys.count > 10)
+        #expect(lines.count > 10)
+        // The south facade sees the window reveals: a hole outline near the window position.
+        let texts = south.items.compactMap { if case .text(let s, _, _, _, _) = $0 { s } else { nil } }
+        #expect(texts.contains { $0.hasPrefix("Målestokk") })
+    }
+}

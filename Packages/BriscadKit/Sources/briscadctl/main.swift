@@ -16,6 +16,8 @@ import Foundation
 ///   briscadctl rooms <path.briscad>    print rooms per level and rule results
 ///   briscadctl plan <path.briscad> <out.pdf>   export floor plans, one page per level
 ///   briscadctl dxf <path.briscad> <out-prefix>  export floor plans as DXF (model mm), one file per level
+///   briscadctl facades <path.briscad> <out.pdf> four facades
+///   briscadctl section <path.briscad> <out.pdf> <north|south|east|west> <distance-mm>
 ///   briscadctl report <path.briscad> <out.pdf>  TEK17 compliance report
 ///   briscadctl cutlist <path.briscad> <out.pdf> cut list with nesting
 let args = CommandLine.arguments.dropFirst()
@@ -328,6 +330,25 @@ case "dxf":
         try DXFExporter.write(page, to: url, scale: 100)
         print("wrote \(url.path)")
     }
+case "facades":
+    guard let path, let out = args.dropFirst(2).first else { print("usage: briscadctl facades <in.briscad> <out.pdf>"); exit(2) }
+    let model = try ModelFile.read(FileWrapper(url: path))
+    var options = ElevationDrawing.Options()
+    options.projectName = path.deletingPathExtension().lastPathComponent
+    let pages = ElevationDrawing.facades(for: model, options: options)
+    try PDFExporter.write(pages, to: URL(fileURLWithPath: out))
+    print("wrote \(out) (\(pages.count) sider)")
+case "section":
+    let rest = Array(args.dropFirst(2))
+    guard let path, rest.count >= 3, let dir = ElevationDrawing.Direction(rawValue: rest[1]), let dist = Double(rest[2]) else {
+        print("usage: briscadctl section <in.briscad> <out.pdf> <north|south|east|west> <distance-mm>"); exit(2)
+    }
+    let model = try ModelFile.read(FileWrapper(url: path))
+    var options = ElevationDrawing.Options()
+    options.projectName = path.deletingPathExtension().lastPathComponent
+    let page = ElevationDrawing.section(for: model, direction: dir, at: dist, title: "Snitt (\(dir.title.lowercased()), \(Int(dist)) mm)", options: options)
+    try PDFExporter.write([page], to: URL(fileURLWithPath: rest[0]))
+    print("wrote \(rest[0])")
 case "report":
     guard let path, let out = args.dropFirst(2).first else { print("usage: briscadctl report <in.briscad> <out.pdf>"); exit(2) }
     let model = try ModelFile.read(FileWrapper(url: path))

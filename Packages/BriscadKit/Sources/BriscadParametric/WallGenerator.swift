@@ -16,16 +16,19 @@ public enum WallGenerator {
         public var snapPoints: [Vec3]
         /// 2D segments of the wall faces and end caps, for room detection.
         public var faceSegments: [(Vec2, Vec2)]
+        /// Outline of each opening in the middle of the wall (for glass in elevations).
+        public var openingOutlines: [(kind: WallOpening.Kind, points: [Vec3])]
     }
 
     public static func generate(_ spec: WallSpec) -> Output {
         guard spec.isValid else {
-            return Output(mesh: TriMesh(), left: [], right: [], footprint: Polygon2(outer: []), snapPoints: [], faceSegments: [])
+            return Output(mesh: TriMesh(), left: [], right: [], footprint: Polygon2(outer: []), snapPoints: [], faceSegments: [], openingOutlines: [])
         }
         let (left, right) = offsetLines(spec)
         let z0 = spec.baseZ, z1 = spec.baseZ + spec.height
         var mesh = TriMesh()
         var faceSegments: [(Vec2, Vec2)] = []
+        var openingOutlines: [(kind: WallOpening.Kind, points: [Vec3])] = []
 
         func lift(_ p: Vec2, _ z: Double) -> Vec3 { Vec3(p.x, p.y, z) }
 
@@ -63,6 +66,7 @@ public enum WallGenerator {
                 }
                 let lpts = shape.map { point($0, oL) }, rpts = shape.map { point($0, oR) }
                 cuts.append(Cut(l: lpts, r: rpts, s0: s0, floor: floor))
+                openingOutlines.append((o.kind, shape.map { point($0, (oL + oR) / 2) }))
                 // Reveals face into the opening (towards its centre), skipping the floor edge of a door.
                 let centre = shape.reduce(Vec2.zero, +) / Double(shape.count)
                 for i in shape.indices {
@@ -152,7 +156,7 @@ public enum WallGenerator {
             snaps.append(lift(a + d * g.ridgeOffset, z0 + g.ridgeHeight))
         }
         for p in spec.points { snaps.append(lift(p, z0)) }
-        return Output(mesh: mesh, left: left, right: right, footprint: footprint, snapPoints: snaps, faceSegments: faceSegments)
+        return Output(mesh: mesh, left: left, right: right, footprint: footprint, snapPoints: snaps, faceSegments: faceSegments, openingOutlines: openingOutlines)
     }
 
     /// Left and right offset polylines with mitred corners.
