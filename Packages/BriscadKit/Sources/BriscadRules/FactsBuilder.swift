@@ -138,7 +138,8 @@ public enum FactsBuilder {
                 "required_extract": .number(requiredExtract(usage)),
                 "required_extract_forced": .number(usage == .kjokken ? 108 : requiredExtract(usage)),
             ]
-            subjects.append(RuleSubject(kind: .room, id: "room-\(room.id)", name: name, facts: facts))
+            let centre = room.polygon.outer.reduce(Vec2.zero, +) / Double(max(1, room.polygon.outer.count))
+            subjects.append(RuleSubject(kind: .room, id: "room-\(room.id)", name: name, facts: facts, anchor: Vec3(centre.x, centre.y, room.z + 1200)))
         }
 
         for (i, o) in openings.enumerated() {
@@ -158,14 +159,35 @@ public enum FactsBuilder {
                 "wall": .string(o.wall.name),
                 "tilgjengelig_boenhet": .bool(settings.compliance.tilgjengeligBoenhet),
             ]
-            subjects.append(RuleSubject(kind: .opening, id: "opening-\(i)-\(spec.id.uuidString.prefix(4))", name: name, facts: facts))
+            let mid = (o.sideA + o.sideB) * 0.5
+            subjects.append(RuleSubject(kind: .opening, id: "opening-\(i)-\(spec.id.uuidString.prefix(4))", name: name, facts: facts,
+                                        anchor: Vec3(mid.x, mid.y, o.z + spec.sill + spec.height + 150)))
         }
 
         for e in model.allEntities {
             guard let stair = e.content.stair else { continue }
             let sol = stair.solve()
             let out = StairGenerator.generate(stair)
+            let world = model.worldTransform(of: e.id)
+            // Free height: from each tread up to the first thing overhead (slab edge, roof, beam).
+            var headroom = 99_999.0
+            for tread in out.treads {
+                let c = tread.polygon.outer.reduce(Vec2.zero, +) / Double(max(1, tread.polygon.outer.count))
+                let p = world.apply(toPoint: Vec3(c.x, c.y, tread.top + 5))
+                let ray = Ray(origin: p, direction: Vec3(0, 0, 1))
+                if let hit = model.pick(ray, where: { $0.id != e.id && $0.content.dimension == nil && $0.content.sketch == nil }) {
+                    headroom = min(headroom, hit.t + 5)
+                }
+            }
+            let first = out.treads.first.map { t -> Vec3 in
+                let c = t.polygon.outer.reduce(Vec2.zero, +) / Double(max(1, t.polygon.outer.count))
+                return world.apply(toPoint: Vec3(c.x, c.y, t.top + 1500))
+            }
             subjects.append(RuleSubject(kind: .stair, id: "stair-\(e.id)", name: e.name, facts: [
+                "headroom": .number(headroom),
+                "headroom_required": .number(stair.headroomClearance),
+                "has_balusters": .bool(stair.balusters),
+                "baluster_gap": .number(stair.balusters ? stair.balusterGap : 0),
                 "name": .string(e.name),
                 "kind": .string(stair.kind.rawValue),
                 "riser_height": .number(sol.riserHeight),
@@ -180,8 +202,11 @@ public enum FactsBuilder {
                 "handrail_right": .bool(stair.handrailRight),
                 "handrail_height": .number(stair.handrailHeight),
                 "tilgjengelig_boenhet": .bool(settings.compliance.tilgjengeligBoenhet),
-            ]))
+            ], anchor: first))
         }
+
+        subjects += railingSubjects(model)
+        subjects += kitchenSubjects(model)
 
         subjects.append(RuleSubject(kind: .model, id: "model", name: "Boenhet", facts: [
             "room_count": .number(Double(rooms.count)),
@@ -191,6 +216,95 @@ public enum FactsBuilder {
             "rooms": .list(roomNames.map { .string($0) }),
         ]))
         return Snapshot(rooms: rooms, subjects: subjects)
+    }
+
+    static func railingSubjects(_ model: Model) -> [RuleSubject] {
+        model.allEntities.compactMap { e -> RuleSubject? in
+            guard let r = e.content.railing, let p = r.path.first else { return nil }
+            let anchor = model.worldTransform(of: e.id).apply(toPoint: Vec3(p.x, p.y, r.baseZ + r.height + 200))
+            return RuleSubject(kind: .railing, id: "railing-\(e.id)", name: e.name, facts: [
+                "name": .string(e.name),
+                "location": .string(r.location.rawValue),
+                "height": .number(r.height),
+                "fall_height": .number(r.fallHeight),
+                "largest_opening": .number(r.largestOpening),
+                "climbable": .bool(r.isClimbable),
+                "length": .number(r.length),
+            ], anchor: anchor)
+        }
+    }
+
+    /// Cabinets (free space in front, worktop height, extractor clearance) and the kitchen
+    /// on each level (working triangle between sink, hob and fridge).
+    static func kitchenSubjects(_ model: Model) -> [RuleSubject] {
+        struct Placed { var entity: Entity; var spec: CabinetSpec; var world: Transform
+            func point(_ x: Double, _ y: Double, _ z: Double) -> Vec3 { world.apply(toPoint: Vec3(x, y, z)) }
+            var centre: Vec3 { point(spec.width / 2, spec.depth / 2, spec.baseZ) }
+        }
+        let cabinets = model.allEntities.compactMap { e in e.content.cabinet.map { Placed(entity: e, spec: $0, world: model.worldTransform(of: e.id)) } }
+        guard !cabinets.isEmpty else { return [] }
+        let tilgjengelig = model.settings.compliance.tilgjengeligBoenhet
+        var out: [RuleSubject] = []
+        for c in cabinets {
+            let s = c.spec
+            guard s.kind != .wall else { continue }
+            // Ray from the front, past the handles, at knee height.
+            let z = s.baseZ + s.carcassBottom + min(400, s.height / 2)
+            // Blind corners: measure in front of the door, not the part hidden by the next run.
+            var fx = s.width / 2
+            if s.kind.isBlindCorner {
+                let doorW = min(600, s.width - 580)
+                fx = s.kind == .blindCornerLeft ? s.width - doorW / 2 : doorW / 2
+            }
+            let origin = c.point(fx, -45, z)
+            let dir = c.world.apply(toVector: Vec3(0, -1, 0))
+            let len = (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z).squareRoot()
+            let ray = Ray(origin: origin, direction: dir / max(len, 1e-9))
+            let hit = model.pick(ray, where: { $0.id != c.entity.id && ($0.content.wall != nil || $0.content.cabinet != nil || $0.content.stair != nil || $0.content.isBox) })
+            let clearance = hit.map { $0.t + 45 } ?? 99_999
+            // Wall cabinets above a hob.
+            var above = 99_999.0
+            if s.kind == .hobBase {
+                let top = s.baseZ + s.carcassBottom + s.height + (s.hasWorktop ? s.worktopThickness : 30)
+                let mid = c.point(s.width / 2, s.depth / 2, top)
+                for w in cabinets where w.spec.kind == .wall {
+                    let a = w.point(0, 0, w.spec.baseZ + w.spec.mountHeight), b = w.point(w.spec.width, w.spec.depth, w.spec.baseZ + w.spec.mountHeight)
+                    if mid.x >= min(a.x, b.x) && mid.x <= max(a.x, b.x) && mid.y >= min(a.y, b.y) && mid.y <= max(a.y, b.y) {
+                        above = min(above, a.z - top)
+                    }
+                }
+            }
+            let worktop = s.carcassBottom + s.height + (s.hasWorktop ? s.worktopThickness : 30)
+            out.append(RuleSubject(kind: .cabinet, id: "cabinet-\(c.entity.id)", name: c.entity.name, facts: [
+                "name": .string(c.entity.name),
+                "kind": .string(s.kind.rawValue),
+                "is_base": .bool(s.kind.isBase),
+                "is_tall": .bool(s.kind.isTall),
+                "front_clearance": .number(clearance),
+                "worktop_height": .number(worktop),
+                "has_downdraft": .bool(s.kind == .hobBase),
+                "clearance_above": .number(above),
+                "tilgjengelig_boenhet": .bool(tilgjengelig),
+            ], anchor: c.point(s.width / 2, -100, s.baseZ + s.carcassBottom + s.height + 300)))
+        }
+        // Working triangle per level.
+        var levels: [Double: [Placed]] = [:]
+        for c in cabinets { levels[(c.centre.z / 100).rounded() * 100, default: []].append(c) }
+        for (z, list) in levels.sorted(by: { $0.key < $1.key }) {
+            func centre(_ kinds: [CabinetSpec.Kind]) -> Vec3? { list.first { kinds.contains($0.spec.kind) }.map { $0.centre } }
+            guard let sink = centre([.sinkBase]), let hob = centre([.hobBase]), let fridge = centre([.fridgeTall]) else { continue }
+            func d(_ a: Vec3, _ b: Vec3) -> Double { ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)).squareRoot() }
+            let legs = [d(sink, hob), d(hob, fridge), d(fridge, sink)]
+            out.append(RuleSubject(kind: .kitchen, id: "kitchen-\(Int(z))", name: "Kjøkken (kote \(Int(z)))", facts: [
+                "sink_hob": .number(legs[0]),
+                "hob_fridge": .number(legs[1]),
+                "fridge_sink": .number(legs[2]),
+                "triangle": .number(legs.reduce(0, +)),
+                "shortest_leg": .number(legs.min()!),
+                "longest_leg": .number(legs.max()!),
+            ], anchor: Vec3((sink.x + hob.x + fridge.x) / 3, (sink.y + hob.y + fridge.y) / 3, z + 1800)))
+        }
+        return out
     }
 
     /// TEK17 § 11-13 escape window (veiledning): ≥ 0.5 m wide, ≥ 0.6 m high, sum ≥ 1.5 m, sill ≤ 1.0 m.

@@ -3,7 +3,7 @@ import Foundation
 /// One rule from a rule set. Rules are data: the expression language in `Expr` keeps
 /// the catalog editable without recompiling.
 public struct Rule: Codable, Sendable, Equatable, Identifiable {
-    public enum Subject: String, Codable, Sendable { case room, opening, wall, stair, model }
+    public enum Subject: String, Codable, Sendable { case room, opening, wall, stair, model, railing, cabinet, kitchen }
     public enum Severity: String, Codable, Sendable, Comparable {
         case krav, preakseptert, anbefaling, info
         var rank: Int { switch self { case .krav: 3; case .preakseptert: 2; case .anbefaling: 1; case .info: 0 } }
@@ -39,7 +39,16 @@ public struct RuleSet: Codable, Sendable, Equatable {
     public var id: String
     public var name: String
     public var version: String
+    /// Date the regulation version took effect (ISO), shown with the set.
+    public var validFrom: String?
     public var rules: [Rule]
+
+    /// Ids of the rule sets bundled with the app, newest first.
+    public static var available: [RuleSet] {
+        let urls = Bundle.module.urls(forResourcesWithExtension: "json", subdirectory: "Rules") ?? []
+        return urls.compactMap { try? JSONDecoder().decode(RuleSet.self, from: Data(contentsOf: $0)) }
+            .sorted { ($0.validFrom ?? "") > ($1.validFrom ?? "") }
+    }
 
     /// Loads a bundled rule set (`Rules/<id>.json`).
     public static func bundled(_ id: String = "tek17") throws -> RuleSet {
@@ -58,6 +67,8 @@ public struct RuleResult: Sendable, Equatable, Identifiable {
     public var subjectName: String
     public var status: Status
     public var message: String
+    /// World point to pin a badge on in the viewport.
+    public var anchor: SIMD3<Double>? = nil
 
     public var isProblem: Bool { status == .fail }
 }
@@ -88,7 +99,7 @@ public enum RuleEngine {
                     status = .error
                     message = "Ugyldig regeluttrykk"
                 }
-                out.append(RuleResult(rule: rule, subjectID: subject.id, subjectName: subject.name, status: status, message: message))
+                out.append(RuleResult(rule: rule, subjectID: subject.id, subjectName: subject.name, status: status, message: message, anchor: subject.anchor))
             }
         }
         return out.sorted { a, b in
@@ -135,11 +146,13 @@ public struct RuleSubject: Sendable, Equatable {
     public var id: String
     public var name: String
     public var facts: Facts
+    public var anchor: SIMD3<Double>?
 
-    public init(kind: Rule.Subject, id: String, name: String, facts: Facts) {
+    public init(kind: Rule.Subject, id: String, name: String, facts: Facts, anchor: SIMD3<Double>? = nil) {
         self.kind = kind
         self.id = id
         self.name = name
         self.facts = facts
+        self.anchor = anchor
     }
 }

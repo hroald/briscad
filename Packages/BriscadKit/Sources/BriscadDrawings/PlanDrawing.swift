@@ -289,9 +289,8 @@ public enum PlanDrawing {
         items.append(.text("Plan \(level.name)", at: Vec2(m + 5, m + 11), size: 4, angle: 0, align: .left))
         items.append(.text("Målestokk 1:\(Int(scale))  ·  \(f.string(from: o.date))  ·  Netto gulvareal \(String(format: "%.1f", net)) m²  ·  \(rooms.count) rom", at: Vec2(m + 5, m + 4), size: 2.8, angle: 0, align: .left))
         items.append(.text("Briscad – utkast, ikke for søknad uten kontroll", at: Vec2(pw - m - 5, m + 4), size: 2.5, angle: 0, align: .right))
-        let na = Vec2(pw - m - 15, ph - m - 20)
-        items.append(.polyline([na + Vec2(-3, -6), na + Vec2(0, 6), na + Vec2(3, -6), na], width: 0.4, closed: true))
-        items.append(.text("N", at: na + Vec2(0, 8), size: 4, angle: 0, align: .center))
+        SheetDecor.northArrow(&items, at: Vec2(pw - m - 15, ph - m - 18), angle: -(model.settings.northAngle))
+        SheetDecor.scaleBar(&items, at: Vec2(pw - m - 75, m + 12), scale: scale)
 
         return DrawingPage(width: pw, height: ph, title: "Plan \(level.name)", items: items)
     }

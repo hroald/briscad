@@ -102,6 +102,8 @@ private struct OutlineList: View {
             if let st = e.content.stair { return t.apply(toPoint: Vec3(0, 0, st.baseZ)).z }
             if let r = e.content.roof { return t.apply(toPoint: Vec3(0, 0, r.baseZ)).z }
             if let sk = e.content.sketch { return t.apply(toPoint: Vec3(0, 0, sk.baseZ)).z }
+            if let r = e.content.railing { return t.apply(toPoint: Vec3(0, 0, r.baseZ)).z }
+            if let k = e.content.skirting { return t.apply(toPoint: Vec3(0, 0, k.baseZ)).z }
             let b = env.model.worldBounds(of: e.id)
             return b.isEmpty ? t.translation.z : max(b.min.z, t.translation.z)
         }
@@ -195,6 +197,10 @@ private struct PropertiesPane: View {
                                 CabinetProperties(env: env, entity: e, spec: cabinet)
                             } else if let sketch = e.content.sketch {
                                 SketchProperties(env: env, entity: e, sketch: sketch)
+                            } else if let railing = e.content.railing {
+                                RailingProperties(env: env, entity: e, spec: railing)
+                            } else if let skirting = e.content.skirting {
+                                SkirtingProperties(env: env, entity: e, spec: skirting)
                             } else {
                                 EntityProperties(document: document, entity: e)
                             }

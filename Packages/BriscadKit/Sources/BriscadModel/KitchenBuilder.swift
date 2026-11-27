@@ -44,9 +44,14 @@ public struct KitchenRun: Sendable {
     public var splashBack: Bool
     /// Extra worktop beyond the back of the cabinets (bar overhang on an island).
     public var backOverhang: Double
+    /// Wall-to-wall length the run must fill; a filler closes what the cabinets leave.
+    public var fillTo: Double?
+    /// Cornice (taklist) along the top of the wall cabinets.
+    public var cornice: Bool
 
     public init(name: String, start: Vec2, direction: Vec2, items: [(name: String, spec: CabinetSpec)],
-                wallCabinets: [Double] = [], wallFrom: Double = 0, splashBack: Bool = true, backOverhang: Double = 0) {
+                wallCabinets: [Double] = [], wallFrom: Double = 0, splashBack: Bool = true, backOverhang: Double = 0,
+                fillTo: Double? = nil, cornice: Bool = false) {
         self.name = name
         self.start = start
         self.direction = direction.normalized
@@ -55,6 +60,8 @@ public struct KitchenRun: Sendable {
         self.wallFrom = wallFrom
         self.splashBack = splashBack
         self.backOverhang = backOverhang
+        self.fillTo = fillTo
+        self.cornice = cornice
     }
 
     public var facing: Vec2 { Vec2(direction.y, -direction.x) }
@@ -79,6 +86,20 @@ public enum KitchenBuilder {
     }
 
     private static func buildRun(_ run: KitchenRun, style: KitchenStyle, z: Double, into tx: inout TransactionBuilder, parent: EntityID) {
+        var run = run
+        // Auto filler: whatever the cabinets leave of the wall length goes into a filler at
+        // the end of the run (or before a closing corner cabinet).
+        if let target = run.fillTo {
+            let gap = target - run.length
+            if gap >= 3 {
+                let filler = ("Passbit \(Int(gap.rounded()))", CabinetSpec(kind: .filler, width: gap))
+                if let last = run.items.last, last.spec.kind == .blindCornerRight {
+                    run.items.insert(filler, at: run.items.count - 1)
+                } else {
+                    run.items.append(filler)
+                }
+            }
+        }
         let runGroup = tx.insert(Entity(name: run.name, content: .group), parent: parent)
         let dir = run.direction, facing = run.facing, back = -facing
         let angle = atan2(dir.y, dir.x)
@@ -98,7 +119,7 @@ public enum KitchenBuilder {
             var spec = specIn
             spec.hasWorktop = false
             place(name, spec, at: offset, inset: 0, materials: baseMaterials)
-            if spec.kind.isBase {
+            if spec.kind.isBase || spec.kind == .filler {
                 if current == nil { current = (offset, offset, spec.depth, []) }
                 current!.to = offset + spec.width
                 current!.depth = max(current!.depth, spec.depth)
@@ -142,6 +163,15 @@ public enum KitchenBuilder {
             place("Overskap \(Int(w))", spec, at: wx, inset: depthOfRun - spec.depth,
                   materials: [0: style.carcass, 1: style.fronts, 5: style.handles])
             wx += w
+        }
+        // Cornice along the front of the wall cabinets.
+        if run.cornice && !run.wallCabinets.isEmpty {
+            let total = run.wallCabinets.reduce(0, +)
+            let p = run.start + dir * run.wallFrom + back * (depthOfRun - 320 - 18 - 20)
+            var cornice = Entity(name: "Taklist", transform: .translation(Vec3(p.x, p.y, z + wallCabinetBottom + wallCabinetHeight)) * .rotation(angle: angle, axis: .unitZ),
+                                 content: .box(size: Vec3(total, 20 + 18 + 320, 40)))
+            cornice.materials = [0: style.fronts]
+            tx.insert(cornice, parent: runGroup)
         }
     }
 }
@@ -197,7 +227,7 @@ public enum KitchenPresets {
             wallWidths.append(left)
             let islandLen = min(3000.0, width - 2 * d - 2 * 1100)
             return [
-                KitchenRun(name: "Nordvegg", start: Vec2(north.x, north.y - d), direction: Vec2(1, 0), items: northItems, wallCabinets: wallWidths),
+                KitchenRun(name: "Nordvegg", start: Vec2(north.x, north.y - d), direction: Vec2(1, 0), items: northItems, wallCabinets: wallWidths, fillTo: width, cornice: true),
                 KitchenRun(name: "Vestvegg", start: Vec2(north.x + d, north.y - d - westLen), direction: Vec2(0, 1), items: westItems,
                            wallCabinets: [700, 700 + d - 320], wallFrom: 600),
                 KitchenRun(name: "Østvegg", start: Vec2(north.x + width - d, north.y - d), direction: Vec2(0, -1), items: eastItems,
@@ -217,7 +247,7 @@ public enum KitchenPresets {
             wallWidths.append(left)
             let islandLen = min(2800.0, width - d - 2 * 1100)
             return [
-                KitchenRun(name: "Nordvegg", start: Vec2(north.x, north.y - d), direction: Vec2(1, 0), items: northItems, wallCabinets: wallWidths),
+                KitchenRun(name: "Nordvegg", start: Vec2(north.x, north.y - d), direction: Vec2(1, 0), items: northItems, wallCabinets: wallWidths, fillTo: width, cornice: true),
                 KitchenRun(name: "Vestvegg", start: Vec2(north.x + d, north.y - d - westLen), direction: Vec2(0, 1), items: westItems, wallCabinets: [600 + d - 320], wallFrom: 1200),
                 KitchenRun(name: "Kjøkkenøy", start: Vec2(north.x + d + 1100, north.y - d - 1200 - 1000), direction: Vec2(1, 0),
                            items: islandItems(islandLen), splashBack: false, backOverhang: 300),
@@ -234,8 +264,8 @@ public enum KitchenPresets {
             while left > 1000 { wallWidths.append(800); left -= 800 }
             wallWidths.append(left)
             return [
-                KitchenRun(name: "Nordvegg", start: Vec2(north.x, north.y - d), direction: Vec2(1, 0), items: northItems, wallCabinets: wallWidths, wallFrom: 600),
-                KitchenRun(name: "Sørvegg", start: Vec2(o.x + width, o.y + d), direction: Vec2(-1, 0), items: southItems, wallCabinets: [], splashBack: true),
+                KitchenRun(name: "Nordvegg", start: Vec2(north.x, north.y - d), direction: Vec2(1, 0), items: northItems, wallCabinets: wallWidths, wallFrom: 600, fillTo: width, cornice: true),
+                KitchenRun(name: "Sørvegg", start: Vec2(o.x + width, o.y + d), direction: Vec2(-1, 0), items: southItems, wallCabinets: [], splashBack: true, fillTo: width),
             ]
         case .straightIsland:
             var northItems: [(String, CabinetSpec)] = [fridge(), ovenMicro(), drawers(600), sink(800), dishwasher(), drawers(800)]
@@ -247,7 +277,7 @@ public enum KitchenPresets {
             wallWidths.append(left)
             let islandLen = min(3000.0, width - 2 * 900)
             return [
-                KitchenRun(name: "Nordvegg", start: Vec2(north.x, north.y - d), direction: Vec2(1, 0), items: northItems, wallCabinets: wallWidths, wallFrom: 1200),
+                KitchenRun(name: "Nordvegg", start: Vec2(north.x, north.y - d), direction: Vec2(1, 0), items: northItems, wallCabinets: wallWidths, wallFrom: 1200, fillTo: width, cornice: true),
                 KitchenRun(name: "Kjøkkenøy med platetopp", start: Vec2(north.x + (width - islandLen) / 2, north.y - d - 1200 - 1000), direction: Vec2(1, 0),
                            items: islandHobItems(islandLen), splashBack: false, backOverhang: 300),
             ]

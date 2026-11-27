@@ -8,7 +8,7 @@ import Observation
 import simd
 
 public enum ToolID: String, CaseIterable, Sendable, Identifiable {
-    case select, orbit, line, rectangle, pushPull, move, rotate, eraser, paint, tape, wall, door, window, stair, cabinet, calibrate, sketch, eyeLevel
+    case select, orbit, line, rectangle, pushPull, move, rotate, eraser, paint, tape, wall, door, window, stair, cabinet, calibrate, sketch, eyeLevel, railing
     public var id: String { rawValue }
 
     public var title: String {
@@ -31,11 +31,12 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .calibrate: "Kalibrer"
         case .sketch: "Skisse"
         case .eyeLevel: "Øyehøyde"
+        case .railing: "Rekkverk"
         }
     }
 
     /// Tools that create geometry or objects (top toolbar).
-    public static let creationTools: [ToolID] = [.line, .rectangle, .pushPull, .wall, .door, .window, .stair, .cabinet, .sketch, .calibrate]
+    public static let creationTools: [ToolID] = [.line, .rectangle, .pushPull, .wall, .door, .window, .stair, .railing, .cabinet, .sketch, .calibrate]
     /// Navigation, measuring and editing tools (side bar).
     public static let sidebarTools: [ToolID] = [.select, .orbit, .eyeLevel, .tape, .move, .rotate, .eraser, .paint]
 
@@ -62,6 +63,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .calibrate: text = "Skaler et bildeunderlag: klikk to punkter og skriv inn avstanden mellom dem."
         case .sketch: text = "Skisse med automatiske betingelser; skriv inn lengder, og veggene følger skissen."
         case .eyeLevel: text = "Klikk der en person står (dra for synsretning) for å se modellen i øyehøyde."
+        case .railing: text = "Tegn et rekkverk punkt for punkt; høyde, utfylling og plassering i valglinjen."
         }
         return "\(title) (\(key)). \(text)"
     }
@@ -86,12 +88,13 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .calibrate: "c"
         case .sketch: "s"
         case .eyeLevel: "h"
+        case .railing: "ø"
         }
     }
 
     /// Drawing tools vs. building tools, for the toolbar.
     public var isArchitectural: Bool {
-        switch self { case .wall, .door, .window, .stair, .cabinet, .sketch: true; default: false }
+        switch self { case .wall, .door, .window, .stair, .cabinet, .sketch, .railing: true; default: false }
     }
 
     @MainActor func makeTool() -> Tool {
@@ -114,6 +117,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .calibrate: CalibrateTool()
         case .sketch: SketchTool()
         case .eyeLevel: EyeLevelTool()
+        case .railing: RailingTool()
         }
     }
 }
@@ -146,6 +150,9 @@ public struct BuildingDefaults: Sendable, Equatable {
     /// Sketch tool: regenerate walls from the sketch after every change.
     public var sketchAutoWalls = true
     /// Tape tool: create a dimension object instead of just measuring.
+    public var railingHeight: Double = 1000
+    public var railingInfill: RailingSpec.Infill = .balusters
+    public var railingLocation: RailingSpec.Location = .gallery
     public var tapeCreatesDimension = true
     public var dimensionOffset: Double = 400
 
@@ -199,6 +206,10 @@ public final class ToolEnvironment {
     public var showTextures = true
     public var showGlass = true
     public var showDoors = true
+    /// Rule failures as badges pinned in the viewport.
+    public var showBadges = true
+    /// Result the user picked in the problems list; the viewport highlights its badge.
+    public var focusedResultID: String?
     public var interiorCutHeight: Double = 1400
     /// Camera the viewport should adopt (set when restoring a saved scene).
     public var pendingCamera: Camera?

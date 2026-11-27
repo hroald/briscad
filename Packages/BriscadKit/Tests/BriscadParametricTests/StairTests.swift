@@ -100,6 +100,27 @@ import Testing
         #expect(tops.allSatisfy { $0 > 0 })
     }
 
+    @Test func spiralStairClimbsAroundItsColumn() {
+        let spec = StairSpec(kind: .spiral, origin: Vec2(0, 0), turnsLeft: true, totalRise: 2700, width: 800, riserCount: 15, going: 220,
+                             walkingLineOffset: 400, spiralCoreDiameter: 200, balusters: true)
+        let out = StairGenerator.generate(spec)
+        #expect(out.treads.count == 14)
+        #expect(out.balusterCount > 14)
+        let b = out.mesh.bounds
+        #expect(b.max.x <= 900.5 && b.min.x >= -900.5)
+        // Each tread is one riser above the last.
+        for (i, t) in out.treads.enumerated() { #expect(abs(t.top - Double(i + 1) * out.solution.riserHeight) < 0.01) }
+    }
+
+    @Test func headroomVolumeAndPosts() {
+        let plain = StairGenerator.generate(StairSpec(kind: .straight, handrailLeft: true, handrailRight: true))
+        #expect(plain.postCount == 4)
+        #expect(plain.balusterCount == 0)
+        let shown = StairGenerator.generate(StairSpec(kind: .straight, showHeadroom: true))
+        #expect(abs(shown.mesh.bounds.max.z - (shown.treads.last!.top + 2000)) < 0.5)
+        #expect((0..<shown.mesh.triangleCount).contains { shown.mesh.slot(ofTriangle: $0) == 3 })
+    }
+
     @Test func uShapedStairReturns() {
         let spec = StairSpec(kind: .uShaped, origin: Vec2(0, 0), direction: 0, turnsLeft: true, totalRise: 2700, width: 900)
         let out = StairGenerator.generate(spec)

@@ -40,6 +40,16 @@ struct BriscadApp: App {
                         }
                     }
                 }
+                Button("Legg til gulvlister i rommene på etasjen") {
+                    guard let env = focusedEnvironment else { return }
+                    let z = env.activeLevel.elevation
+                    let lists = SkirtingBuilder.skirtings(for: env.model, z: z)
+                    let root = env.model.rootID
+                    env.document.perform("Gulvlister") { tx in
+                        for (name, spec) in lists { tx.insert(Entity(name: name, content: .parametric(.skirting(spec))), parent: root) }
+                    }
+                }
+                .disabled(focusedEnvironment == nil)
                 Button("Slett") { focusedEnvironment.map { SelectTool.deleteSelection($0) } }
                     .keyboardShortcut(.delete, modifiers: [])
                     .disabled(focusedEnvironment?.selection.isEmpty ?? true)
@@ -66,6 +76,8 @@ struct BriscadApp: App {
                     .keyboardShortcut("g", modifiers: [.command, .shift])
                 Button("Dørblad") { focusedEnvironment.map { $0.showDoors.toggle() } }
                     .keyboardShortcut("d", modifiers: [.command, .shift])
+                Button("Avviksmerker") { focusedEnvironment.map { $0.showBadges.toggle() } }
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
                 Menu("Verktøy") {
                     ForEach(ToolID.allCases) { tool in
                         Button(tool.title) { focusedEnvironment?.setTool(tool) }
@@ -87,6 +99,7 @@ struct BriscadApp: App {
                         .keyboardShortcut("e", modifiers: [.command, .shift])
                     Button("Plantegninger (DXF)…") { exportDXF() }
                     Button("Fasader (PDF)…") { exportFacades() }
+                    Button("Oppriss av skaprekker (PDF)…") { exportKitchenElevations() }
                     Button("Snitt gjennom kameramålet (PDF)…") { exportSection() }
                     Button("3D-modell (OBJ, USDZ, STL)…") { exportMesh() }
                     Divider()
@@ -211,6 +224,15 @@ struct BriscadApp: App {
         guard let doc = focusedDocument else { return }
         save(name: "kappliste.pdf", type: .pdf) { url, name in
             try? PDFExporter.write(Reports.cutListPages(model: doc.document.model, projectName: name), to: url)
+        }
+    }
+
+    private func exportKitchenElevations() {
+        guard let doc = focusedDocument else { return }
+        save(name: "oppriss-kjokken.pdf", type: .pdf) { url, name in
+            var o = KitchenElevation.Options()
+            o.projectName = name
+            try? PDFExporter.write(KitchenElevation.pages(for: doc.document.model, options: o), to: url)
         }
     }
 

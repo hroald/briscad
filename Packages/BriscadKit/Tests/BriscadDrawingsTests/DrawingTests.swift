@@ -29,11 +29,13 @@ import Testing
         #expect(pages.count == 1)
         let items = pages[0].items
         let polygons = items.filter { if case .polygon = $0 { true } else { false } }
-        let arcs = items.filter { if case .arc = $0 { true } else { false } }
+        // Door swings are quarter arcs; the north arrow's ring is a full circle.
+        let arcs = items.filter { if case .arc(_, _, let a, let b, _) = $0 { abs(b - a) < 6 } else { false } }
         let texts = items.compactMap { if case .text(let s, _, _, _, _) = $0 { s } else { nil } }
         #expect(polygons.count >= 2 + 3)   // two wall footprints + three opening white-outs
         #expect(arcs.count == 2)           // two door swings
         #expect(texts.contains("STUE"))
+        #expect(texts.contains("N"))
         #expect(texts.contains("OPP"))
         #expect(texts.contains { $0.hasPrefix("Målestokk 1:") })
         // Everything inside the page.
@@ -77,5 +79,30 @@ import Testing
         // The south facade sees the window reveals: a hole outline near the window position.
         let texts = south.items.compactMap { if case .text(let s, _, _, _, _) = $0 { s } else { nil } }
         #expect(texts.contains { $0.hasPrefix("Målestokk") })
+    }
+}
+
+import BriscadModel
+import BriscadParametric
+
+@Suite struct KitchenElevationTests {
+    @Test func runsAreGroupedAndCoded() {
+        var b = TransactionBuilder.standalone(Model())
+        var x = 0.0
+        for spec in [CabinetSpec(kind: .sinkBase, width: 800), CabinetSpec(kind: .dishwasher, width: 600), CabinetSpec(kind: .drawerBase, width: 600)] {
+            b.insert(Entity(name: spec.kind.title, transform: .translation(Vec3(x, 0, 0)), content: .parametric(.cabinet(spec))))
+            x += spec.width
+        }
+        b.insert(Entity(name: "Overskap", transform: .translation(Vec3(0, 260, 0)), content: .parametric(.cabinet(CabinetSpec(kind: .wall, width: 800)))))
+        b.insert(Entity(name: "Øy", transform: .translation(Vec3(2000, -2000, 0)) * .rotation(angle: .pi, axis: .unitZ), content: .parametric(.cabinet(CabinetSpec(kind: .hobBase, width: 800)))))
+        let runs = KitchenElevation.runs(in: b.model)
+        #expect(runs.count == 2)
+        let wall = runs.first { $0.cabinets.count == 4 }!
+        #expect(abs(wall.length - 2000) < 0.01)
+        #expect(KitchenElevation.code(CabinetSpec(kind: .sinkBase, width: 800)) == "BV80")
+        let page = KitchenElevation.page(for: wall, number: 1, options: .init())
+        let texts = page.items.compactMap { if case .text(let s, _, _, _, _) = $0 { s } else { nil } }
+        #expect(texts.contains("BV80") && texts.contains("OPM60") && texts.contains("O80"))
+        #expect(texts.contains("2000"))
     }
 }

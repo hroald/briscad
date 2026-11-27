@@ -2,6 +2,7 @@
   "id": "tek17",
   "name": "TEK17 – Byggteknisk forskrift",
   "version": "2026-11 (uverifisert utkast)",
+  "validFrom": "2017-07-01",
   "rules": [
     {
       "id": "tek17-12-7-romhoyde",
@@ -134,8 +135,7 @@
       "message": "{name} skal ha frisklufttilførsel minst 26 m³/h per seng ({beds} senger: {beds} × 26 m³/h), og minst 1,2 m³/h per m² gulvareal.",
       "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/13/i/13-2",
       "verify": true
-    }
-  ,
+    },
     {
       "id": "tek17-12-14-inntrinn",
       "source": "TEK17 § 12-14 (veiledning)",
@@ -200,6 +200,142 @@
       "severity": "preakseptert",
       "message": "{name} har håndløper {handrail_height:mm} over trinnforkant; anbefalt 0,8–0,9 m.",
       "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iii/12-15",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-14-fri-hoyde",
+      "source": "TEK17 § 12-14 (veiledning)",
+      "subject": "stair",
+      "title": "Fri høyde i trapp",
+      "check": "headroom >= 2000",
+      "severity": "preakseptert",
+      "message": "{name} har fri høyde {headroom:mm} over trinnene (målt loddrett fra trinnene til nærmeste konstruksjon over); preakseptert ytelse er minst 2,0 m.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iv/12-14",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-15-trapp-spiler",
+      "source": "TEK17 § 12-15 (2) b",
+      "subject": "stair",
+      "title": "Åpninger i rekkverk i trapp høyst 100 mm",
+      "when": "has_balusters",
+      "check": "baluster_gap <= 100",
+      "severity": "krav",
+      "message": "{name} har spileåpning {baluster_gap:mm}; åpninger i rekkverk skal ikke være større enn 100 mm.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iv/12-15",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-15-hoyde-trapp",
+      "source": "TEK17 § 12-15 (2) a",
+      "subject": "railing",
+      "title": "Rekkverkshøyde i trapp minst 0,9 m",
+      "when": "location == \"stair\"",
+      "check": "height >= 900",
+      "severity": "krav",
+      "message": "{name} er {height:mm} høyt; rekkverk i trapp og rampe skal være minst 0,9 m.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iv/12-15",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-15-hoyde",
+      "source": "TEK17 § 12-15 (2) a",
+      "subject": "railing",
+      "title": "Rekkverkshøyde minst 1,0 m",
+      "when": "location != \"stair\" and fall_height <= 10000",
+      "check": "height >= 1000",
+      "severity": "krav",
+      "message": "{name} er {height:mm} høyt; rekkverk ved galleri, balkong og trappeåpning skal være minst 1,0 m.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iv/12-15",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-15-hoyde-10m",
+      "source": "TEK17 § 12-15 (2) a",
+      "subject": "railing",
+      "title": "Rekkverkshøyde minst 1,2 m ved fallhøyde over 10 m",
+      "when": "fall_height > 10000",
+      "check": "height >= 1200",
+      "severity": "krav",
+      "message": "{name} er {height:mm} høyt over en fallhøyde på {fall_height:mm}; krav er minst 1,2 m.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iv/12-15",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-15-apning",
+      "source": "TEK17 § 12-15 (2) b",
+      "subject": "railing",
+      "title": "Åpninger i rekkverk høyst 100 mm",
+      "check": "largest_opening <= 100",
+      "severity": "krav",
+      "message": "{name} har åpninger på {largest_opening:mm}; åpninger skal ikke være større enn 100 mm.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iv/12-15",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-15-klatring",
+      "source": "TEK17 § 12-15 (2) c",
+      "subject": "railing",
+      "title": "Rekkverk skal ikke være klatrevennlig",
+      "check": "not climbable",
+      "severity": "krav",
+      "message": "{name} har liggende stag som gjør rekkverket klatrevennlig; bruk stående spiler eller glass.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iv/12-15",
+      "verify": true
+    },
+    {
+      "id": "ergo-kjokken-gang",
+      "source": "Byggforsk 361.410 (anbefaling)",
+      "subject": "cabinet",
+      "title": "Fri gulvplass foran kjøkkeninnredning minst 1,2 m",
+      "when": "is_base or is_tall",
+      "check": "front_clearance >= 1200",
+      "severity": "anbefaling",
+      "message": "{name} har {front_clearance:mm} fri plass foran fronten (til motstående benk eller vegg); anbefalt minst 1,2 m, særlig foran oppvaskmaskin og ovn.",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-7-kjokken-foran",
+      "source": "TEK17 § 12-7 (4)",
+      "subject": "cabinet",
+      "title": "Snusirkel foran innredning i tilgjengelig boenhet",
+      "when": "(is_base or is_tall) and tilgjengelig_boenhet",
+      "check": "front_clearance >= 1500",
+      "severity": "krav",
+      "message": "{name} har {front_clearance:mm} fri plass foran; tilgjengelig boenhet krever plass til snusirkel 1,5 m foran kjøkkeninnredningen.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/ii/12-7",
+      "verify": true
+    },
+    {
+      "id": "ergo-benkehoyde",
+      "source": "NS 3940/Byggforsk (anbefaling)",
+      "subject": "cabinet",
+      "title": "Arbeidshøyde 850–950 mm",
+      "when": "is_base",
+      "check": "worktop_height >= 850 and worktop_height <= 950",
+      "severity": "anbefaling",
+      "message": "{name} har benkehøyde {worktop_height:mm}; vanlig arbeidshøyde er 850–950 mm.",
+      "verify": true
+    },
+    {
+      "id": "ergo-ventilator-hoyde",
+      "source": "Produsentanvisning / Byggforsk 361.410",
+      "subject": "cabinet",
+      "title": "Avstand fra platetopp til overskap eller ventilator",
+      "when": "kind == \"hobBase\"",
+      "check": "has_downdraft or clearance_above >= 650",
+      "severity": "anbefaling",
+      "message": "{name}: {clearance_above:mm} fra platetopp til overskap; anbefalt minst 650 mm (følg produsentens anvisning for ventilator).",
+      "verify": true
+    },
+    {
+      "id": "ergo-arbeidstrekant",
+      "source": "Byggforsk 361.410 (anbefaling)",
+      "subject": "kitchen",
+      "title": "Arbeidstrekant vask – platetopp – kjøleskap",
+      "check": "triangle >= 3600 and triangle <= 7900 and shortest_leg >= 1200 and longest_leg <= 2700",
+      "severity": "anbefaling",
+      "message": "{name}: vask–topp {sink_hob:mm}, topp–kjøl {hob_fridge:mm}, kjøl–vask {fridge_sink:mm}, sum {triangle:mm}; anbefalt hvert ben 1,2–2,7 m og sum 3,6–7,9 m.",
       "verify": true
     }
   ]

@@ -52,6 +52,16 @@ struct ToolOptionsBar: View {
                 Toggle("Svinger venstre", isOn: $env.defaults.stairTurnsLeft)
                 OptionLength("Bredde", value: env.defaults.stairWidth) { env.defaults.stairWidth = max(300, $0) }
                 Text("Høyde: \(LengthFormatter.string(env.activeLevelRise)) til neste etasje").foregroundStyle(.secondary)
+            case .railing:
+                Picker("Plassering", selection: $env.defaults.railingLocation) {
+                    ForEach(RailingSpec.Location.allCases) { Text($0.title).tag($0) }
+                }
+                .frame(width: 220)
+                Picker("Utfylling", selection: $env.defaults.railingInfill) {
+                    ForEach(RailingSpec.Infill.allCases) { Text($0.title).tag($0) }
+                }
+                .frame(width: 170)
+                OptionLength("Høyde", value: env.defaults.railingHeight) { env.defaults.railingHeight = max(300, $0) }
             case .cabinet:
                 Picker("Type", selection: $env.defaults.cabinetKind) {
                     ForEach(CabinetSpec.Kind.allCases) { Text($0.title).tag($0) }

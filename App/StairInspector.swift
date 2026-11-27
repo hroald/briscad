@@ -22,7 +22,12 @@ struct StairProperties: View {
                 Picker("Type", selection: Binding(get: { spec.kind }, set: { k in update("Stair type") { $0.kind = k } })) {
                     ForEach(StairSpec.Kind.allCases) { Text($0.title).tag($0) }
                 }
-                if spec.kind != .straight {
+                if spec.kind == .spiral {
+                    Toggle("Mot klokka", isOn: Binding(get: { spec.turnsLeft }, set: { v in update("Stair turn") { $0.turnsLeft = v } }))
+                    LengthField("Søylediameter", value: spec.spiralCoreDiameter) { v in update("Column") { $0.spiralCoreDiameter = max(40, v) } }
+                    LengthField("Ganglinje fra søyle", value: spec.walkingLineOffset) { v in update("Walking line") { $0.walkingLineOffset = max(100, v) } }
+                }
+                if spec.kind != .straight && spec.kind != .spiral {
                     Toggle("Svinger til venstre", isOn: Binding(get: { spec.turnsLeft }, set: { v in update("Stair turn") { $0.turnsLeft = v } }))
                     Stepper("Trinn i første løp: \(sol.flightSteps[0])", value: Binding(
                         get: { sol.flightSteps[0] },
@@ -59,9 +64,37 @@ struct StairProperties: View {
                 Toggle("Tette opptrinn", isOn: Binding(get: { spec.closedRisers }, set: { v in update("Risers") { $0.closedRisers = v } }))
                 LengthField("Trinntykkelse", value: spec.treadThickness) { v in update("Tread") { $0.treadThickness = max(10, v) } }
                 LengthField("Trinnnese", value: spec.nosing) { v in update("Nosing") { $0.nosing = max(0, v) } }
+                Toggle("Spiler under håndløper", isOn: Binding(get: { spec.balusters }, set: { v in update("Balusters") { $0.balusters = v } }))
+                if spec.balusters {
+                    LengthField("Spilebredde", value: spec.balusterWidth) { v in update("Balusters") { $0.balusterWidth = max(10, v) } }
+                    LengthField("Åpning mellom spiler", value: spec.balusterGap) { v in update("Balusters") { $0.balusterGap = max(10, v) } }
+                }
+                Toggle("Hovedstolper 90 × 90", isOn: Binding(get: { spec.newelPosts }, set: { v in update("Newel posts") { $0.newelPosts = v } }))
+            }
+            Section("Fri høyde") {
+                Toggle("Vis frihøydevolum", isOn: Binding(get: { spec.showHeadroom }, set: { v in update("Headroom") { $0.showHeadroom = v } }))
+                LengthField("Krav til fri høyde", value: spec.headroomClearance) { v in update("Headroom") { $0.headroomClearance = max(1500, v) } }
+                if let h = headroom {
+                    row("Målt fri høyde", h > 50_000 ? "fritt" : String(format: "%.0f mm", h), ok: h >= spec.headroomClearance)
+                }
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// Smallest vertical clearance above the treads to anything overhead.
+    private var headroom: Double? {
+        let model = env.model
+        let out = StairGenerator.generate(spec)
+        let world = model.worldTransform(of: entity.id)
+        var best = Double.infinity
+        for tread in out.treads {
+            let c = tread.polygon.outer.reduce(Vec2.zero, +) / Double(max(1, tread.polygon.outer.count))
+            let p = world.apply(toPoint: Vec3(c.x, c.y, tread.top + 5))
+            let hit = model.pick(Ray(origin: p, direction: Vec3(0, 0, 1)), where: { $0.id != entity.id && $0.content.dimension == nil && $0.content.sketch == nil })
+            best = min(best, hit.map { $0.t + 5 } ?? 99_999)
+        }
+        return best.isFinite ? best : nil
     }
 
     private func row(_ label: String, _ value: String, ok: Bool) -> some View {

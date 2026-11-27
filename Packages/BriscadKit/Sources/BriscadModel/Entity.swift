@@ -1,3 +1,4 @@
+import Foundation
 import BriscadCore
 import BriscadGeometry
 import BriscadParametric
@@ -33,6 +34,7 @@ public enum EntityContent: Sendable, Equatable, Codable {
     case image(ImageUnderlay)
 
     public var isGroup: Bool { if case .group = self { true } else { false } }
+    public var isBox: Bool { if case .box = self { true } else { false } }
 
     public var image: ImageUnderlay? { if case .image(let i) = self { i } else { nil } }
 
@@ -58,6 +60,14 @@ public enum EntityContent: Sendable, Equatable, Codable {
 
     public var dimension: DimensionSpec? {
         if case .parametric(.dimension(let d)) = self { d } else { nil }
+    }
+
+    public var railing: RailingSpec? {
+        if case .parametric(.railing(let r)) = self { r } else { nil }
+    }
+
+    public var skirting: SkirtingSpec? {
+        if case .parametric(.skirting(let s)) = self { s } else { nil }
     }
 
     public var sketch: Sketch2D? {
@@ -110,6 +120,8 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
     public var color: SIMD4<Float>?
     /// Material id per mesh slot (part of the object), overriding the type defaults.
     public var materials: [Int: String] = [:]
+    /// Tag (layer) the entity is on; nil is untagged and always drawn.
+    public var tag: UUID?
 
     public init(
         id: EntityID = EntityID(),
@@ -136,7 +148,7 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
         return m.isEmpty ? nil : m
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, parent, children, transform, content, geometry, color, materials }
+    private enum CodingKeys: String, CodingKey { case id, name, parent, children, transform, content, geometry, color, materials, tag }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -153,6 +165,7 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
         if let m = try c.decodeIfPresent([String: String].self, forKey: .materials) {
             for (k, v) in m { if let slot = Int(k) { materials[slot] = v } }
         }
+        tag = try c.decodeIfPresent(UUID.self, forKey: .tag)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -165,6 +178,7 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
         try c.encode(content, forKey: .content)
         if !geometry.isEmpty { try c.encode(geometry, forKey: .geometry) }
         if let color { try c.encode([color.x, color.y, color.z, color.w], forKey: .color) }
+        try c.encodeIfPresent(tag, forKey: .tag)
         if !materials.isEmpty { try c.encode(Dictionary(uniqueKeysWithValues: materials.map { (String($0.key), $0.value) }), forKey: .materials) }
     }
 
@@ -185,9 +199,11 @@ extension EntityContent {
             case .wall: ["Innside", "Utside", "Topp og ender", "Glass", "Dørblad", "Karm og sprosser"]
             case .slab: ["Gulv", "Himling", "Kant"]
             case .roof: ["Taktekking", "Underside"]
-            case .stair: ["Trinn", "Vanger og opptrinn", "Håndløper"]
+            case .stair: ["Trinn", "Vanger og opptrinn", "Håndløper og spiler", "Fri høyde"]
             case .cabinet: ["Skrog", "Fronter", "Benkeplate", "Hvitevarer", "Sokkel", "Håndtak og stål", "Glass"]
             case .dimension, .sketch: []
+            case .railing: ["Stolper og håndlist", "Glass"]
+            case .skirting: ["List"]
             }
         case .box: ["Overflate"]
         case .group: []
@@ -216,7 +232,7 @@ extension EntityContent {
                 default: return "oak-floor"
                 }
             case .roof: return slot == 0 ? "roof-tiles-dark" : "cladding-wood"
-            case .stair: return slot == 2 ? "paint-anthracite" : "oak"
+            case .stair: return slot == 3 ? "clearance" : (slot == 2 ? "paint-anthracite" : "oak")
             case .cabinet:
                 switch slot {
                 case 1: return "front-white"
@@ -228,6 +244,8 @@ extension EntityContent {
                 default: return "melamine-white"
                 }
             case .dimension, .sketch: return "paint-anthracite"
+            case .railing: return slot == 1 ? "glass" : "paint-white"
+            case .skirting: return "paint-white"
             }
         default: return "plaster-white"
         }

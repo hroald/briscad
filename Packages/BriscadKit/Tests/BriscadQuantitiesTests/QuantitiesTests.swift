@@ -23,13 +23,32 @@ import Testing
     }
 
     @Test func stairParts() {
-        let spec = StairSpec(kind: .lShaped, totalRise: 2700, width: 900)
+        let spec = StairSpec(kind: .lShaped, totalRise: 2700, width: 900, balusters: true)
         let bom = StairQuantities.bill(for: spec, name: "Trapp")
         let treads = bom.parts.first { $0.name == "Inntrinn" }!
         #expect(treads.quantity == 13)
         #expect(bom.parts.filter { $0.name.hasPrefix("Vange") }.count == 2)
         #expect(bom.parts.contains { $0.name == "Repos plate" })
         #expect(bom.parts.first { $0.name == "Spiler" }!.quantity > 10)
+        #expect(!StairQuantities.bill(for: StairSpec(kind: .lShaped), name: "T").parts.contains { $0.name == "Spiler" })
+    }
+
+    @Test func railingAndSkirtingParts() {
+        let rail = RailingSpec(path: [Vec2(0, 0), Vec2(3000, 0)], height: 1000)
+        let out = RailingGenerator.generate(rail)
+        #expect(out.posts == 4)                       // three bays of 1000
+        let bom = RailingQuantities.bill(for: rail, name: "R")
+        #expect(bom.parts.first { $0.name == "Spile" }!.quantity == out.balusters)
+        // Balusters keep the clear gap at or under the specified 95 mm.
+        let clear = 1000.0 - 70
+        let n = Double(out.balusters / 3)
+        #expect((clear - n * 25) / (n + 1) <= 95.01)
+        let glass = RailingQuantities.bill(for: RailingSpec(path: [Vec2(0, 0), Vec2(2400, 0)], infill: .glass), name: "G")
+        #expect(glass.items.filter { $0.name.hasPrefix("Herdet") }.count == 2)
+
+        let room = SkirtingSpec(path: [Vec2(0, 0), Vec2(4000, 0), Vec2(4000, 3000), Vec2(0, 3000)], gaps: [Vec2(1000, 900)])
+        #expect(abs(room.length - (14000 - 900)) < 0.01)
+        #expect(SkirtingQuantities.bill(for: room, name: "L").parts.count == 5)
     }
 
     @Test func linearNestingUsesStockWell() {

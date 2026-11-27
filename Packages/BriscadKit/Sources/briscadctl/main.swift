@@ -273,11 +273,12 @@ func houseModel() -> Model {
     b.insert(Entity(name: "Hyller 3. etg", transform: .translation(Vec3(8830, 250, L3)), content: .box(size: Vec3(270, 3250, 1200))))
 
     // Railings: around the stair well on the second floor, the void and the well on the loft.
-    func rail(_ name: String, from a: Vec2, to bb: Vec2, z: Double, h: Double = 1000) {
+    func rail(_ name: String, from a: Vec2, to bb: Vec2, z: Double, h: Double = 1000, infill: RailingSpec.Infill = .balusters, location: RailingSpec.Location = .gallery) {
         let d = bb - a
         let len = d.length
-        b.insert(Entity(name: name, transform: .translation(Vec3(a.x, a.y, z)) * .rotation(angle: atan2(d.y, d.x), axis: .unitZ),
-                        content: .box(size: Vec3(len, 40, h))))
+        _ = d; _ = len
+        b.insert(Entity(name: name, content: .parametric(.railing(RailingSpec(path: [a, bb], baseZ: z, height: h, infill: infill, location: location,
+                                                                              fallHeight: z - L1)))))
     }
     // The well's south edge east of the arriving flight, and the open core between the flights.
     rail("Rekkverk trappeåpning sør", from: Vec2(7950, 6060), to: Vec2(9800, 6060), z: L2)
@@ -299,7 +300,7 @@ func houseModel() -> Model {
         b.insert(Entity(name: "Stolpe \(i + 1)", transform: .translation(Vec3(x, -2000, -150)), content: .box(size: Vec3(250, 250, top + 150))))
     }
     for i in 0..<3 {
-        rail("Glassrekkverk terrasse \(i + 1)", from: Vec2(posts[i] + 275, -1980), to: Vec2(posts[i + 1] - 25, -1980), z: L2, h: 900)
+        rail("Glassrekkverk terrasse \(i + 1)", from: Vec2(posts[i] + 275, -1980), to: Vec2(posts[i + 1] - 25, -1980), z: L2, h: 900, infill: .glass, location: .balcony)
     }
 
     // Kitchen on the second floor: U-shaped along the north wall, the west wall and the end
@@ -537,12 +538,23 @@ case "report":
     let pages = MainActor.assumeIsolated { Reports.compliancePages(model: model, projectName: path.deletingPathExtension().lastPathComponent) }
     try PDFExporter.write(pages, to: URL(fileURLWithPath: out))
     print("wrote \(out) (\(pages.count) sider)")
+case "kitchen-elevations":
+    guard let path, let out = args.dropFirst(2).first else { print("usage: briscadctl kitchen-elevations <in.briscad> <out.pdf>"); exit(2) }
+    let model = try ModelFile.read(FileWrapper(url: path))
+    var options = KitchenElevation.Options()
+    options.projectName = path.deletingPathExtension().lastPathComponent
+    let pages = KitchenElevation.pages(for: model, options: options)
+    try PDFExporter.write(pages, to: URL(fileURLWithPath: out))
+    print("wrote \(out) (\(pages.count) sider)")
 case "cutlist":
     guard let path, let out = args.dropFirst(2).first else { print("usage: briscadctl cutlist <in.briscad> <out.pdf>"); exit(2) }
     let model = try ModelFile.read(FileWrapper(url: path))
     let pages = Reports.cutListPages(model: model, projectName: path.deletingPathExtension().lastPathComponent)
     try PDFExporter.write(pages, to: URL(fileURLWithPath: out))
     print("wrote \(out) (\(pages.count) sider)")
+case "headroom":
+    guard let path else { exit(2) }
+    let m = try ModelFile.read(FileWrapper(url: path)); debugHeadroom(m); debugStairExtent(m)
 case "info":
     guard let path else { print("missing path"); exit(2) }
     let model = try ModelFile.read(FileWrapper(url: path))

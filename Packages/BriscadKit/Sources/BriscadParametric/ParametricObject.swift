@@ -11,6 +11,8 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
     case cabinet(CabinetSpec)
     case dimension(DimensionSpec)
     case sketch(Sketch2D)
+    case railing(RailingSpec)
+    case skirting(SkirtingSpec)
 
     public var title: String {
         switch self {
@@ -21,6 +23,8 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .cabinet(let c): c.kind.title
         case .dimension: "Mål"
         case .sketch: "Skisse"
+        case .railing: "Rekkverk"
+        case .skirting: "Gulvlist"
         }
     }
 
@@ -38,6 +42,8 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .cabinet(let spec): CabinetGenerator.mesh(spec)
         case .dimension(let spec): DimensionGenerator.mesh(spec)
         case .sketch(let spec): SketchGenerator.mesh(spec)
+        case .railing(let spec): RailingGenerator.generate(spec).mesh
+        case .skirting(let spec): SkirtingGenerator.mesh(spec)
         }
     }
 
@@ -51,6 +57,8 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .cabinet: SIMD4(0.96, 0.96, 0.94, 1)
         case .dimension: SIMD4(0.15, 0.15, 0.15, 1)
         case .sketch: SIMD4(0.15, 0.45, 0.9, 1)
+        case .railing: SIMD4(0.24, 0.25, 0.26, 1)
+        case .skirting: SIMD4(0.95, 0.95, 0.93, 1)
         }
     }
 
@@ -65,6 +73,8 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .cabinet(let spec): CabinetGenerator.snapPoints(spec)
         case .dimension(let spec): DimensionGenerator.snapPoints(spec)
         case .sketch(let spec): SketchGenerator.snapPoints(spec)
+        case .railing(let spec): RailingGenerator.generate(spec).snapPoints
+        case .skirting(let spec): SkirtingGenerator.snapPoints(spec)
         }
     }
 }

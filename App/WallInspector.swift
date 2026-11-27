@@ -218,6 +218,28 @@ struct RoomLabelsOverlay: View {
                     }
                 }
             }
+            // Rule failures pinned where they apply.
+            if env.showBadges {
+                let fails = Dictionary(grouping: results.filter { $0.status == .fail && $0.anchor != nil && !$0.subjectID.hasPrefix("room-") }, by: \.subjectID)
+                ForEach(Array(fails.keys.sorted()), id: \.self) { key in
+                    if let list = fails[key], let anchor = list.first?.anchor,
+                       env.clipZ.map({ anchor.z - 1500 < $0 }) ?? true, let p = env.project(anchor) {
+                        let worst = list.map(\.rule.severity).max() ?? .anbefaling
+                        let focused = list.contains { $0.id == env.focusedResultID }
+                        HStack(spacing: 3) {
+                            Image(systemName: worst == .anbefaling ? "info.circle.fill" : "exclamationmark.triangle.fill")
+                            if list.count > 1 || focused { Text(focused ? list.first { $0.id == env.focusedResultID }!.rule.title : "\(list.count)") }
+                        }
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5).padding(.vertical, 2)
+                        .background(worst == .anbefaling ? Color.blue : (worst == .krav ? Color.red : Color.orange), in: Capsule())
+                        .scaleEffect(focused ? 1.3 : 1)
+                        .help(list.map { "\($0.rule.source): \($0.message)" }.joined(separator: "\n"))
+                        .position(x: p.x, y: geo.size.height - p.y)
+                    }
+                }
+            }
             // Interior view: only the active level's rooms; exterior: everything.
             let visible = env.showRoomLabels ? (env.interiorView ? rooms.filter { abs($0.z - env.activeLevel.elevation) <= 50 } : rooms) : []
             ForEach(visible) { room in

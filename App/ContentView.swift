@@ -124,6 +124,7 @@ struct ContentView: View {
         case .calibrate: "scope"
         case .sketch: "pencil.and.ruler"
         case .eyeLevel: "figure.stand"
+        case .railing: "rectangle.split.3x1.fill"
         }
     }
 }
@@ -190,6 +191,7 @@ private struct SideToolbar: View {
             sideButton("Teksturer", icon: "paintpalette", help: "Vis materialteksturer (⇧⌘T); av gir flate farger.", active: env.showTextures) { env.showTextures.toggle() }
             sideButton("Glass", icon: "window.casement", help: "Vis glass i vinduer (⇧⌘G).", active: env.showGlass) { env.showGlass.toggle() }
             sideButton("Dører", icon: "door.left.hand.closed", help: "Vis dørblad (⇧⌘D).", active: env.showDoors) { env.showDoors.toggle() }
+            sideButton("Avvik", icon: "exclamationmark.triangle", help: "Vis avvik fra TEK17 og anbefalinger som merker i modellen (⇧⌘P).", active: env.showBadges) { env.showBadges.toggle() }
             Divider().padding(.vertical, 4)
             sideButton("Vis alt", icon: "arrow.up.left.and.arrow.down.right", help: "Vis hele modellen.", active: false) { editor.frameAllRequest += 1 }
             sideButton("Plan", icon: "square.grid.3x3.topleft.filled", help: "Planvisning ovenfra av aktiv etasje.", active: false) { editor.planViewRequest += 1 }

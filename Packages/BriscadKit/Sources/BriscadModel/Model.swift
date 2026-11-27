@@ -116,16 +116,47 @@ public struct ComplianceSettings: Sendable, Equatable, Codable {
     public init() {}
 }
 
+/// A tag (layer, SketchUp's "tag"): entities carry at most one, hidden tags are not drawn.
+public struct Tag: Sendable, Equatable, Codable, Identifiable, Hashable {
+    public var id: UUID
+    public var name: String
+    public var visible: Bool
+    public init(id: UUID = UUID(), name: String, visible: Bool = true) {
+        self.id = id
+        self.name = name
+        self.visible = visible
+    }
+}
+
+/// Unit price for a material or item name (matched as a case-insensitive substring).
+public struct PriceEntry: Sendable, Equatable, Codable, Identifiable, Hashable {
+    public var id: UUID
+    public var match: String
+    /// Price in NOK per unit: per metre for linear parts, per m² for sheets, per item otherwise.
+    public var price: Double
+    public init(id: UUID = UUID(), match: String, price: Double) {
+        self.id = id
+        self.match = match
+        self.price = price
+    }
+}
+
 public struct ModelSettings: Sendable, Equatable, Codable {
     public var displayUnit: LengthUnit = .millimetres
     public var rooms: [RoomAnnotation] = []
     public var compliance = ComplianceSettings()
     public var levels: [Level] = [Level(name: "1. etasje", elevation: 0)]
     public var scenes: [SavedScene] = []
+    /// Direction of north, radians anticlockwise from the model's +y axis.
+    public var northAngle: Double = 0
+    public var tags: [Tag] = []
+    public var prices: [PriceEntry] = PriceEntry.defaults
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case displayUnit, rooms, compliance, levels, scenes }
+    public func tag(_ id: UUID?) -> Tag? { id.flatMap { i in tags.first { $0.id == i } } }
+
+    private enum CodingKeys: String, CodingKey { case displayUnit, rooms, compliance, levels, scenes, northAngle, tags, prices }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -134,6 +165,9 @@ public struct ModelSettings: Sendable, Equatable, Codable {
         compliance = try c.decodeIfPresent(ComplianceSettings.self, forKey: .compliance) ?? ComplianceSettings()
         levels = try c.decodeIfPresent([Level].self, forKey: .levels) ?? [Level(name: "1. etasje", elevation: 0)]
         scenes = try c.decodeIfPresent([SavedScene].self, forKey: .scenes) ?? []
+        northAngle = try c.decodeIfPresent(Double.self, forKey: .northAngle) ?? 0
+        tags = try c.decodeIfPresent([Tag].self, forKey: .tags) ?? []
+        prices = try c.decodeIfPresent([PriceEntry].self, forKey: .prices) ?? PriceEntry.defaults
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -143,6 +177,9 @@ public struct ModelSettings: Sendable, Equatable, Codable {
         try c.encode(compliance, forKey: .compliance)
         try c.encode(levels, forKey: .levels)
         if !scenes.isEmpty { try c.encode(scenes, forKey: .scenes) }
+        if northAngle != 0 { try c.encode(northAngle, forKey: .northAngle) }
+        if !tags.isEmpty { try c.encode(tags, forKey: .tags) }
+        if prices != PriceEntry.defaults { try c.encode(prices, forKey: .prices) }
     }
 
     public var sortedLevels: [Level] { levels.sorted { $0.elevation < $1.elevation } }
@@ -373,9 +410,12 @@ public struct Model: Sendable, Equatable, Codable {
     }
 
     /// Nearest entity hit by a world-space ray, ignoring the root and groups themselves.
-    public func pick(_ ray: Ray) -> Hit? {
+    public func pick(_ ray: Ray) -> Hit? { pick(ray, where: { _ in true }) }
+
+    /// Nearest hit among the entities `include` accepts.
+    public func pick(_ ray: Ray, where include: (Entity) -> Bool) -> Hit? {
         var best: Hit? = nil
-        for e in drawableEntities {
+        for e in drawableEntities where include(e) {
             guard let mesh = e.localMesh() else { continue }
             let world = worldTransform(of: e.id)
             guard mesh.bounds.transformed(by: world).intersect(ray) != nil else { continue }
@@ -391,4 +431,29 @@ public struct Model: Sendable, Equatable, Codable {
         }
         return best
     }
+}
+
+extension PriceEntry {
+    /// Indicative Norwegian builder's-merchant prices (NOK incl. VAT, 2026), for estimates only.
+    public static let defaults: [PriceEntry] = [
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!, match: "C24 48×98", price: 39),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!, match: "C24 48×148", price: 62),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!, match: "C24 48×198", price: 89),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000004")!, match: "gips", price: 75),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000005")!, match: "melamin", price: 260),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000006")!, match: "MDF", price: 420),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000007")!, match: "benkeplate", price: 1900),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000008")!, match: "kryssfiner", price: 330),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000009")!, match: "trappetrinn", price: 1400),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!, match: "håndløper", price: 180),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!, match: "håndlist", price: 160),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-00000000000C")!, match: "spile", price: 45),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-00000000000D")!, match: "stolpe", price: 120),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-00000000000E")!, match: "gulvlist", price: 55),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-00000000000F")!, match: "isolasjon", price: 70),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000010")!, match: "hengsler", price: 65),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000011")!, match: "skuffeskinner", price: 420),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000012")!, match: "håndtak", price: 120),
+        PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000013")!, match: "glass", price: 2800),
+    ]
 }

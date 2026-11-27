@@ -64,6 +64,7 @@ public enum MaterialLibrary {
         Material(id: "black-glass", name: "Sort glass", color: SIMD4(0.07, 0.07, 0.08, 1), pattern: .blackGlass, scale: 400),
         Material(id: "steel", name: "Rustfritt stål", color: SIMD4(0.70, 0.71, 0.72, 1), pattern: .steel, scale: 400),
         Material(id: "glass", name: "Glass", color: SIMD4(0.70, 0.84, 0.88, 0.32)),
+        Material(id: "clearance", name: "Frihøyde (markering)", color: SIMD4(0.95, 0.45, 0.25, 0.18)),
         Material(id: "paint-white", name: "Maling hvit", color: SIMD4(0.96, 0.96, 0.95, 1)),
         Material(id: "paint-anthracite", name: "Maling antrasitt", color: SIMD4(0.24, 0.25, 0.26, 1)),
     ]

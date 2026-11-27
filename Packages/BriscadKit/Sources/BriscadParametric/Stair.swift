@@ -7,7 +7,7 @@ import Foundation
 /// `turnsLeft` or right. Dimensions in mm, local to the owning entity.
 public struct StairSpec: Codable, Sendable, Equatable, Hashable {
     public enum Kind: String, Codable, Sendable, CaseIterable, Identifiable {
-        case straight, lShaped, uShaped, lShapedWinder, uShapedWinder
+        case straight, lShaped, uShaped, lShapedWinder, uShapedWinder, spiral
         public var id: String { rawValue }
         public var title: String {
             switch self {
@@ -16,6 +16,7 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
             case .uShaped: "U-trapp (repos)"
             case .lShapedWinder: "L-trapp (svingt)"
             case .uShapedWinder: "U-trapp (svingt)"
+            case .spiral: "Spindeltrapp"
             }
         }
     }
@@ -52,12 +53,26 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
     public var walkingLineOffset: Double
     /// Half-turn winder stairs: open core between the two flights (its width across).
     public var flightGap: Double
+    /// Spiral stairs: diameter of the central column; `origin` is its centre, `direction`
+    /// the angle of the first tread's leading edge, `turnsLeft` climbs anticlockwise.
+    public var spiralCoreDiameter: Double
+    /// Balusters (spiler) under the handrails at `balusterGap` clear spacing.
+    public var balusters: Bool
+    public var balusterWidth: Double
+    public var balusterGap: Double
+    /// Heavier newel posts (90 × 90) at the ends of each flight instead of 40 × 40 posts.
+    public var newelPosts: Bool
+    /// Draws the required free-height volume above the treads (translucent, material slot 3).
+    public var showHeadroom: Bool
+    public var headroomClearance: Double
 
     public init(kind: Kind = .straight, origin: Vec2 = .zero, direction: Double = 0, turnsLeft: Bool = false,
                 baseZ: Double = 0, totalRise: Double = 2700, width: Double = 900, riserCount: Int? = nil, going: Double? = nil,
                 firstFlightSteps: Int? = nil, nosing: Double = 25, treadThickness: Double = 40, closedRisers: Bool = true,
                 stringerThickness: Double = 45, stringerDepth: Double = 280, handrailLeft: Bool = false, handrailRight: Bool = true,
-                handrailHeight: Double = 900, winderCount: Int = 3, walkingLineOffset: Double = 300, flightGap: Double = 0) {
+                handrailHeight: Double = 900, winderCount: Int = 3, walkingLineOffset: Double = 300, flightGap: Double = 0,
+                spiralCoreDiameter: Double = 200, balusters: Bool = false, balusterWidth: Double = 25, balusterGap: Double = 95,
+                newelPosts: Bool = false, showHeadroom: Bool = false, headroomClearance: Double = 2000) {
         self.kind = kind
         self.origin = origin
         self.direction = direction
@@ -79,12 +94,20 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
         self.winderCount = max(3, winderCount)
         self.walkingLineOffset = max(0, walkingLineOffset)
         self.flightGap = max(0, flightGap)
+        self.spiralCoreDiameter = max(40, spiralCoreDiameter)
+        self.balusters = balusters
+        self.balusterWidth = max(10, balusterWidth)
+        self.balusterGap = max(10, balusterGap)
+        self.newelPosts = newelPosts
+        self.showHeadroom = showHeadroom
+        self.headroomClearance = headroomClearance
     }
 
     private enum CodingKeys: String, CodingKey {
         case kind, origin, direction, turnsLeft, baseZ, totalRise, width, riserCount, going, firstFlightSteps, nosing
         case treadThickness, closedRisers, stringerThickness, stringerDepth, handrailLeft, handrailRight, handrailHeight
         case winderCount, walkingLineOffset, flightGap
+        case spiralCoreDiameter, balusters, balusterWidth, balusterGap, newelPosts, showHeadroom, headroomClearance
     }
 
     public init(from decoder: Decoder) throws {
@@ -110,6 +133,13 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
         winderCount = max(3, try c.decodeIfPresent(Int.self, forKey: .winderCount) ?? 3)
         walkingLineOffset = try c.decodeIfPresent(Double.self, forKey: .walkingLineOffset) ?? 300
         flightGap = try c.decodeIfPresent(Double.self, forKey: .flightGap) ?? 0
+        spiralCoreDiameter = try c.decodeIfPresent(Double.self, forKey: .spiralCoreDiameter) ?? 200
+        balusters = try c.decodeIfPresent(Bool.self, forKey: .balusters) ?? false
+        balusterWidth = try c.decodeIfPresent(Double.self, forKey: .balusterWidth) ?? 25
+        balusterGap = try c.decodeIfPresent(Double.self, forKey: .balusterGap) ?? 95
+        newelPosts = try c.decodeIfPresent(Bool.self, forKey: .newelPosts) ?? false
+        showHeadroom = try c.decodeIfPresent(Bool.self, forKey: .showHeadroom) ?? false
+        headroomClearance = try c.decodeIfPresent(Double.self, forKey: .headroomClearance) ?? 2000
     }
 
     /// Resolved step geometry.
@@ -132,7 +162,7 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
         let steps = n - 1  // treads; the top riser lands on the floor
         var flights: [Int]
         switch kind {
-        case .straight:
+        case .straight, .spiral:
             flights = [steps]
         case .lShaped, .uShaped:
             // The landing takes one riser of its own.
@@ -160,6 +190,15 @@ public enum StairGenerator {
         /// Total horizontal run along the walking line.
         public var run: Double
         public var handrailLength: Double
+        /// Every walking surface (tread, winder, landing) with the height of its top.
+        public var treads: [Tread] = []
+        public var balusterCount: Int = 0
+        public var postCount: Int = 0
+    }
+
+    public struct Tread: Sendable, Equatable {
+        public var polygon: Polygon2
+        public var top: Double
     }
 
     public static func generate(_ spec: StairSpec) -> Output {
@@ -189,6 +228,31 @@ public enum StairGenerator {
             let poly = Polygon2(outer: corners).normalized()
             railMesh.append(TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, z0), normal: .unitZ), height: z1 - z0))
         }
+        var treads: [Tread] = []
+        var balusterCount = 0, postCount = 0
+        let post = spec.newelPosts ? 90.0 : 40.0
+        /// Balusters between two plan points; heights interpolate along the run (0…1).
+        func balusterRow(_ a: Vec2, _ b: Vec2, base: (Double) -> Double, rail: (Double) -> Double) {
+            guard spec.balusters else { return }
+            let d = b - a, len = d.length
+            guard len > spec.balusterWidth else { return }
+            let pitch = spec.balusterWidth + spec.balusterGap
+            let count = max(1, Int((len / pitch).rounded(.up)))
+            let step = len / Double(count)
+            let dir = d / len, n = dir.perpendicular
+            let bw = spec.balusterWidth
+            for i in 0..<count {
+                let s = (Double(i) + 0.5) * step / len
+                let c = a + d * s
+                let z0 = base(s), z1 = rail(s)
+                guard z1 - z0 > 50 else { continue }
+                let hu: Vec2 = dir * (bw / 2), hv: Vec2 = n * (bw / 2)
+                let p0: Vec2 = c - hu - hv, p1: Vec2 = c + hu - hv, p2: Vec2 = c + hu + hv, p3: Vec2 = c - hu + hv
+                let ring: [Vec2] = [p0, p1, p2, p3]
+                railMesh.append(TriMesh.extrude(Polygon2(outer: ring).normalized(), on: Plane(origin: Vec3(0, 0, z0), normal: .unitZ), height: z1 - z0))
+                balusterCount += 1
+            }
+        }
         var frame = Frame(origin: spec.origin, dir: Vec2(cos(spec.direction), sin(spec.direction)))
         var z = spec.baseZ
         var run = 0.0
@@ -204,6 +268,7 @@ public enum StairGenerator {
                 if spec.closedRisers {
                     box(frame, u0: u0, u1: u0 + 20, v0: 0, v1: w, z0: top - r, z1: top - t)
                 }
+                treads.append(Tread(polygon: Polygon2(outer: [frame.point(u0 - spec.nosing, 0), frame.point(u1 - spec.nosing, 0), frame.point(u1 - spec.nosing, w), frame.point(u0 - spec.nosing, w)]).normalized(), top: top))
                 snaps.append(Vec3(frame.point(u0, 0).x, frame.point(u0, 0).y, top))
                 snaps.append(Vec3(frame.point(u0, w).x, frame.point(u0, w).y, top))
             }
@@ -225,9 +290,15 @@ public enum StairGenerator {
                 let rail = [Vec3(a.x, a.y, zStart), Vec3(b.x, b.y, zEnd), Vec3(b.x, b.y, zEnd + 40), Vec3(a.x, a.y, zStart + 40)]
                 let plane = Plane(origin: rail[0], normal: Vec3(frame.left.x, frame.left.y, 0))
                 railMesh.append(TriMesh.extrude(Polygon2(outer: rail.map { plane.to2D($0) }).normalized(), on: plane, height: 30))
-                for (u, zz) in [(0.0, z + r), (length, z + Double(steps) * r)] {
-                    railBox(frame, u0: u, u1: u + 40, v0: v, v1: v + 40, z0: zz, z1: zz + spec.handrailHeight)
+                for (u, zz) in [(0.0, z + r), (length - post, z + Double(steps) * r)] {
+                    let vv = v == 0 ? 0 : w - post
+                    railBox(frame, u0: u, u1: u + post, v0: vv, v1: vv + post, z0: zz - t, z1: zz + spec.handrailHeight + (spec.newelPosts ? 80 : 0))
+                    postCount += 1
                 }
+                let zFlight = z
+                balusterRow(frame.point(post, v + 15), frame.point(length - post, v + 15),
+                            base: { s in zFlight + Double(min(steps, Int(s * Double(steps)) + 1)) * r },
+                            rail: { s in zStart + (zEnd - zStart) * s })
                 handrail += (Vec3(b.x, b.y, zEnd) - Vec3(a.x, a.y, zStart)).length
             }
             footprint.append(Polygon2(outer: [frame.point(0, 0), frame.point(length, 0), frame.point(length, w), frame.point(0, w)]).normalized())
@@ -248,6 +319,7 @@ public enum StairGenerator {
             let top = z + r
             mesh.append(TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, top - 200), normal: .unitZ), height: 200))
             footprint.append(poly)
+            treads.append(Tread(polygon: poly, top: top))
             z = top
             run += depth
             let left = frame.left
@@ -361,6 +433,7 @@ public enum StairGenerator {
                     mesh.append(TriMesh.extrude(Polygon2(outer: quad.map { plane.to2D($0) }).normalized(), on: plane, height: 20))
                 }
                 footprint.append(poly)
+                treads.append(Tread(polygon: poly, top: top))
                 for p in worldRing { snaps.append(Vec3(p.x, p.y, top)) }
             }
             // Handrails follow the edge ends, 30 mm in from the edge, one riser plus the rail
@@ -384,6 +457,8 @@ public enum StairGenerator {
                     let plane = Plane(origin: rail[0], normal: Vec3(n2.x, n2.y, 0))
                     railMesh.append(TriMesh.extrude(Polygon2(outer: rail.map { plane.to2D($0) }).normalized(), on: plane, height: 30))
                     handrail += (b - a).length
+                    let baseZ = z + Double(i + 1) * r
+                    balusterRow(Vec2(a.x, a.y), Vec2(b.x, b.y), base: { _ in baseZ }, rail: { s in a.z + (b.z - a.z) * s })
                 }
             }
             z += Double(k) * r
@@ -401,7 +476,60 @@ public enum StairGenerator {
             }
         }
 
+        /// Spiral stair: wedge treads around a central column, the going measured on the walking line.
+        func spiral() {
+            let rc = spec.spiralCoreDiameter / 2
+            let outerR = rc + w
+            let rw = rc + min(max(spec.walkingLineOffset, 100), w - 50)
+            let sign: Double = spec.turnsLeft ? 1 : -1
+            let dTheta = g / rw * sign
+            let nose = spec.nosing / rw * sign
+            let steps = sol.flightSteps[0]
+            let c = spec.origin
+            func at(_ radius: Double, _ theta: Double) -> Vec2 { c + Vec2(cos(theta), sin(theta)) * radius }
+            var railPts: [Vec3] = []
+            for i in 0..<steps {
+                let a0 = spec.direction + Double(i) * dTheta - nose, a1 = spec.direction + Double(i + 1) * dTheta
+                let top = z + Double(i + 1) * r
+                var ring: [Vec2] = []
+                let segs = 6
+                for k in 0...segs { ring.append(at(outerR, a0 + (a1 - a0) * Double(k) / Double(segs))) }
+                ring.append(at(rc, a1)); ring.append(at(rc, a0))
+                let poly = Polygon2(outer: ring).normalized()
+                mesh.append(TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, top - t), normal: .unitZ), height: t))
+                footprint.append(poly)
+                treads.append(Tread(polygon: poly, top: top))
+                snaps.append(Vec3(at(outerR, a1).x, at(outerR, a1).y, top))
+                railPts.append(Vec3(at(outerR - 30, a0 + nose).x, at(outerR - 30, a0 + nose).y, top + spec.handrailHeight))
+                if i == steps - 1 { railPts.append(Vec3(at(outerR - 30, a1).x, at(outerR - 30, a1).y, top + spec.handrailHeight)) }
+            }
+            // Central column.
+            var column: [Vec2] = []
+            for k in 0..<24 { column.append(at(rc, Double(k) / 24 * 2 * .pi)) }
+            mesh.append(TriMesh.extrude(Polygon2(outer: column).normalized(), on: Plane(origin: Vec3(0, 0, z), normal: .unitZ),
+                                        height: Double(steps) * r + spec.handrailHeight))
+            // Handrail and balusters on the outer edge (the column is the inner rail).
+            if spec.handrailLeft || spec.handrailRight {
+                for i in 0..<(railPts.count - 1) {
+                    let a = railPts[i], b = railPts[i + 1]
+                    let d = Vec2(b.x - a.x, b.y - a.y)
+                    guard d.length > 1e-9 else { continue }
+                    let n2 = d.perpendicular.normalized
+                    let rail = [a, b, Vec3(b.x, b.y, b.z + 40), Vec3(a.x, a.y, a.z + 40)]
+                    let plane = Plane(origin: rail[0], normal: Vec3(n2.x, n2.y, 0))
+                    railMesh.append(TriMesh.extrude(Polygon2(outer: rail.map { plane.to2D($0) }).normalized(), on: plane, height: 30))
+                    handrail += (b - a).length
+                    let baseZ = a.z - spec.handrailHeight
+                    balusterRow(Vec2(a.x, a.y), Vec2(b.x, b.y), base: { _ in baseZ }, rail: { s in a.z + (b.z - a.z) * s })
+                }
+            }
+            z += Double(steps) * r
+            run += Double(steps) * g
+        }
+
         switch spec.kind {
+        case .spiral:
+            spiral()
         case .straight:
             flight(sol.flightSteps[0])
         case .lShaped:
@@ -423,6 +551,14 @@ public enum StairGenerator {
         }
         mesh.assignSlotsByNormal(up: 0, down: 1, side: 1)   // treads; stringers, risers and undersides
         mesh.append(railMesh, slot: 2)
-        return Output(mesh: mesh, solution: sol, snapPoints: snaps, footprint: footprint, run: run, handrailLength: handrail)
+        if spec.showHeadroom {
+            var clearance = TriMesh()
+            for tr in treads {
+                clearance.append(TriMesh.extrude(tr.polygon, on: Plane(origin: Vec3(0, 0, tr.top), normal: .unitZ), height: spec.headroomClearance))
+            }
+            mesh.append(clearance, slot: 3)
+        }
+        return Output(mesh: mesh, solution: sol, snapPoints: snaps, footprint: footprint, run: run, handrailLength: handrail,
+                      treads: treads, balusterCount: balusterCount, postCount: postCount)
     }
 }

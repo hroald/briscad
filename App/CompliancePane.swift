@@ -1,3 +1,4 @@
+import BriscadGeometry
 import BriscadModel
 import BriscadRules
 import BriscadTools
@@ -19,7 +20,15 @@ struct CompliancePane: View {
                     get: { env.model.settings.compliance.tilgjengeligBoenhet },
                     set: { v in env.document.perform("Compliance") { tx in tx.modifySettings { $0.compliance.tilgjengeligBoenhet = v } } }
                 ))
-                LabeledContent("Regelsett", value: (try? RuleSet.bundled(env.model.settings.compliance.ruleSet))?.version ?? "–")
+                Picker("Regelsett", selection: Binding(
+                    get: { env.model.settings.compliance.ruleSet },
+                    set: { v in env.document.perform("Rule set") { tx in tx.modifySettings { $0.compliance.ruleSet = v } } }
+                )) {
+                    ForEach(RuleSet.available, id: \.id) { set in Text("\(set.name) (\(set.version))").tag(set.id) }
+                }
+                if let set = try? RuleSet.bundled(env.model.settings.compliance.ruleSet), let from = set.validFrom {
+                    LabeledContent("Gjelder fra", value: from)
+                }
                 Text("Tallene i regelsettet er foreløpige og må kontrolleres mot gjeldende TEK17 og veiledning fra DiBK før bruk i søknad.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -27,7 +36,14 @@ struct CompliancePane: View {
                 Section { Text("Tegn vegger og sett romtype under Rom for å få kontroll.").foregroundStyle(.secondary) }
             }
             if !fails.isEmpty {
-                Section("Avvik (\(fails.count))") { ForEach(fails) { ResultRow(result: $0) } }
+                Section("Avvik (\(fails.count))") {
+                    ForEach(fails) { r in
+                        ResultRow(result: r)
+                            .contentShape(Rectangle())
+                            .background(env.focusedResultID == r.id ? Color.accentColor.opacity(0.15) : .clear)
+                            .onTapGesture { focus(r) }
+                    }
+                }
             }
             if !infos.isEmpty {
                 Section("Informasjon (\(infos.count))") { ForEach(infos) { ResultRow(result: $0) } }
@@ -37,6 +53,18 @@ struct CompliancePane: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// Highlights the result's badge and turns the camera towards it.
+    private func focus(_ r: RuleResult) {
+        env.focusedResultID = r.id
+        env.showBadges = true
+        guard let anchor = r.anchor else { return }
+        if let level = env.model.settings.level(at: anchor.z - 1300) { env.activeLevelID = level.id }
+        var cam = env.camera
+        cam.target = anchor - Vec3(0, 0, 1000)
+        cam.distance = min(cam.distance, 9000)
+        env.pendingCamera = cam
     }
 }
 
