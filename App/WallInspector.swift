@@ -14,7 +14,7 @@ struct WallProperties: View {
 
     var body: some View {
         Form {
-            TextField("Name", text: Binding(
+            TextField("Navn", text: Binding(
                 get: { entity.name },
                 set: { new in env.document.perform("Rename") { tx in tx.setName(entity.id, new) } }
             ))
@@ -45,7 +45,7 @@ struct WallProperties: View {
                     }
                 }
                 if spec.openings.isEmpty {
-                    Text("Press D or V and click the wall to add a door or window.")
+                    Text("Trykk D eller V og klikk veggen for å legge til dør eller vindu.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

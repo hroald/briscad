@@ -13,21 +13,21 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
 
     public var title: String {
         switch self {
-        case .select: "Select"
-        case .line: "Line"
-        case .rectangle: "Rectangle"
-        case .pushPull: "Push/Pull"
-        case .move: "Move"
-        case .rotate: "Rotate"
-        case .eraser: "Eraser"
-        case .paint: "Paint"
-        case .tape: "Tape"
-        case .wall: "Wall"
-        case .door: "Door"
-        case .window: "Window"
-        case .stair: "Stair"
-        case .cabinet: "Cabinet"
-        case .calibrate: "Calibrate"
+        case .select: "Velg"
+        case .line: "Linje"
+        case .rectangle: "Rektangel"
+        case .pushPull: "Trykk/trekk"
+        case .move: "Flytt"
+        case .rotate: "Roter"
+        case .eraser: "Visk ut"
+        case .paint: "Mal"
+        case .tape: "Målebånd"
+        case .wall: "Vegg"
+        case .door: "Dør"
+        case .window: "Vindu"
+        case .stair: "Trapp"
+        case .cabinet: "Skap"
+        case .calibrate: "Kalibrer"
         }
     }
 

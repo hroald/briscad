@@ -15,7 +15,7 @@ public final class WallTool: Tool {
 
     public init() {}
 
-    public func activate(_ env: ToolEnvironment) { env.status = "Click the wall start point." }
+    public func activate(_ env: ToolEnvironment) { env.status = "Klikk startpunktet for veggen." }
     public func deactivate(_ env: ToolEnvironment) { points = [] }
 
     public func handle(_ event: ToolEvent, _ env: ToolEnvironment) {
@@ -74,7 +74,7 @@ public final class WallTool: Tool {
         }
         if let last = points.last, last.isApproximately(p) { return }
         points.append(p)
-        env.status = "Click the next point, type a length, click the start to close, Enter to finish."
+        env.status = "Klikk neste punkt, skriv inn en lengde, klikk startpunktet for å lukke, Enter avslutter."
     }
 
     private func spec(_ env: ToolEnvironment, closed: Bool, extra: Vec3? = nil) -> WallSpec {
@@ -91,7 +91,7 @@ public final class WallTool: Tool {
             points = []
             lockedAxis = nil
             env.clearOverlay()
-            env.status = "Click the wall start point."
+            env.status = "Klikk startpunktet for veggen."
         }
         guard points.count >= 2 else { return }
         let s = spec(env, closed: closed)
@@ -125,7 +125,7 @@ public final class WallTool: Tool {
             for p in points { o.points.append(RenderOverlay.Point(p, color: SIMD4(0.1, 0.1, 0.1, 1), size: 6)) }
         }
         if let a = points.last {
-            env.valueHint = "Length " + LengthFormatter.string(a.distance(to: flatten(snap.point)))
+            env.valueHint = "Lengde " + LengthFormatter.string(a.distance(to: flatten(snap.point)))
         } else {
             env.valueHint = snap.label
         }

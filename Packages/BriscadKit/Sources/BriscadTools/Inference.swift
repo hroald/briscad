@@ -23,16 +23,16 @@ public struct Snap: Sendable, Equatable {
 
     public var label: String {
         switch kind {
-        case .endpoint: "Endpoint"
-        case .midpoint: "Midpoint"
-        case .onEdge: "On Edge"
-        case .onFace: "On Face"
-        case .onEntity: "On Object"
-        case .axis(.x): "On Red Axis"
-        case .axis(.y): "On Green Axis"
-        case .axis(.z): "On Blue Axis"
-        case .onPlane: "On Plane"
-        case .ground: "On Ground"
+        case .endpoint: "Endepunkt"
+        case .midpoint: "Midtpunkt"
+        case .onEdge: "På kant"
+        case .onFace: "På flate"
+        case .onEntity: "På objekt"
+        case .axis(.x): "På rød akse"
+        case .axis(.y): "På grønn akse"
+        case .axis(.z): "På blå akse"
+        case .onPlane: "På plan"
+        case .ground: "På gulv"
         case .free: ""
         }
     }
@@ -64,7 +64,7 @@ public enum Inference {
             return finish(Snap(point: hit.point, kind: .endpoint, hit: hit, anchor: nil), plane)
         }
 
-        // Midpoints of context edges.
+        // Midtpunkts of context edges.
         if let ctx = env.document.model[env.context] {
             let world = env.document.model.worldTransform(of: env.context)
             var best: (Double, Vec3)? = nil

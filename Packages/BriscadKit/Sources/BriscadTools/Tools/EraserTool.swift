@@ -8,7 +8,7 @@ public final class EraserTool: Tool {
     public let id = ToolID.eraser
     public init() {}
 
-    public func activate(_ env: ToolEnvironment) { env.status = "Click an edge or object to erase it." }
+    public func activate(_ env: ToolEnvironment) { env.status = "Klikk en kant eller et objekt for å viske det ut." }
     public func deactivate(_ env: ToolEnvironment) {}
 
     public func handle(_ event: ToolEvent, _ env: ToolEnvironment) {

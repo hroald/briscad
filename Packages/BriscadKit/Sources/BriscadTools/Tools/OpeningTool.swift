@@ -16,7 +16,7 @@ public final class OpeningTool: Tool {
         self.id = kind == .door ? .door : .window
     }
 
-    public func activate(_ env: ToolEnvironment) { env.status = "Move over a wall and click to place a \(kind == .door ? "door" : "window")." }
+    public func activate(_ env: ToolEnvironment) { env.status = "Pek på en vegg og klikk for å plassere \(kind == .door ? "dør" : "vindu")." }
     public func deactivate(_ env: ToolEnvironment) { candidate = nil }
 
     public func handle(_ event: ToolEvent, _ env: ToolEnvironment) {

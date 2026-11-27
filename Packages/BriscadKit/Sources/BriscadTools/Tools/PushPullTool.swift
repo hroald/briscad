@@ -20,7 +20,7 @@ public final class PushPullTool: Tool {
 
     public init() {}
 
-    public func activate(_ env: ToolEnvironment) { env.status = "Click a face and drag, or click, move and click again." }
+    public func activate(_ env: ToolEnvironment) { env.status = "Klikk en flate og dra, eller klikk, flytt og klikk igjen." }
     public func deactivate(_ env: ToolEnvironment) { active = nil }
 
     public func handle(_ event: ToolEvent, _ env: ToolEnvironment) {
@@ -45,7 +45,7 @@ public final class PushPullTool: Tool {
                 let world = env.model.worldTransform(of: hit.entity)
                 let n = world.apply(toNormal: g.plane(of: f).normal)
                 active = Active(entity: hit.entity, face: f, start: hit.point, normal: n, downScreen: input.screen)
-                env.status = "Drag or move to set the distance, or type it."
+                env.status = "Dra eller flytt for å sette avstanden, eller skriv den inn."
             }
         case .up(let input):
             guard var a = active else { return }
@@ -91,7 +91,7 @@ public final class PushPullTool: Tool {
             o.previews[a.entity] = RenderOverlay.Preview(mesh: r.mesh, edges: r.edgeSegments.map { ($0.1, $0.2) })
             o.lines.append(RenderOverlay.Line(a.start, a.start + a.normal * a.distance, color: SIMD4(0.1, 0.1, 0.1, 1), width: 2))
         }
-        env.valueHint = "Distance " + LengthFormatter.string(a.distance)
+        env.valueHint = "Avstand " + LengthFormatter.string(a.distance)
     }
 
     private func commit(_ env: ToolEnvironment) {
@@ -102,6 +102,6 @@ public final class PushPullTool: Tool {
         env.document.perform("Push/Pull") { tx in
             tx.modifyGeometry(a.entity) { $0.pushPull(a.face, distance: a.distance) }
         }
-        env.status = "Click a face and drag, or click, move and click again."
+        env.status = "Klikk en flate og dra, eller klikk, flytt og klikk igjen."
     }
 }

@@ -53,11 +53,11 @@ private struct ContextBar: View {
             let name = env.model[env.context]?.name ?? "Model"
             Image(systemName: env.context == env.model.rootID ? "house" : "folder.badge.gearshape")
                 .foregroundStyle(.secondary)
-            Text(env.context == env.model.rootID ? "Model" : "Editing \(name)")
+            Text(env.context == env.model.rootID ? "Modell" : "Redigerer \(name)")
                 .font(.callout)
             Spacer()
             if env.context != env.model.rootID {
-                Button("Close") { env.enterContext(nil) }
+                Button("Lukk") { env.enterContext(nil) }
                     .controlSize(.small)
             }
         }
@@ -97,7 +97,7 @@ private struct OutlineList: View {
                     .foregroundStyle(.secondary)
                 Text(row.entity.name)
                 if !row.entity.geometry.isEmpty {
-                    Text("\(row.entity.geometry.faces.count) faces")
+                    Text("\(row.entity.geometry.faces.count) flater")
                         .font(.caption).foregroundStyle(.tertiary)
                 }
             }
@@ -106,8 +106,8 @@ private struct OutlineList: View {
         .listStyle(.sidebar)
         .overlay {
             if rows.isEmpty && env.model.root.geometry.isEmpty {
-                ContentUnavailableView("Empty model", systemImage: "cube.transparent",
-                                       description: Text("Press R and draw a rectangle, then P to push/pull it."))
+                ContentUnavailableView("Tom modell", systemImage: "cube.transparent",
+                                       description: Text("Trykk W og tegn vegger, eller R for et rektangel og P for å trekke det opp."))
             }
         }
     }
@@ -136,30 +136,30 @@ private struct PropertiesPane: View {
                 case .face(let id, let f):
                     if let g = document.model[id]?.geometry, g.faces[f] != nil {
                         Form {
-                            LabeledContent("Face area", value: areaString(g.area(of: f)))
-                            LabeledContent("Edges", value: "\(g.edges(of: f).count)")
-                            LabeledContent("Holes", value: "\(g.faces[f]!.holes.count)")
-                            Button("Make Group") { EditActions.makeGroup(env) }
+                            LabeledContent("Flateareal", value: areaString(g.area(of: f)))
+                            LabeledContent("Kanter", value: "\(g.edges(of: f).count)")
+                            LabeledContent("Hull", value: "\(g.faces[f]!.holes.count)")
+                            Button("Lag gruppe") { EditActions.makeGroup(env) }
                         }
                         .formStyle(.grouped)
                     }
                 case .edge(let id, let e):
                     if let g = document.model[id]?.geometry, g.edges[e] != nil {
                         Form {
-                            LabeledContent("Edge length", value: LengthFormatter.string(g.segment(e).length))
-                            LabeledContent("Faces", value: "\(g.faces(using: e).count)")
+                            LabeledContent("Kantlengde", value: LengthFormatter.string(g.segment(e).length))
+                            LabeledContent("Flater", value: "\(g.faces(using: e).count)")
                         }
                         .formStyle(.grouped)
                     }
                 }
             } else if env.selection.count > 1 {
                 VStack {
-                    ContentUnavailableView("\(env.selection.count) items selected", systemImage: "cube.fill")
-                    Button("Make Group") { EditActions.makeGroup(env) }.padding(.bottom)
+                    ContentUnavailableView("\(env.selection.count) valgt", systemImage: "cube.fill")
+                    Button("Lag gruppe") { EditActions.makeGroup(env) }.padding(.bottom)
                 }
             } else {
-                ContentUnavailableView("Nothing selected", systemImage: "cursorarrow",
-                                       description: Text("Click an object in the viewport."))
+                ContentUnavailableView("Ingenting valgt", systemImage: "cursorarrow",
+                                       description: Text("Klikk et objekt i modellen."))
             }
         }
     }
@@ -176,20 +176,20 @@ private struct EntityProperties: View {
     var body: some View {
         let e = entity
         Form {
-            TextField("Name", text: Binding(
+            TextField("Navn", text: Binding(
                 get: { e.name },
                 set: { new in document.perform("Rename") { tx in tx.setName(e.id, new) } }
             ))
-            Section("Position") {
+            Section("Posisjon") {
                 LengthField("X", value: e.transform.translation.x) { v in setPosition(axis: 0, v) }
                 LengthField("Y", value: e.transform.translation.y) { v in setPosition(axis: 1, v) }
                 LengthField("Z", value: e.transform.translation.z) { v in setPosition(axis: 2, v) }
             }
             if case .box(let size) = e.content {
-                Section("Size") {
-                    LengthField("Width", value: size.x) { v in setSize(size, axis: 0, v) }
-                    LengthField("Depth", value: size.y) { v in setSize(size, axis: 1, v) }
-                    LengthField("Height", value: size.z) { v in setSize(size, axis: 2, v) }
+                Section("Størrelse") {
+                    LengthField("Bredde", value: size.x) { v in setSize(size, axis: 0, v) }
+                    LengthField("Dybde", value: size.y) { v in setSize(size, axis: 1, v) }
+                    LengthField("Høyde", value: size.z) { v in setSize(size, axis: 2, v) }
                 }
             }
             if let img = e.content.image {
@@ -222,9 +222,9 @@ private struct EntityProperties: View {
                 }
             }
             if !e.geometry.isEmpty {
-                Section("Geometry") {
-                    LabeledContent("Faces", value: "\(e.geometry.faces.count)")
-                    LabeledContent("Edges", value: "\(e.geometry.edges.count)")
+                Section("Geometri") {
+                    LabeledContent("Flater", value: "\(e.geometry.faces.count)")
+                    LabeledContent("Kanter", value: "\(e.geometry.edges.count)")
                 }
             }
         }

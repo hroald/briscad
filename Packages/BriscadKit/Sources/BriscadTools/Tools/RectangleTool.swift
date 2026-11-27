@@ -14,7 +14,7 @@ public final class RectangleTool: Tool {
 
     public init() {}
 
-    public func activate(_ env: ToolEnvironment) { env.status = "Click the first corner." }
+    public func activate(_ env: ToolEnvironment) { env.status = "Klikk første hjørne." }
     public func deactivate(_ env: ToolEnvironment) { anchor = nil }
 
     public func handle(_ event: ToolEvent, _ env: ToolEnvironment) {
@@ -49,7 +49,7 @@ public final class RectangleTool: Tool {
             anchor = nil
             plane = nil
             env.clearOverlay()
-            env.status = "Click the first corner."
+            env.status = "Klikk første hjørne."
         default:
             break
         }
@@ -71,7 +71,7 @@ public final class RectangleTool: Tool {
             u = Vec3.unitZ.cross(p.normal).normalized
             v = p.normal.cross(u).normalized
         }
-        env.status = "Click the opposite corner, or type width;depth."
+        env.status = "Klikk motsatt hjørne, eller skriv bredde;dybde."
     }
 
     private func finish(_ env: ToolEnvironment, from a: Vec3, to c: Vec3) {
@@ -87,7 +87,7 @@ public final class RectangleTool: Tool {
         plane = nil
         corner = nil
         env.clearOverlay()
-        env.status = "Click the first corner."
+        env.status = "Klikk første hjørne."
     }
 
     private func draw(_ env: ToolEnvironment, _ snap: Snap, from a: Vec3, to c: Vec3) {

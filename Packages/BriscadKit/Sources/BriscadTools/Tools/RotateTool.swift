@@ -16,7 +16,7 @@ public final class RotateTool: Tool {
 
     public init() {}
 
-    public func activate(_ env: ToolEnvironment) { env.status = "Select objects, click the rotation centre, a reference point, then the target angle." }
+    public func activate(_ env: ToolEnvironment) { env.status = "Velg objekter, klikk rotasjonssenteret, et referansepunkt og så målvinkelen." }
     public func deactivate(_ env: ToolEnvironment) { centre = nil; reference = nil }
 
     public func handle(_ event: ToolEvent, _ env: ToolEnvironment) {
@@ -47,12 +47,12 @@ public final class RotateTool: Tool {
                     env.selection = [item]
                 }
                 items = env.selection
-                guard !items.entities.isEmpty else { env.status = "Select something to rotate first."; return }
+                guard !items.entities.isEmpty else { env.status = "Velg noe å rotere først."; return }
                 centre = snap.point
-                env.status = "Click a reference point."
+                env.status = "Klikk et referansepunkt."
             } else if reference == nil {
                 reference = snap.point
-                env.status = "Click the target angle, or type degrees."
+                env.status = "Klikk målvinkelen, eller skriv inn grader."
             } else if let c = centre, let r = reference {
                 commit(env, angle: angleBetween(c, r, snap.point))
             }
@@ -106,6 +106,6 @@ public final class RotateTool: Tool {
         centre = nil
         reference = nil
         env.clearOverlay()
-        env.status = "Rotated \(String(format: "%.1f", angle * 180 / .pi))°. Click a centre to rotate again."
+        env.status = "Rotated \(String(format: "%.1f", angle * 180 / .pi))°. Klikk et senter for å rotere igjen."
     }
 }

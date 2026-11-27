@@ -15,7 +15,7 @@ public final class StairTool: Tool {
 
     public init() {}
 
-    public func activate(_ env: ToolEnvironment) { env.status = "Click where the stair starts (bottom, right-hand edge seen climbing)." }
+    public func activate(_ env: ToolEnvironment) { env.status = "Klikk der trappen starter (nederst, høyre kant sett oppover)." }
     public func deactivate(_ env: ToolEnvironment) { start = nil }
 
     public func handle(_ event: ToolEvent, _ env: ToolEnvironment) {
@@ -30,7 +30,7 @@ public final class StairTool: Tool {
             if start == nil {
                 if snap.kind == .ground || snap.kind == .free { p.z = env.activeLevel.elevation }
                 start = p
-                env.status = "Click in the climbing direction (the length is solved from the rise)."
+                env.status = "Klikk i trappens retning (lengden beregnes fra etasjehøyden)."
             } else if let s = start {
                 p.z = s.z
                 commit(env, from: s, towards: p)
@@ -66,7 +66,7 @@ public final class StairTool: Tool {
         env.selection = [.entity(entity.id)]
         start = nil
         env.clearOverlay()
-        env.status = "Click where the stair starts (bottom, right-hand edge seen climbing)."
+        env.status = "Klikk der trappen starter (nederst, høyre kant sett oppover)."
     }
 
     private func draw(_ env: ToolEnvironment, _ snap: Snap) {

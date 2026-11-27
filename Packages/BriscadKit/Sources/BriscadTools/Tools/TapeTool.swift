@@ -13,7 +13,7 @@ public final class TapeTool: Tool {
 
     public init() {}
 
-    public func activate(_ env: ToolEnvironment) { env.status = "Click the first point to measure from." }
+    public func activate(_ env: ToolEnvironment) { env.status = "Klikk første punkt å måle fra." }
     public func deactivate(_ env: ToolEnvironment) { start = nil }
 
     public func handle(_ event: ToolEvent, _ env: ToolEnvironment) {
@@ -38,7 +38,7 @@ public final class TapeTool: Tool {
             let snap = lastSnap ?? Inference.snap(input, in: env, anchor: start)
             if let s = start {
                 let length = s.distance(to: snap.point)
-                env.status = "Avstand \(LengthFormatter.string(length)). Click the first point to measure again."
+                env.status = "Avstand \(LengthFormatter.string(length)). Klikk første punkt for å måle igjen."
                 if env.defaults.tapeCreatesDimension, length > Tolerance.length {
                     let a = env.toLocal(s), b = env.toLocal(snap.point)
                     // Offset perpendicular to the measured line, horizontal when possible.
@@ -55,7 +55,7 @@ public final class TapeTool: Tool {
                 env.clearOverlay()
             } else {
                 start = snap.point
-                env.status = "Click the second point."
+                env.status = "Klikk andre punkt."
             }
         case .key(.escape, _):
             start = nil

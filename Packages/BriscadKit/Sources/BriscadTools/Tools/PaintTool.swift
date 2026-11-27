@@ -9,7 +9,7 @@ public final class PaintTool: Tool {
     public let id = ToolID.paint
     public init() {}
 
-    public func activate(_ env: ToolEnvironment) { env.status = "Click an object to paint it with the current colour. Option-click to pick a colour from it." }
+    public func activate(_ env: ToolEnvironment) { env.status = "Klikk et objekt for å male det med valgt farge. Alt-klikk henter fargen fra objektet." }
     public func deactivate(_ env: ToolEnvironment) {}
 
     public func handle(_ event: ToolEvent, _ env: ToolEnvironment) {

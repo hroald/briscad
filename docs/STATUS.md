@@ -31,19 +31,25 @@ Updated 2026-11-27 (overnight session). All items below are built, tested and co
 - **Elevations and sections** painter's-order hidden-line drawings of the whole model
   (facades, sections at any depth) with glass in openings and level lines.
 
+- **Tools** rotate (X), move-with-copy (option), duplicate (⌘D), window/crossing box
+  select, paint (B) with palette, tape measure (Q) creating dimension objects.
+- **Import/export** DXF import as snappable line work per layer; OBJ/STL via Model I/O;
+  USDA/USDZ with an own writer; facades and sections as PDF; door and window schedule.
+- **Winder stairs** (L-shaped with three winders), used for the house's main stair.
+- Mesh cache for parametric objects; UI strings in Norwegian.
+
 ## Not yet
 
-- DXF/vector PDF underlay import; constraint sketches.
-- Cabinet-run elevations with codes (facades/sections cover the geometry).
-- SKP/IFC/USDZ export; DXF import.
+- Vector PDF underlay import; constraint sketches with driving dimensions.
+- Cabinet-run elevations with codes (sections cover the geometry).
+- SKP and IFC export; spiral stairs; openings that cross a wall corner.
 - Materials with textures; shadows; styles beyond shaded-with-edges.
-- Winder stairs, spiral stairs; openings that cross a wall corner.
-- Entity-level mesh cache (parametric meshes are regenerated on every access).
-- Notarisation, updater, localisation (UI is a mix of Norwegian and English).
+- Notarisation and an updater.
 
 ## Verification
 
-- `swift test` in `Packages/BriscadKit`: 111 tests across 23 suites.
+- `swift test` in `Packages/BriscadKit`: 120 tests across 27 suites, including fuzz tests
+  of the sketch kernel.
 - `briscadctl rooms/plan/report/cutlist` on the reference house produce the expected
   rooms, areas, drawings and reports (PDFs rendered and inspected).
 - The app was launched and screenshotted for every milestone; interaction with the

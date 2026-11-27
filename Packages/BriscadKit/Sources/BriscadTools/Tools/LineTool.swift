@@ -13,7 +13,7 @@ public final class LineTool: Tool {
     public init() {}
 
     public func activate(_ env: ToolEnvironment) {
-        env.status = "Click the start point."
+        env.status = "Klikk startpunktet."
     }
 
     public func deactivate(_ env: ToolEnvironment) {
@@ -33,7 +33,7 @@ public final class LineTool: Tool {
                 commit(env, from: a, to: snap.point)
             } else {
                 anchor = snap.point
-                env.status = "Click the end point, or type a length."
+                env.status = "Klikk sluttpunktet, eller skriv inn en lengde."
             }
             draw(env, snap)
         case .typed(let text):
@@ -46,7 +46,7 @@ public final class LineTool: Tool {
             anchor = nil
             lockedAxis = nil
             env.clearOverlay()
-            env.status = "Click the start point."
+            env.status = "Klikk startpunktet."
         case .key(let key, _):
             switch key {
             case .arrowRight: lockedAxis = .x
@@ -76,7 +76,7 @@ public final class LineTool: Tool {
             tx.modifyGeometry(ctx) { $0.addLine(from: la, to: lb) }
         }
         anchor = b
-        env.status = "Click the next point, or type a length. Esc to finish."
+        env.status = "Klikk neste punkt, eller skriv inn en lengde. Esc avslutter."
     }
 
     private func draw(_ env: ToolEnvironment, _ snap: Snap) {
@@ -91,7 +91,7 @@ public final class LineTool: Tool {
             }
         }
         if let a = anchor {
-            env.valueHint = "Length " + LengthFormatter.string(a.distance(to: snap.point))
+            env.valueHint = "Lengde " + LengthFormatter.string(a.distance(to: snap.point))
         } else {
             env.valueHint = snap.label
         }

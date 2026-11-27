@@ -14,7 +14,7 @@ struct StairProperties: View {
     var body: some View {
         let sol = spec.solve()
         Form {
-            TextField("Name", text: Binding(
+            TextField("Navn", text: Binding(
                 get: { entity.name },
                 set: { new in env.document.perform("Rename") { tx in tx.setName(entity.id, new) } }
             ))

@@ -15,8 +15,8 @@ public final class CalibrateTool: Tool {
     public init() {}
 
     public func activate(_ env: ToolEnvironment) {
-        if underlay(env) == nil { env.status = "Select an underlay image first, then click two points on it." }
-        else { env.status = "Click the first point of a known distance on the underlay." }
+        if underlay(env) == nil { env.status = "Velg et underlag først, og klikk så to punkter på det." }
+        else { env.status = "Klikk første punkt på en kjent avstand i underlaget." }
     }
     public func deactivate(_ env: ToolEnvironment) { first = nil; second = nil }
 
@@ -38,16 +38,16 @@ public final class CalibrateTool: Tool {
                 }
                 if let b = second { o.points.append(RenderOverlay.Point(b, color: SIMD4(0.9, 0.3, 0.1, 1), size: 7)) }
             }
-            if let a = first, second == nil { env.valueHint = "Measured on image: " + LengthFormatter.string(a.distance(to: snap.point)) }
+            if let a = first, second == nil { env.valueHint = "Målt i underlaget: " + LengthFormatter.string(a.distance(to: snap.point)) }
         case .up(let input):
             let snap = lastSnap ?? Inference.snap(input, in: env, anchor: first)
             if first == nil {
                 first = snap.point
-                env.status = "Click the second point."
+                env.status = "Klikk andre punkt."
             } else if second == nil {
                 second = snap.point
-                env.status = "Type the real distance between the two points and press Return."
-                env.valueHint = "Measured on image: " + LengthFormatter.string(first!.distance(to: second!))
+                env.status = "Skriv inn den virkelige avstanden mellom punktene og trykk Enter."
+                env.valueHint = "Målt i underlaget: " + LengthFormatter.string(first!.distance(to: second!))
             }
         case .typed(let text):
             guard let a = first, let b = second, let real = LengthFormatter.parse(text), real > 0, let e = underlay(env) else { return }
@@ -73,7 +73,7 @@ public final class CalibrateTool: Tool {
             first = nil
             second = nil
             env.clearOverlay()
-            env.status = "Underlay scaled by \(String(format: "%.3f", factor)). Click two points to calibrate again."
+            env.status = "Underlaget skalert med faktor \(String(format: "%.3f", factor)). Klikk to punkter for å kalibrere på nytt."
         case .key(.escape, _):
             first = nil
             second = nil

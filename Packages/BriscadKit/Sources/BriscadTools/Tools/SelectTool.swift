@@ -11,7 +11,7 @@ public final class SelectTool: Tool {
     public init() {}
 
     public func activate(_ env: ToolEnvironment) {
-        env.status = "Click to select. Shift-click to add. Double-click a group to edit it."
+        env.status = "Klikk for å velge. Shift-klikk legger til. Dobbeltklikk en gruppe for å redigere den."
     }
 
     public func deactivate(_ env: ToolEnvironment) {
@@ -89,7 +89,7 @@ public final class SelectTool: Tool {
     }
 
     private func boxSelectPreview(_ env: ToolEnvironment, from a: Vec2, to b: Vec2) {
-        env.status = b.x < a.x ? "Crossing select: anything touching the box." : "Window select: objects fully inside the box."
+        env.status = b.x < a.x ? "Kryssvalg: alt som berører boksen." : "Vindusvalg: objekter helt innenfor boksen."
         env.valueHint = "\(Int(abs(b.x - a.x))) × \(Int(abs(b.y - a.y))) px"
         env.setOverlay { o in o.screenRect = (a, b) }
     }

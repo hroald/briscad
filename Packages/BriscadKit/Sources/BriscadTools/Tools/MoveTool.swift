@@ -20,7 +20,7 @@ public final class MoveTool: Tool {
 
     public init() {}
 
-    public func activate(_ env: ToolEnvironment) { env.status = "Click what to move, then click where it goes." }
+    public func activate(_ env: ToolEnvironment) { env.status = "Klikk det som skal flyttes, og deretter hvor det skal." }
     public func deactivate(_ env: ToolEnvironment) { active = nil }
 
     public func handle(_ event: ToolEvent, _ env: ToolEnvironment) {
@@ -99,7 +99,7 @@ public final class MoveTool: Tool {
         }
         active = Active(items: items, vertices: vertices, anchor: point, downScreen: screen)
         env.selection = items
-        env.status = "Move to the destination and click, or type a distance."
+        env.status = "Flytt til målet og klikk, eller skriv inn en avstand."
     }
 
     private func update(_ env: ToolEnvironment, delta: Vec3, snap: Snap) {
@@ -127,7 +127,7 @@ public final class MoveTool: Tool {
                 o.previews[id] = RenderOverlay.Preview(mesh: r.mesh, edges: r.edgeSegments.map { ($0.1, $0.2) })
             }
         }
-        env.valueHint = "Distance " + LengthFormatter.string(delta.length)
+        env.valueHint = "Avstand " + LengthFormatter.string(delta.length)
     }
 
     private func commit(_ env: ToolEnvironment) {
@@ -150,6 +150,6 @@ public final class MoveTool: Tool {
                 tx.modifyGeometry(id) { $0.moveVertices(verts, by: world.inverse.apply(toVector: a.delta)) }
             }
         }
-        env.status = "Click what to move, then click where it goes."
+        env.status = "Klikk det som skal flyttes, og deretter hvor det skal."
     }
 }

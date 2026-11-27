@@ -63,14 +63,14 @@ struct ContentView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .help("Space select, L line, R rectangle, P push/pull, M move, E eraser, B paint, Q tape")
+                .help("Mellomrom velg, L linje, R rektangel, P trykk/trekk, M flytt, X roter, E visk ut, B mal, Q målebånd")
                 Picker("Build", selection: selection) {
                     ForEach(ToolID.allCases.filter { $0.isArchitectural }) { tool in
                         Label(tool.title, systemImage: icon(for: tool)).tag(tool)
                     }
                 }
                 .pickerStyle(.segmented)
-                .help("W wall, D door, V window, T stair, K cabinet")
+                .help("W vegg, D dør, V vindu, T trapp, K skap, C kalibrer")
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 LevelPicker(env: env, editor: editor)
@@ -79,16 +79,16 @@ struct ContentView: View {
                     Label("Innvendig", systemImage: "house.lodge")
                 }
                 .help("Innvendig: skjær bort alt over aktiv etasje så du ser inn i planen. Utvendig: vis alt.")
-                Button { EditActions.addBox(to: env) } label: { Label("Add Box", systemImage: "plus.square") }
-                    .help("Add a 600 mm box")
+                Button { EditActions.addBox(to: env) } label: { Label("Legg til boks", systemImage: "plus.square") }
+                    .help("Legg til en boks på 600 mm")
                 Button { editor.frameAllRequest += 1 } label: {
-                    Label("Zoom Extents", systemImage: "arrow.up.left.and.arrow.down.right")
+                    Label("Vis alt", systemImage: "arrow.up.left.and.arrow.down.right")
                 }
-                .help("Frame the whole model")
+                .help("Vis hele modellen")
                 Button { editor.planViewRequest += 1 } label: { Label("Plan", systemImage: "square.grid.3x3.topleft.filled") }
-                    .help("Top-down plan view of the active level")
-                Toggle(isOn: $editor.isPerspective) { Label("Perspective", systemImage: "perspective") }
-                    .help("Toggle perspective / parallel projection")
+                    .help("Planvisning ovenfra av aktiv etasje")
+                Toggle(isOn: $editor.isPerspective) { Label("Perspektiv", systemImage: "perspective") }
+                    .help("Perspektiv eller parallellprojeksjon")
             }
         }
         .onAppear { doc.undoManager = undoManager }
@@ -131,7 +131,7 @@ private struct StatusBar: View {
             Text(env.valueHint)
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
-            Text(editor.vcbText.isEmpty ? "Type a value" : editor.vcbText)
+            Text(editor.vcbText.isEmpty ? "Skriv inn verdi" : editor.vcbText)
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(editor.vcbText.isEmpty ? .tertiary : .primary)
                 .frame(minWidth: 120, alignment: .trailing)

@@ -15,7 +15,7 @@ public final class CabinetTool: Tool {
 
     public init() {}
 
-    public func activate(_ env: ToolEnvironment) { env.status = "Move along a wall and click to place a cabinet (snaps to neighbours)." }
+    public func activate(_ env: ToolEnvironment) { env.status = "Pek langs en vegg og klikk for å plassere et skap (fester seg til naboskap)." }
     public func deactivate(_ env: ToolEnvironment) { candidate = nil }
 
     public func handle(_ event: ToolEvent, _ env: ToolEnvironment) {
