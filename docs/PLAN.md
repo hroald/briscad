@@ -252,6 +252,37 @@ on-face, parametric handles (cabinet edge, wall face, stair nosing), axis-aligne
 instances share a definition). Parametric objects are a special kind of component whose
 definition is generated.
 
+
+### 8.1 Fusion 360-inspired tooling
+
+SketchUp gives the modelling feel; Fusion 360 has tooling that fits a dimension-driven
+construction workflow better. Adopted:
+
+- **Constraint-based 2D sketches with driving dimensions.** A sketch is a set of points,
+  lines and arcs plus constraints (coincident, horizontal/vertical, parallel,
+  perpendicular, equal, fixed, distance, angle, radius). A small Newton/Gauss-Newton
+  solver (SolveSpace-style) keeps it consistent. This is the engine behind *Sketch mode*
+  (§13.1): trace a room roughly, type the measured lengths as dimensions, and the plan
+  snaps into shape. Walls, cabinet runs and stair footprints can be driven by sketch
+  dimensions. Sketches live on a plane (ground, a level, or any face).
+- **Sketch → feature.** Extrude a sketch profile into a parametric solid that
+  regenerates when a dimension changes, instead of baking geometry at draw time. This
+  is the same generator mechanism as the parametric objects (§2), so a "sketch extrude"
+  is just another generator with a sketch as input. No full timeline in v1; features are
+  independent objects with editable inputs.
+- **Manipulator gizmo** for Move/Rotate/Scale: a triad with axis arrows, plane handles
+  and rotation rings, in addition to SketchUp's inference-driven free move. Snaps to
+  inference points when dragged.
+- **ViewCube** in the viewport corner for standard views and orbit, plus Fusion's
+  "Look At" (align view to a face).
+- **Press Pull semantics** where push/pull on a face of a parametric object edits the
+  parameter (wall length, cabinet width) rather than the mesh.
+- **Measure and section analysis** tools with persistent results.
+
+Interop with Fusion 360 itself: DXF for sketches both ways, OBJ/STL for meshes, and
+STEP later via OpenCASCADE (import only at first) for appliances and fittings designed
+in Fusion. There is no public SDK for `.f3d`, so STEP is the exchange format.
+
 ---
 
 ## 9. Parametric objects
@@ -496,7 +527,9 @@ that a tømrer could try.
 - Plan view, dimensions, PDF and DXF export.
 - Rule engine skeleton with first rules (rooms, doors, daylight, escape windows).
 - Underlay import: DXF, vector PDF and images with perspective correction and scale
-  calibration; snapping to underlay lines; Sketch mode with typed segment lengths.
+  calibration; snapping to underlay lines.
+- Constraint-based 2D sketch with driving dimensions (Sketch mode) and sketch extrude
+  feature; manipulator gizmo and ViewCube.
 - Demo: photograph a hand sketch with measurements, calibrate it, trace walls with
   typed lengths, place openings, get BRA, a stud/gips list and a dimensioned plan PDF.
 
