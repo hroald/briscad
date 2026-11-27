@@ -62,7 +62,7 @@ struct ContentView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .help("Space select, L line, R rectangle, P push/pull, M move, E eraser")
+                .help("Space select, L line, R rectangle, P push/pull, M move, E eraser, B paint, Q tape")
                 Picker("Build", selection: selection) {
                     ForEach(ToolID.allCases.filter { $0.isArchitectural }) { tool in
                         Label(tool.title, systemImage: icon(for: tool)).tag(tool)
@@ -73,6 +73,7 @@ struct ContentView: View {
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 LevelPicker(env: env, editor: editor)
+                ScenesMenu(env: env)
                 Toggle(isOn: Binding(get: { env.interiorView }, set: { env.interiorView = $0 })) {
                     Label("Innvendig", systemImage: "house.lodge")
                 }
@@ -101,6 +102,8 @@ struct ContentView: View {
         case .pushPull: "square.3.layers.3d.down.right"
         case .move: "arrow.up.and.down.and.arrow.left.and.right"
         case .eraser: "eraser"
+        case .paint: "paintbrush"
+        case .tape: "ruler"
         case .wall: "rectangle.split.3x1"
         case .door: "door.left.hand.open"
         case .window: "window.horizontal"

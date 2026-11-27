@@ -43,6 +43,11 @@ struct ViewportView: NSViewRepresentable {
         guard let renderer = c.renderer else { return }
         renderer.selectedEntities = selectedEntities
         renderer.overlay = overlay
+        if let cam = env.pendingCamera {
+            renderer.camera = cam
+            env.pendingCamera = nil
+            editor.isPerspective = cam.isPerspective
+        }
         renderer.clipZ = clipZ
         renderer.camera.isPerspective = isPerspective
         renderer.prepare(model: model, generation: generation)

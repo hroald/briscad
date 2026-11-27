@@ -82,6 +82,31 @@ public struct Level: Sendable, Equatable, Codable, Identifiable {
     public func contains(z: Double) -> Bool { z >= elevation - 1 && z < top - 1 }
 }
 
+/// A saved view: camera, active level and interior cut.
+public struct SavedScene: Sendable, Equatable, Codable, Identifiable {
+    public var id: UUID
+    public var name: String
+    public var target: Vec3
+    public var distance: Double
+    public var yaw: Double
+    public var pitch: Double
+    public var isPerspective: Bool
+    public var levelID: UUID?
+    public var interior: Bool
+
+    public init(id: UUID = UUID(), name: String, target: Vec3, distance: Double, yaw: Double, pitch: Double, isPerspective: Bool, levelID: UUID?, interior: Bool) {
+        self.id = id
+        self.name = name
+        self.target = target
+        self.distance = distance
+        self.yaw = yaw
+        self.pitch = pitch
+        self.isPerspective = isPerspective
+        self.levelID = levelID
+        self.interior = interior
+    }
+}
+
 public struct ComplianceSettings: Sendable, Equatable, Codable {
     /// Whether the dwelling must satisfy "tilgjengelig boenhet" (TEK17 § 12-2).
     public var tilgjengeligBoenhet: Bool = false
@@ -96,10 +121,11 @@ public struct ModelSettings: Sendable, Equatable, Codable {
     public var rooms: [RoomAnnotation] = []
     public var compliance = ComplianceSettings()
     public var levels: [Level] = [Level(name: "1. etasje", elevation: 0)]
+    public var scenes: [SavedScene] = []
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case displayUnit, rooms, compliance, levels }
+    private enum CodingKeys: String, CodingKey { case displayUnit, rooms, compliance, levels, scenes }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -107,6 +133,7 @@ public struct ModelSettings: Sendable, Equatable, Codable {
         rooms = try c.decodeIfPresent([RoomAnnotation].self, forKey: .rooms) ?? []
         compliance = try c.decodeIfPresent(ComplianceSettings.self, forKey: .compliance) ?? ComplianceSettings()
         levels = try c.decodeIfPresent([Level].self, forKey: .levels) ?? [Level(name: "1. etasje", elevation: 0)]
+        scenes = try c.decodeIfPresent([SavedScene].self, forKey: .scenes) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -115,6 +142,7 @@ public struct ModelSettings: Sendable, Equatable, Codable {
         if !rooms.isEmpty { try c.encode(rooms, forKey: .rooms) }
         try c.encode(compliance, forKey: .compliance)
         try c.encode(levels, forKey: .levels)
+        if !scenes.isEmpty { try c.encode(scenes, forKey: .scenes) }
     }
 
     public var sortedLevels: [Level] { levels.sorted { $0.elevation < $1.elevation } }

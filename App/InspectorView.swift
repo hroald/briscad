@@ -93,7 +93,7 @@ private struct OutlineList: View {
         )
         List(rows, selection: binding) { row in
             HStack(spacing: 6) {
-                Image(systemName: row.entity.content.isGroup ? "folder" : (row.entity.content.wall != nil ? "rectangle.split.3x1" : (row.entity.content.stair != nil ? "stairs" : (row.entity.content.slab != nil ? "square.stack" : (row.entity.content.roof != nil ? "house" : (row.entity.content.cabinet != nil ? "cabinet" : "cube"))))))
+                Image(systemName: row.entity.content.isGroup ? "folder" : (row.entity.content.wall != nil ? "rectangle.split.3x1" : (row.entity.content.stair != nil ? "stairs" : (row.entity.content.slab != nil ? "square.stack" : (row.entity.content.roof != nil ? "house" : (row.entity.content.cabinet != nil ? "cabinet" : (row.entity.content.dimension != nil ? "ruler" : "cube")))))))
                     .foregroundStyle(.secondary)
                 Text(row.entity.name)
                 if !row.entity.geometry.isEmpty {
@@ -190,6 +190,17 @@ private struct EntityProperties: View {
                     LengthField("Width", value: size.x) { v in setSize(size, axis: 0, v) }
                     LengthField("Depth", value: size.y) { v in setSize(size, axis: 1, v) }
                     LengthField("Height", value: size.z) { v in setSize(size, axis: 2, v) }
+                }
+            }
+            if let dim = e.content.dimension {
+                Section("Mål") {
+                    LabeledContent("Lengde", value: LengthFormatter.string(dim.length))
+                    LengthField("Avstand fra målt linje", value: dim.offset.length) { v in
+                        var d = dim
+                        let dir = d.offset.isZeroLength ? Vec3.unitY : d.offset.normalized
+                        d.offset = dir * v
+                        document.perform("Dimension offset") { tx in tx.setContent(e.id, .parametric(.dimension(d))) }
+                    }
                 }
             }
             if !e.geometry.isEmpty {

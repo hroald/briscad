@@ -2,6 +2,7 @@ import BriscadCore
 import BriscadModel
 import BriscadParametric
 import BriscadTools
+import AppKit
 import SwiftUI
 
 /// Options for the active tool: wall type and size, door and window sizes.
@@ -60,8 +61,35 @@ struct ToolOptionsBar: View {
                 presets(["300": (300, 0), "400": (400, 0), "500": (500, 0), "600": (600, 0), "800": (800, 0), "900": (900, 0), "1000": (1000, 0), "1200": (1200, 0)]) { w, _ in
                     env.defaults.cabinetWidth = w
                 }
+            case .paint:
+                Text("Farge").foregroundStyle(.secondary)
+                ForEach(Array(palette.enumerated()), id: \.offset) { _, c in
+                    Button { env.defaults.paintColor = c } label: {
+                        Circle().fill(Color(red: Double(c.x), green: Double(c.y), blue: Double(c.z))).frame(width: 16, height: 16)
+                            .overlay(Circle().stroke(env.defaults.paintColor == c ? Color.accentColor : .clear, lineWidth: 2))
+                    }
+                    .buttonStyle(.plain)
+                }
+                ColorPicker("Egen", selection: Binding(
+                    get: { Color(red: Double(env.defaults.paintColor.x), green: Double(env.defaults.paintColor.y), blue: Double(env.defaults.paintColor.z)) },
+                    set: { c in
+                        let ns = NSColor(c).usingColorSpace(.sRGB) ?? .gray
+                        env.defaults.paintColor = SIMD4(Float(ns.redComponent), Float(ns.greenComponent), Float(ns.blueComponent), 1)
+                    }
+                ))
+                .labelsHidden()
+            case .tape:
+                Toggle("Lag målsetting", isOn: $env.defaults.tapeCreatesDimension)
+                OptionLength("Avstand fra målt linje", value: env.defaults.dimensionOffset) { env.defaults.dimensionOffset = $0 }
             default:
                 Text(env.activeToolID.title).foregroundStyle(.secondary)
+            }
+            if env.interiorView {
+                Divider().frame(height: 16)
+                Text("Snitt").foregroundStyle(.secondary)
+                Slider(value: Binding(get: { env.interiorCutHeight }, set: { env.interiorCutHeight = $0 }), in: 200...3000, step: 50)
+                    .frame(width: 120)
+                Text(LengthFormatter.string(env.interiorCutHeight)).monospacedDigit().frame(width: 70, alignment: .leading)
             }
             Spacer()
         }
@@ -80,6 +108,12 @@ struct ToolOptionsBar: View {
         .frame(width: 130)
     }
 }
+
+private let palette: [SIMD4<Float>] = [
+    SIMD4(0.95, 0.95, 0.93, 1), SIMD4(0.85, 0.80, 0.70, 1), SIMD4(0.72, 0.55, 0.38, 1), SIMD4(0.45, 0.32, 0.22, 1),
+    SIMD4(0.80, 0.82, 0.85, 1), SIMD4(0.35, 0.37, 0.40, 1), SIMD4(0.60, 0.72, 0.60, 1), SIMD4(0.55, 0.65, 0.80, 1),
+    SIMD4(0.85, 0.45, 0.40, 1), SIMD4(0.92, 0.78, 0.40, 1),
+]
 
 /// Compact labelled length field for option bars.
 struct OptionLength: View {

@@ -174,7 +174,7 @@ private struct RoomRow: View {
     }
 }
 
-/// Text labels projected over the viewport: room names, areas and problem badges.
+/// Text labels projected over the viewport: room names, areas, problem badges and dimensions.
 struct RoomLabelsOverlay: View {
     let env: ToolEnvironment
     let rooms: [DetectedRoom]
@@ -182,6 +182,19 @@ struct RoomLabelsOverlay: View {
 
     var body: some View {
         GeometryReader { geo in
+            ForEach(env.model.allEntities.filter { $0.content.dimension != nil }) { e in
+                if let dim = e.content.dimension {
+                    let t = env.model.worldTransform(of: e.id)
+                    let mid = t.apply(toPoint: dim.midpoint)
+                    if env.clipZ.map({ mid.z < $0 }) ?? true, let p = env.project(mid) {
+                        Text(LengthFormatter.string(dim.length))
+                            .font(.caption2.monospacedDigit())
+                            .padding(.horizontal, 4).padding(.vertical, 1)
+                            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 3))
+                            .position(x: p.x, y: geo.size.height - p.y - 8)
+                    }
+                }
+            }
             // Interior view: only the active level's rooms; exterior: everything.
             let visible = env.interiorView ? rooms.filter { abs($0.z - env.activeLevel.elevation) <= 50 } : rooms
             ForEach(visible) { room in

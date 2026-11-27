@@ -200,3 +200,34 @@ struct Harness {
         #expect(Tolerance.equal(spec.openings[0].offset, 2000 - 450))
     }
 }
+
+@Suite @MainActor struct PaintAndTapeTests {
+    @Test func tapeCreatesDimension() {
+        let h = Harness()
+        h.env.setTool(.rectangle)
+        h.click(1000, 1000)
+        h.click(3000, 2000)
+        h.env.setTool(.tape)
+        h.click(1000, 1000)
+        h.click(3000, 1000)
+        let dims = h.env.model.allEntities.compactMap { $0.content.dimension }
+        #expect(dims.count == 1)
+        #expect(Tolerance.equal(dims[0].length, 2000))
+        #expect(!h.env.model.allEntities.first { $0.content.dimension != nil }!.localMesh()!.isEmpty)
+    }
+
+    @Test func paintSetsEntityColour() {
+        let h = Harness()
+        h.env.setTool(.wall)
+        h.click(1000, 1000)
+        h.click(5000, 1000)
+        h.env.handle(.key(.enter, []))
+        h.env.setTool(.paint)
+        h.env.defaults.paintColor = SIMD4(1, 0, 0, 1)
+        h.click(3000, 1000)
+        let wall = h.env.model.allEntities.first { $0.content.wall != nil }!
+        #expect(wall.color == SIMD4(1, 0, 0, 1))
+        h.um.undo()
+        #expect(h.env.model[wall.id]?.color == nil)
+    }
+}

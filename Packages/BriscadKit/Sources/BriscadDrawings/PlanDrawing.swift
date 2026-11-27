@@ -215,6 +215,23 @@ public enum PlanDrawing {
             if let ring { items.append(.polyline(ring.map(P), width: 0.18, closed: true, dashed: dashed)) }
         }
 
+        // User dimensions on this level.
+        for e in model.allEntities {
+            guard let dim = e.content.dimension else { continue }
+            let t = model.worldTransform(of: e.id)
+            let a = t.apply(toPoint: dim.from), b = t.apply(toPoint: dim.to)
+            guard abs(a.z - level.elevation) < 3000, a.z >= level.elevation - 50 else { continue }
+            let la = t.apply(toPoint: dim.lineFrom), lb = t.apply(toPoint: dim.lineTo)
+            items.append(.line(P(a.xy), P(la.xy), width: 0.13, dashed: false))
+            items.append(.line(P(b.xy), P(lb.xy), width: 0.13, dashed: false))
+            items.append(.line(P(la.xy), P(lb.xy), width: 0.18, dashed: false))
+            let mid = P((la.xy + lb.xy) * 0.5)
+            let dir = (lb.xy - la.xy)
+            let angle = atan2(dir.y, dir.x)
+            let upright = abs(angle) > .pi / 2 ? angle + .pi : angle
+            items.append(.text("\(Int(dim.length.rounded()))", at: mid + Vec2(-sin(upright), cos(upright)) * 1.2, size: 2.4, angle: upright, align: .center))
+        }
+
         // Room labels.
         if o.showRoomLabels {
             for r in rooms {

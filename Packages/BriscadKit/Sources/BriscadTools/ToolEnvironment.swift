@@ -8,7 +8,7 @@ import Observation
 import simd
 
 public enum ToolID: String, CaseIterable, Sendable, Identifiable {
-    case select, line, rectangle, pushPull, move, eraser, wall, door, window, stair, cabinet
+    case select, line, rectangle, pushPull, move, eraser, paint, tape, wall, door, window, stair, cabinet
     public var id: String { rawValue }
 
     public var title: String {
@@ -19,6 +19,8 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .pushPull: "Push/Pull"
         case .move: "Move"
         case .eraser: "Eraser"
+        case .paint: "Paint"
+        case .tape: "Tape"
         case .wall: "Wall"
         case .door: "Door"
         case .window: "Window"
@@ -35,6 +37,8 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .pushPull: "p"
         case .move: "m"
         case .eraser: "e"
+        case .paint: "b"
+        case .tape: "q"
         case .wall: "w"
         case .door: "d"
         case .window: "v"
@@ -56,6 +60,8 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .pushPull: PushPullTool()
         case .move: MoveTool()
         case .eraser: EraserTool()
+        case .paint: PaintTool()
+        case .tape: TapeTool()
         case .wall: WallTool()
         case .door: OpeningTool(kind: .door)
         case .window: OpeningTool(kind: .window)
@@ -85,6 +91,10 @@ public struct BuildingDefaults: Sendable, Equatable {
     public var stairTurnsLeft = false
     public var cabinetKind: CabinetSpec.Kind = .base
     public var cabinetWidth: Double = 600
+    public var paintColor: SIMD4<Float> = SIMD4(0.85, 0.80, 0.70, 1)
+    /// Tape tool: create a dimension object instead of just measuring.
+    public var tapeCreatesDimension = true
+    public var dimensionOffset: Double = 400
 
     public var wallThickness: Double {
         get { wallType == .exterior ? exteriorThickness : interiorThickness }
@@ -131,6 +141,8 @@ public final class ToolEnvironment {
     /// Interior view: geometry above this world height is hidden (dollhouse cut).
     public var interiorView = true
     public var interiorCutHeight: Double = 1400
+    /// Camera the viewport should adopt (set when restoring a saved scene).
+    public var pendingCamera: Camera?
 
     public private(set) var activeToolID: ToolID = .select
     @ObservationIgnored public private(set) var activeTool: Tool

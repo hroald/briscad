@@ -1,6 +1,10 @@
 # Briscad
 
-Native macOS CAD for house interiors. See `docs/PLAN.md` for the full build plan.
+Native macOS CAD for house interiors: SketchUp-style direct modelling plus semantic
+building objects (walls, openings, stairs, slabs, roofs, cabinets) that check themselves
+against TEK17 and produce cut lists, plan drawings and reports.
+
+See `docs/PLAN.md` for the full build plan and `docs/STATUS.md` for what is done.
 
 ## Building
 
@@ -12,16 +16,58 @@ open Briscad.xcodeproj       # or:
 xcodebuild -scheme Briscad -configuration Debug build
 ```
 
-Kernel packages (no UI) build and test from the command line:
+The kernel packages have no UI and build and test from the command line:
 
 ```sh
 cd Packages/BriscadKit && swift test
 ```
 
+After changing the layout of an enum with payloads (for example `ParametricObject`),
+run `rm -rf .build` before testing: SwiftPM's incremental build has been seen to keep
+stale dependents, which shows up as crashes in unrelated tests.
+
+## Command line
+
+`briscadctl` works on `.briscad` documents without the app:
+
+```sh
+swift run briscadctl house  house.briscad          # three-storey reference house
+swift run briscadctl rooms  house.briscad          # rooms, BRA and TEK17 results
+swift run briscadctl plan   house.briscad plan.pdf # floor plans, one page per level
+swift run briscadctl dxf    house.briscad plan     # plan-1.dxf, plan-2.dxf, …
+swift run briscadctl report house.briscad tek17.pdf
+swift run briscadctl cutlist house.briscad kapp.pdf
+```
+
+## Using the app
+
+- Tools: Space select, L line, R rectangle, P push/pull, M move, E eraser, B paint,
+  Q tape measure; W wall, D door, V window, T stair, K cabinet. Type a value and press
+  Return to give the current tool an exact length (`2400`, `2.4m`, `600;400`).
+- Navigation: drag to orbit (select tool), right-drag orbit, shift-drag or shift-scroll
+  to pan, scroll or pinch to zoom, "Plan" for a top-down view of the active floor.
+- Floors: the level menu sets where new walls go; "Innvendig" cuts the model just above
+  the active floor so you look into the plan. The cut height is in the options bar.
+- Inspector tabs: Objekter (tree and properties), Rom (name and use each room),
+  Kontroll (TEK17 results), Mengder (cut list, nesting, CSV export).
+- File › Eksporter: plans as PDF or DXF, TEK17 report, cut list with nesting diagrams.
+
+Rule values in `Packages/BriscadKit/Sources/BriscadRules/Rules/tek17.json` are marked
+`verify: true`; they must be checked against the current regulation before use in an
+application.
+
 ## Layout
 
-- `App/` SwiftUI/AppKit application: document, viewport, inspector.
-- `Packages/BriscadKit/` platform-independent kernel: `BriscadCore` (units, ids,
-  tolerance), `BriscadGeometry` (vectors, planes, polygons, meshes), `BriscadModel`
-  (entities, transactions, undo, file format), `BriscadRender` (Metal renderer, camera).
-- `docs/` plan and design notes.
+- `App/` SwiftUI/AppKit application: document, viewport, inspector, tool options.
+- `Packages/BriscadKit/Sources/`
+  - `BriscadCore` units, ids, tolerance
+  - `BriscadGeometry` vectors, planes, polygons, triangulation, planar graphs, SketchMesh
+  - `BriscadParametric` walls, openings, stairs, slabs, roofs, cabinets, dimensions, rooms
+  - `BriscadModel` entities, transactions, undo, levels, file format
+  - `BriscadRules` expression language, TEK17 rule set, facts
+  - `BriscadQuantities` bill of materials, framing, cabinet panels, nesting
+  - `BriscadDrawings` plan drawings, PDF and DXF export, report pages
+  - `BriscadReports` compliance and cut-list reports
+  - `BriscadRender` Metal renderer, camera, overlays
+  - `BriscadTools` picking, inference, all tools
+  - `briscadctl` command-line tool

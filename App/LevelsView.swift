@@ -84,3 +84,48 @@ struct LevelsEditor: View {
 }
 
 import Foundation
+
+
+/// Saved views: camera, level and interior cut.
+struct ScenesMenu: View {
+    let env: ToolEnvironment
+
+    var body: some View {
+        Menu {
+            ForEach(env.model.settings.scenes) { scene in
+                Button(scene.name) { restore(scene) }
+            }
+            if !env.model.settings.scenes.isEmpty { Divider() }
+            Button("Lagre nåværende visning") { saveCurrent() }
+            if !env.model.settings.scenes.isEmpty {
+                Menu("Slett") {
+                    ForEach(env.model.settings.scenes) { scene in
+                        Button(scene.name) { env.document.perform("Delete Scene") { tx in tx.modifySettings { $0.scenes.removeAll { $0.id == scene.id } } } }
+                    }
+                }
+            }
+        } label: {
+            Label("Scener", systemImage: "camera")
+        }
+        .help("Lagrede visninger")
+    }
+
+    private func saveCurrent() {
+        let cam = env.camera
+        let scene = SavedScene(name: "Scene \(env.model.settings.scenes.count + 1)", target: cam.target, distance: cam.distance, yaw: cam.yaw, pitch: cam.pitch,
+                               isPerspective: cam.isPerspective, levelID: env.activeLevel.id, interior: env.interiorView)
+        env.document.perform("Save Scene") { tx in tx.modifySettings { $0.scenes.append(scene) } }
+    }
+
+    private func restore(_ scene: SavedScene) {
+        var cam = env.camera
+        cam.target = scene.target
+        cam.distance = scene.distance
+        cam.yaw = scene.yaw
+        cam.pitch = scene.pitch
+        cam.isPerspective = scene.isPerspective
+        env.pendingCamera = cam
+        env.activeLevelID = scene.levelID
+        env.interiorView = scene.interior
+    }
+}

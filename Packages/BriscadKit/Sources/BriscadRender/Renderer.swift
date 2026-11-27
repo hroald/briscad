@@ -206,7 +206,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
                 edgeIDs += r.edgeSegments.map { $0.0 }
             }
             guard var gpu = upload(mesh: mesh, faces: faces, segments: segments, edgeIDs: edgeIDs, world: world) else { continue }
-            gpu.color = entity.content.defaultColor
+            gpu.color = entity.displayColor
             meshes[entity.id] = gpu
             meshOrder.append(entity.id)
         }

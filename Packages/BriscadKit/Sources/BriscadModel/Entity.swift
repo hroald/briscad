@@ -32,6 +32,10 @@ public enum EntityContent: Sendable, Equatable, Codable {
         if case .parametric(.cabinet(let c)) = self { c } else { nil }
     }
 
+    public var dimension: DimensionSpec? {
+        if case .parametric(.dimension(let d)) = self { d } else { nil }
+    }
+
     /// Display colour, nil for the style default.
     public var defaultColor: SIMD4<Float>? {
         if case .parametric(let p) = self { p.defaultColor } else { nil }
@@ -71,6 +75,8 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
     public var content: EntityContent
     /// Loose SketchUp-style geometry drawn in this entity's context (groups and the root).
     public var geometry: SketchMesh
+    /// Painted colour (linear RGBA), overriding the type default.
+    public var color: SIMD4<Float>?
 
     public init(
         id: EntityID = EntityID(),
@@ -97,7 +103,7 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
         return m.isEmpty ? nil : m
     }
 
-    private enum CodingKeys: String, CodingKey { case id, name, parent, children, transform, content, geometry }
+    private enum CodingKeys: String, CodingKey { case id, name, parent, children, transform, content, geometry, color }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -108,6 +114,9 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
         transform = try c.decodeIfPresent(Transform.self, forKey: .transform) ?? .identity
         content = try c.decode(EntityContent.self, forKey: .content)
         geometry = try c.decodeIfPresent(SketchMesh.self, forKey: .geometry) ?? SketchMesh()
+        if let rgba = try c.decodeIfPresent([Float].self, forKey: .color), rgba.count == 4 {
+            color = SIMD4(rgba[0], rgba[1], rgba[2], rgba[3])
+        }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -119,5 +128,9 @@ public struct Entity: Sendable, Equatable, Codable, Identifiable {
         if transform != .identity { try c.encode(transform, forKey: .transform) }
         try c.encode(content, forKey: .content)
         if !geometry.isEmpty { try c.encode(geometry, forKey: .geometry) }
+        if let color { try c.encode([color.x, color.y, color.z, color.w], forKey: .color) }
     }
+
+    /// Colour to draw with: painted, else the type default.
+    public var displayColor: SIMD4<Float>? { color ?? content.defaultColor }
 }
