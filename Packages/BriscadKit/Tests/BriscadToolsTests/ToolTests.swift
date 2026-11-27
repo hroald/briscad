@@ -388,3 +388,30 @@ struct Harness {
         #expect(rooms.count == 2)
     }
 }
+
+@Suite @MainActor struct GizmoTests {
+    @Test func dragXArrowMovesAndRingRotates() {
+        let h = Harness()
+        let box = Entity(name: "Boks", transform: .translation(Vec3(4000, 4000, 0)), content: .box(size: Vec3(1000, 1000, 1000)))
+        h.env.document.perform("Box") { tx in tx.insert(box) }
+        h.env.selection = [.entity(box.id)]
+        h.env.setTool(.select)
+        // Gizmo centre: bottom middle of the box (4500, 4500, 0); 90 px ≈ 900 mm here.
+        let onArrow = h.input(4500 + 600, 4500)
+        h.env.handle(.down(onArrow))
+        #expect(h.env.toolCapturesDrag)
+        h.env.handle(.drag(h.input(4500 + 600 + 1500, 4500)))
+        h.env.handle(.up(h.input(4500 + 600 + 1500, 4500)))
+        #expect(!h.env.toolCapturesDrag)
+        let moved = h.env.model[box.id]!.transform.apply(toPoint: .zero)
+        #expect(abs(moved.x - 5500) < 1 && abs(moved.y - 4000) < 1)
+        // Ring (radius 0.75 × 900): grab it on the +x side, drag a quarter turn to +y.
+        let c = Vec3(6000, 4500, 0)
+        let r = 0.75 * h.env.worldPerPixel(at: c) * 90
+        h.env.handle(.down(h.input(c.x + r * cos(0.3), c.y + r * sin(0.3))))
+        h.env.handle(.drag(h.input(c.x + r * cos(0.3 + .pi / 2), c.y + r * sin(0.3 + .pi / 2))))
+        h.env.handle(.up(h.input(c.x + r * cos(0.3 + .pi / 2), c.y + r * sin(0.3 + .pi / 2))))
+        let xAxis = h.env.model[box.id]!.transform.apply(toVector: Vec3(1, 0, 0))
+        #expect(abs(xAxis.y - 1) < 0.01)
+    }
+}

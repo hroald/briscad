@@ -210,13 +210,15 @@ public final class ToolEnvironment {
     public var showTextures = true
     public var showGlass = true
     public var showDoors = true
+    /// True while a tool holds the mouse (a gizmo handle): drags go to the tool, not the camera.
+    public var toolCapturesDrag = false
     /// Section plane: geometry on the normal's side of the plane through `point` is cut away.
     public var sectionPlane: SectionPlane?
     /// Rule failures as badges pinned in the viewport.
     public var showBadges = true
     /// Result the user picked in the problems list; the viewport highlights its badge.
     public var focusedResultID: String?
-    public var interiorCutHeight: Double = 1400
+    public var interiorCutHeight: Double = 2000
     /// Camera the viewport should adopt (set when restoring a saved scene).
     public var pendingCamera: Camera?
 

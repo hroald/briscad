@@ -183,6 +183,7 @@ final class ViewportMetalView: MTKView {
     /// box-selects. Other tools get the drag.
     private var dragOrbits: Bool {
         guard let tool = coordinator?.env.activeToolID else { return false }
+        if coordinator?.env.toolCapturesDrag == true { return false }
         if tool == .orbit { return true }
         // At eye level the eye-level tool's drag looks around; a click moves the person.
         if tool == .eyeLevel { return coordinator?.renderer?.camera.eyeLevel ?? false }

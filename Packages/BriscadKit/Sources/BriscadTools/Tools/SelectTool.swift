@@ -8,6 +8,8 @@ public final class SelectTool: Tool {
     public let id = ToolID.select
     private var dragStart: Vec2?
     private var dragModifiers: Modifiers = []
+    /// Gizmo drag in progress: handle, start value (axis parameter or angle), current value.
+    private var gizmoDrag: (handle: Gizmo.Handle, centre: Vec3, start: Double, current: Double)?
     public init() {}
 
     public func activate(_ env: ToolEnvironment) {
@@ -24,6 +26,29 @@ public final class SelectTool: Tool {
             let hit = Picker.pick(input, in: env)
             env.hover = SelectTool.item(for: hit)
             SelectTool.drawSelection(env)
+        case .drag(let input) where gizmoDrag != nil:
+            guard var g = gizmoDrag else { return }
+            switch g.handle {
+            case .axis(let k): g.current = Gizmo.param(on: Gizmo.axes[k], through: g.centre, ray: input.ray)
+            case .ring: if let a = Gizmo.angle(around: g.centre, ray: input.ray) { g.current = a }
+            }
+            gizmoDrag = g
+            drawGizmoDrag(env, g)
+        case .up where gizmoDrag != nil:
+            if let g = gizmoDrag {
+                switch g.handle {
+                case .axis(let k):
+                    let d = g.current - g.start
+                    if abs(d) > 0.5 { Gizmo.apply(.translation(Gizmo.axes[k] * d), name: "Flytt", env) }
+                case .ring:
+                    let a = g.current - g.start
+                    if abs(a) > 1e-4 { Gizmo.apply(.rotation(angle: a, axis: .unitZ, about: g.centre), name: "Roter", env) }
+                }
+            }
+            gizmoDrag = nil
+            env.toolCapturesDrag = false
+            dragStart = nil
+            SelectTool.drawSelection(env)
         case .drag(let input):
             if dragStart == nil { dragStart = input.screen; dragModifiers = input.modifiers }
             if dragStart!.distance(to: input.screen) > 4 { boxSelectPreview(env, from: dragStart!, to: input.screen) }
@@ -36,6 +61,15 @@ public final class SelectTool: Tool {
                     SelectTool.drawSelection(env)
                 }
             }
+        case .down(let input) where Gizmo.handle(at: input.screen, env) != nil:
+            guard let h = Gizmo.handle(at: input.screen, env), let (c, _) = Gizmo.frame(env) else { return }
+            let start: Double
+            switch h {
+            case .axis(let k): start = Gizmo.param(on: Gizmo.axes[k], through: c, ray: input.ray)
+            case .ring: start = Gizmo.angle(around: c, ray: input.ray) ?? 0
+            }
+            gizmoDrag = (h, c, start, start)
+            env.toolCapturesDrag = true
         case .down(let input):
             dragStart = input.screen
             dragModifiers = input.modifiers
@@ -88,6 +122,24 @@ public final class SelectTool: Tool {
         if extend { env.selection.formUnion(picked) } else { env.selection = picked }
     }
 
+    private func drawGizmoDrag(_ env: ToolEnvironment, _ g: (handle: Gizmo.Handle, centre: Vec3, start: Double, current: Double)) {
+        env.setOverlay { o in
+            Gizmo.draw(env, into: &o, active: g.handle)
+            switch g.handle {
+            case .axis(let k):
+                let a = Gizmo.axes[k]
+                o.lines.append(RenderOverlay.Line(g.centre + a * g.start, g.centre + a * g.current, color: SIMD4(0.1, 0.1, 0.1, 1), width: 2))
+                o.points.append(RenderOverlay.Point(g.centre + a * (g.current - g.start), color: SIMD4(0.1, 0.1, 0.1, 1)))
+            case .ring:
+                break
+            }
+        }
+        switch g.handle {
+        case .axis: env.valueHint = "Flytt " + LengthFormatter.string(g.current - g.start)
+        case .ring: env.valueHint = String(format: "Roter %.1f°", (g.current - g.start) * 180 / .pi)
+        }
+    }
+
     private func boxSelectPreview(_ env: ToolEnvironment, from a: Vec2, to b: Vec2) {
         env.status = b.x < a.x ? "Kryssvalg: alt som berører boksen." : "Vindusvalg: objekter helt innenfor boksen."
         env.valueHint = "\(Int(abs(b.x - a.x))) × \(Int(abs(b.y - a.y))) px"
@@ -117,6 +169,7 @@ public final class SelectTool: Tool {
                 case .entity: break
                 }
             }
+            Gizmo.draw(env, into: &o)
             if let h = env.hover, !env.selection.contains(h) {
                 switch h {
                 case .face(let e, let f): o.faceHighlights.append(.init(entity: e, face: f, color: hov))

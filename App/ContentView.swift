@@ -78,6 +78,7 @@ struct ContentView: View {
                 )
                 .overlay { RoomLabelsOverlay(env: env, rooms: analysis.rooms, results: analysis.results) }
                 .overlay(alignment: .topLeading) { RuleBadgeLayer(env: env, results: analysis.results) }
+                .overlay(alignment: .topTrailing) { ViewCube(env: env, aspect: env.viewportSize.x / max(1, env.viewportSize.y)).padding(10) }
                 .frame(minWidth: 480, minHeight: 360)
                 StatusBar(env: env, editor: editor)
                 }
