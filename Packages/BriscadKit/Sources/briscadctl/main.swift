@@ -3,6 +3,7 @@ import BriscadGeometry
 import BriscadModel
 import BriscadParametric
 import BriscadDrawings
+import BriscadIO
 import BriscadQuantities
 import BriscadReports
 import BriscadRules
@@ -18,6 +19,7 @@ import Foundation
 ///   briscadctl dxf <path.briscad> <out-prefix>  export floor plans as DXF (model mm), one file per level
 ///   briscadctl facades <path.briscad> <out.pdf> four facades
 ///   briscadctl section <path.briscad> <out.pdf> <north|south|east|west> <distance-mm>
+///   briscadctl export <path.briscad> <out.obj|usdz|usda|stl>  3D mesh export
 ///   briscadctl report <path.briscad> <out.pdf>  TEK17 compliance report
 ///   briscadctl cutlist <path.briscad> <out.pdf> cut list with nesting
 let args = CommandLine.arguments.dropFirst()
@@ -349,6 +351,11 @@ case "section":
     let page = ElevationDrawing.section(for: model, direction: dir, at: dist, title: "Snitt (\(dir.title.lowercased()), \(Int(dist)) mm)", options: options)
     try PDFExporter.write([page], to: URL(fileURLWithPath: rest[0]))
     print("wrote \(rest[0])")
+case "export":
+    guard let path, let out = args.dropFirst(2).first else { print("usage: briscadctl export <in.briscad> <out.obj|usdz>"); exit(2) }
+    let model = try ModelFile.read(FileWrapper(url: path))
+    try MeshExporter.export(model, to: URL(fileURLWithPath: out))
+    print("wrote \(out)")
 case "report":
     guard let path, let out = args.dropFirst(2).first else { print("usage: briscadctl report <in.briscad> <out.pdf>"); exit(2) }
     let model = try ModelFile.read(FileWrapper(url: path))

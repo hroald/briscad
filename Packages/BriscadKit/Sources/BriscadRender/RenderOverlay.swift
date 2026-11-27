@@ -60,11 +60,13 @@ public struct RenderOverlay: Sendable {
     public var edgeHighlights: [EdgeHighlight] = []
     /// Local-space preview geometry per entity.
     public var previews: [EntityID: Preview] = [:]
+    /// Screen-space rubber-band rectangle (points, origin bottom-left).
+    public var screenRect: (Vec2, Vec2)?
     public var version: Int = 0
 
     public init() {}
 
     public var isEmpty: Bool {
-        lines.isEmpty && points.isEmpty && faceHighlights.isEmpty && edgeHighlights.isEmpty && previews.isEmpty
+        lines.isEmpty && points.isEmpty && faceHighlights.isEmpty && edgeHighlights.isEmpty && previews.isEmpty && screenRect == nil
     }
 }

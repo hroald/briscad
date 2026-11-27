@@ -102,6 +102,7 @@ struct ContentView: View {
         case .rectangle: "rectangle"
         case .pushPull: "square.3.layers.3d.down.right"
         case .move: "arrow.up.and.down.and.arrow.left.and.right"
+        case .rotate: "arrow.trianglehead.2.clockwise.rotate.90"
         case .eraser: "eraser"
         case .paint: "paintbrush"
         case .tape: "ruler"

@@ -8,7 +8,7 @@ import Observation
 import simd
 
 public enum ToolID: String, CaseIterable, Sendable, Identifiable {
-    case select, line, rectangle, pushPull, move, eraser, paint, tape, wall, door, window, stair, cabinet, calibrate
+    case select, line, rectangle, pushPull, move, rotate, eraser, paint, tape, wall, door, window, stair, cabinet, calibrate
     public var id: String { rawValue }
 
     public var title: String {
@@ -18,6 +18,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .rectangle: "Rectangle"
         case .pushPull: "Push/Pull"
         case .move: "Move"
+        case .rotate: "Rotate"
         case .eraser: "Eraser"
         case .paint: "Paint"
         case .tape: "Tape"
@@ -37,6 +38,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .rectangle: "r"
         case .pushPull: "p"
         case .move: "m"
+        case .rotate: "x"
         case .eraser: "e"
         case .paint: "b"
         case .tape: "q"
@@ -61,6 +63,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .rectangle: RectangleTool()
         case .pushPull: PushPullTool()
         case .move: MoveTool()
+        case .rotate: RotateTool()
         case .eraser: EraserTool()
         case .paint: PaintTool()
         case .tape: TapeTool()
@@ -168,6 +171,33 @@ public final class ToolEnvironment {
 
     public func handle(_ event: ToolEvent) {
         activeTool.handle(event, self)
+    }
+
+    /// Duplicates the selected entities in place (offset by nothing; use Move to place).
+    @discardableResult
+    public func duplicateSelection(offset: Vec3 = .zero) -> Set<SelectionItem> {
+        var copies: Set<SelectionItem> = []
+        let ids = selection.entities
+        guard !ids.isEmpty else { return [] }
+        let model = self.model
+        document.perform("Duplicate") { tx in
+            for id in ids {
+                guard let e = model[id] else { continue }
+                let copy = Entity(name: e.name, transform: Transform.translation(offset) * e.transform, content: e.content, geometry: e.geometry)
+                var c = copy
+                c.color = e.color
+                tx.insert(c, parent: e.parent ?? model.rootID)
+                copies.insert(.entity(c.id))
+                // Children of groups are copied one level deep.
+                for child in model.children(of: id) {
+                    var cc = Entity(name: child.name, transform: child.transform, content: child.content, geometry: child.geometry)
+                    cc.color = child.color
+                    tx.insert(cc, parent: c.id)
+                }
+            }
+        }
+        selection = copies
+        return copies
     }
 
     public func clearOverlay() {

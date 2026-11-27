@@ -1,5 +1,7 @@
 import AppKit
 import BriscadDrawings
+import BriscadGeometry
+import BriscadIO
 import BriscadModel
 import BriscadReports
 import BriscadTools
@@ -31,6 +33,9 @@ struct BriscadApp: App {
                 .disabled(focusedEnvironment == nil)
                 Button("Velg ingen") { focusedEnvironment?.selection.removeAll() }
                     .keyboardShortcut("a", modifiers: [.command, .shift])
+                Button("Dupliser") { focusedEnvironment?.duplicateSelection(offset: Vec3(500, 500, 0)) }
+                    .keyboardShortcut("d", modifiers: [.command])
+                    .disabled(focusedEnvironment?.selection.entities.isEmpty ?? true)
             }
             CommandMenu("Vis") {
                 Button("Innvendig / utvendig") { focusedEnvironment.map { $0.interiorView.toggle() } }
@@ -56,6 +61,7 @@ struct BriscadApp: App {
                         .keyboardShortcut("e", modifiers: [.command, .shift])
                     Button("Plantegninger (DXF)…") { exportDXF() }
                     Button("Fasader (PDF)…") { exportFacades() }
+                    Button("3D-modell (OBJ, USDZ, STL)…") { exportMesh() }
                     Divider()
                     Button("Kontroll mot TEK17 (PDF)…") { exportReport() }
                     Button("Kappliste og mengder (PDF)…") { exportCutList() }
@@ -107,6 +113,17 @@ struct BriscadApp: App {
             let mmPerPixel = 25.4 / dpi * 100
             UnderlayImport.add(imageData: data, name: url.deletingPathExtension().lastPathComponent, pixelWidth: pixelSize.0, pixelHeight: pixelSize.1,
                                millimetresPerPixel: mmPerPixel, to: env)
+        }
+    }
+
+    private func exportMesh() {
+        guard let doc = focusedDocument else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = MeshExporter.supportedFormats.compactMap { UTType(filenameExtension: $0.fileExtension) }
+        panel.nameFieldStringValue = "modell.usdz"
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            try? MeshExporter.export(doc.document.model, to: url)
         }
     }
 

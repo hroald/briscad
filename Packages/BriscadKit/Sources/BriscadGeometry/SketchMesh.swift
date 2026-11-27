@@ -518,14 +518,21 @@ public struct SketchMesh: Sendable, Equatable {
         let users = faces(using: e)
         if users.count == 2 {
             let f1 = users[0], f2 = users[1]
-            if faces[f1]!.normal.isParallel(to: faces[f2]!.normal), faces[f1]!.normal.dot(faces[f2]!.normal) > 0 {
+            if faces[f1]!.normal.isParallel(to: faces[f2]!.normal), faces[f1]!.normal.dot(faces[f2]!.normal) > 0,
+               sharedEdgeCount(f1, f2) == 1 {
                 mergeFaces(f1, f2, across: ed)
-                destroyEdge(e)
-                return
             }
         }
-        for f in users { faces[f] = nil }
+        // Whatever could not be merged loses its faces.
+        for f in faces(using: e) { faces[f] = nil }
         destroyEdge(e)
+    }
+
+    /// Number of edges two faces have in common (loops that share several edges cannot
+    /// be joined into one simple loop by removing a single edge).
+    private func sharedEdgeCount(_ a: FaceID, _ b: FaceID) -> Int {
+        let ea = Set(edges(of: a))
+        return edges(of: b).filter { ea.contains($0) }.count
     }
 
     public mutating func eraseFace(_ f: FaceID) {

@@ -40,6 +40,11 @@ public final class MoveTool: Tool {
             guard active == nil else { return }
             let hit = Picker.pick(input, in: env)
             let snap = Inference.snap(input, in: env)
+            // Option: move a copy instead (SketchUp's Ctrl/Option modifier).
+            if input.modifiers.contains(.option) {
+                if let hit, let item = SelectTool.item(for: hit), !env.selection.contains(item) { env.selection = [item] }
+                if !env.selection.entities.isEmpty { env.duplicateSelection() }
+            }
             start(env, hit: hit, at: snap.point, screen: input.screen)
         case .up(let input):
             guard var a = active else { return }

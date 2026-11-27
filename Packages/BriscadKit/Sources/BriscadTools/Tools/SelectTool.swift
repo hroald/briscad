@@ -6,6 +6,8 @@ import BriscadRender
 @MainActor
 public final class SelectTool: Tool {
     public let id = ToolID.select
+    private var dragStart: Vec2?
+    private var dragModifiers: Modifiers = []
     public init() {}
 
     public func activate(_ env: ToolEnvironment) {
@@ -22,7 +24,21 @@ public final class SelectTool: Tool {
             let hit = Picker.pick(input, in: env)
             env.hover = SelectTool.item(for: hit)
             SelectTool.drawSelection(env)
+        case .drag(let input):
+            if dragStart == nil { dragStart = input.screen; dragModifiers = input.modifiers }
+            if dragStart!.distance(to: input.screen) > 4 { boxSelectPreview(env, from: dragStart!, to: input.screen) }
+        case .up(let input):
+            if let s = dragStart {
+                dragStart = nil
+                if s.distance(to: input.screen) > 4 {
+                    boxSelect(env, from: s, to: input.screen, extend: dragModifiers.contains(.shift))
+                    env.clearOverlay()
+                    SelectTool.drawSelection(env)
+                }
+            }
         case .down(let input):
+            dragStart = input.screen
+            dragModifiers = input.modifiers
             let hit = Picker.pick(input, in: env)
             let item = SelectTool.item(for: hit)
             if input.modifiers.contains(.shift) || input.modifiers.contains(.command) {
@@ -48,6 +64,34 @@ public final class SelectTool: Tool {
         default:
             break
         }
+    }
+
+    /// Entities whose projected bounds fall inside the screen rectangle (window select),
+    /// or that intersect it when dragged right-to-left (crossing select).
+    private func boxSelect(_ env: ToolEnvironment, from a: Vec2, to b: Vec2, extend: Bool) {
+        let lo = Vec2(min(a.x, b.x), min(a.y, b.y)), hi = Vec2(max(a.x, b.x), max(a.y, b.y))
+        let crossing = b.x < a.x
+        var picked: Set<SelectionItem> = []
+        for child in env.model.children(of: env.context) where child.content.image == nil {
+            let bounds = env.model.worldBounds(of: child.id)
+            guard !bounds.isEmpty else { continue }
+            var corners: [Vec2] = []
+            for x in [bounds.min.x, bounds.max.x] { for y in [bounds.min.y, bounds.max.y] { for z in [bounds.min.z, bounds.max.z] {
+                if let p = env.project(Vec3(x, y, z)) { corners.append(p) }
+            } } }
+            guard corners.count == 8 else { continue }
+            let inside = corners.allSatisfy { $0.x >= lo.x && $0.x <= hi.x && $0.y >= lo.y && $0.y <= hi.y }
+            let cmin = Vec2(corners.map(\.x).min()!, corners.map(\.y).min()!), cmax = Vec2(corners.map(\.x).max()!, corners.map(\.y).max()!)
+            let overlaps = cmin.x <= hi.x && cmax.x >= lo.x && cmin.y <= hi.y && cmax.y >= lo.y
+            if inside || (crossing && overlaps) { picked.insert(.entity(child.id)) }
+        }
+        if extend { env.selection.formUnion(picked) } else { env.selection = picked }
+    }
+
+    private func boxSelectPreview(_ env: ToolEnvironment, from a: Vec2, to b: Vec2) {
+        env.status = b.x < a.x ? "Crossing select: anything touching the box." : "Window select: objects fully inside the box."
+        env.valueHint = "\(Int(abs(b.x - a.x))) × \(Int(abs(b.y - a.y))) px"
+        env.setOverlay { o in o.screenRect = (a, b) }
     }
 
     static func item(for hit: PickHit?) -> SelectionItem? {

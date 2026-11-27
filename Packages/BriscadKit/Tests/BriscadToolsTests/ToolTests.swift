@@ -264,3 +264,49 @@ struct Harness {
         #expect(back == h.env.model)
     }
 }
+
+
+@Suite @MainActor struct RotateAndSelectTests {
+    @Test func rotateToolTurnsEntity() {
+        let h = Harness()
+        h.env.setTool(.wall)
+        h.click(1000, 1000)
+        h.click(3000, 1000)
+        h.env.handle(.key(.enter, []))
+        let wall = h.env.model.allEntities.first { $0.content.wall != nil }!
+        h.env.setTool(.select)
+        h.env.selection = [.entity(wall.id)]
+        h.env.setTool(.rotate)
+        h.click(1000, 1000)                      // centre
+        h.click(3000, 1000)                      // reference along +x
+        h.env.handle(.typed("90"))
+        let after = h.env.model[wall.id]!
+        let end = h.env.model.worldTransform(of: after.id).apply(toPoint: Vec3(3000, 1000, 0))
+        #expect(end.isApproximately(Vec3(1000, 3000, 0)))
+    }
+
+    @Test func duplicateAndBoxSelect() {
+        let h = Harness()
+        h.env.setTool(.wall)
+        h.click(1000, 1000)
+        h.click(3000, 1000)
+        h.env.handle(.key(.enter, []))
+        let wall = h.env.model.allEntities.first { $0.content.wall != nil }!
+        h.env.selection = [.entity(wall.id)]
+        h.env.duplicateSelection(offset: Vec3(0, 2000, 0))
+        #expect(h.env.model.allEntities.filter { $0.content.wall != nil }.count == 2)
+        // Window select around both walls.
+        h.env.setTool(.select)
+        let a = h.input(500, 500), b = h.input(3500, 3500)
+        h.env.handle(.down(a))
+        h.env.handle(.drag(b))
+        h.env.handle(.up(b))
+        #expect(h.env.selection.count == 2)
+        // A smaller window catching only the first wall.
+        let c = h.input(500, 500), d = h.input(3500, 1500)
+        h.env.handle(.down(c))
+        h.env.handle(.drag(d))
+        h.env.handle(.up(d))
+        #expect(h.env.selection.count == 1)
+    }
+}

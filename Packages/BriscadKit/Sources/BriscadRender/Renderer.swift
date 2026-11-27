@@ -443,6 +443,13 @@ public final class Renderer: NSObject, MTKViewDelegate {
         for l in overlay.lines {
             if l.depthTested { appendThick(&thickDepth, l.a, l.b, l.color, l.width) } else { appendThick(&thickTop, l.a, l.b, l.color, l.width) }
         }
+        if let (a, b) = overlay.screenRect {
+            // Rubber band: four screen-space lines placed just in front of the camera.
+            func world(_ s: Vec2) -> Vec3 { let r = ray(at: s); return r.point(at: camera.nearPlane * 4) }
+            let corners = [Vec2(a.x, a.y), Vec2(b.x, a.y), Vec2(b.x, b.y), Vec2(a.x, b.y)].map(world)
+            let col = SIMD4<Float>(0.0, 0.45, 1.0, 0.9)
+            for i in 0..<4 { appendThick(&thickTop, corners[i], corners[(i + 1) % 4], col, 1.5) }
+        }
         enc.setRenderPipelineState(thickPipeline)
         drawThick(enc, thickDepth, depthReadOnly)
         drawThick(enc, thickTop, depthOff)

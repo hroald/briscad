@@ -163,17 +163,11 @@ final class ViewportMetalView: MTKView {
             if event.modifierFlags.contains(.option) { pan(event) } else { orbit(event) }
             return
         }
-        // The select tool has no drag behaviour yet, so dragging orbits.
-        if coordinator?.env.activeToolID == .select {
-            orbit(event)
-            return
-        }
         if let input = toolInput(event) { send(.drag(input)) }
     }
 
     override func mouseUp(with event: NSEvent) {
         if navigating { navigating = false; return }
-        if coordinator?.env.activeToolID == .select, didDrag { return }
         guard event.clickCount <= 1, let input = toolInput(event) else { return }
         send(.up(input))
     }
