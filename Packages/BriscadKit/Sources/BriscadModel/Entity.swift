@@ -16,6 +16,14 @@ public enum EntityContent: Sendable, Equatable, Codable {
         if case .parametric(.wall(let w)) = self { w } else { nil }
     }
 
+    public var stair: StairSpec? {
+        if case .parametric(.stair(let s)) = self { s } else { nil }
+    }
+
+    public var roof: RoofSpec? {
+        if case .parametric(.roof(let r)) = self { r } else { nil }
+    }
+
     /// Local-space mesh for this content, nil for pure groups.
     public func mesh() -> TriMesh? {
         switch self {

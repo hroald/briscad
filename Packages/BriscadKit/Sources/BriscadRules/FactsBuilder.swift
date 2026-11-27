@@ -120,6 +120,28 @@ public enum FactsBuilder {
             subjects.append(RuleSubject(kind: .opening, id: "opening-\(i)-\(spec.id.uuidString.prefix(4))", name: name, facts: facts))
         }
 
+        for e in model.allEntities {
+            guard let stair = e.content.stair else { continue }
+            let sol = stair.solve()
+            let out = StairGenerator.generate(stair)
+            subjects.append(RuleSubject(kind: .stair, id: "stair-\(e.id)", name: e.name, facts: [
+                "name": .string(e.name),
+                "kind": .string(stair.kind.rawValue),
+                "riser_height": .number(sol.riserHeight),
+                "going": .number(sol.going),
+                "formula": .number(sol.formula),
+                "angle": .number(sol.angleDegrees),
+                "width": .number(stair.width),
+                "risers": .number(Double(sol.risers)),
+                "total_rise": .number(stair.totalRise),
+                "run": .number(out.run),
+                "handrail_left": .bool(stair.handrailLeft),
+                "handrail_right": .bool(stair.handrailRight),
+                "handrail_height": .number(stair.handrailHeight),
+                "tilgjengelig_boenhet": .bool(settings.compliance.tilgjengeligBoenhet),
+            ]))
+        }
+
         subjects.append(RuleSubject(kind: .model, id: "model", name: "Boenhet", facts: [
             "room_count": .number(Double(rooms.count)),
             "storage_area": .number(storageArea),

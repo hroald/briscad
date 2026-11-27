@@ -135,5 +135,72 @@
       "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/13/i/13-2",
       "verify": true
     }
+  ,
+    {
+      "id": "tek17-12-14-inntrinn",
+      "source": "TEK17 § 12-14 (veiledning)",
+      "subject": "stair",
+      "title": "Inntrinn minst 250 mm",
+      "check": "going >= 250",
+      "severity": "preakseptert",
+      "message": "{name} har inntrinn {going:mm}; hovedtrapp bør ha inntrinn på minst 250 mm.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iii/12-14",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-14-trappeformel",
+      "source": "TEK17 § 12-14 (veiledning)",
+      "subject": "stair",
+      "title": "Stigningsforhold: 2 × opptrinn + inntrinn = 620–640 mm",
+      "check": "formula >= 620 and formula <= 640",
+      "severity": "preakseptert",
+      "message": "{name}: 2 × {riser_height:mm} + {going:mm} = {formula:mm}; anbefalt 620–640 mm.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iii/12-14",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-14-vinkel",
+      "source": "TEK17 § 12-14 (veiledning)",
+      "subject": "stair",
+      "title": "Stigningsvinkel 30–36° for hovedtrapp",
+      "check": "angle >= 30 and angle <= 36",
+      "severity": "preakseptert",
+      "message": "{name} har stigningsvinkel {angle}°; hovedtrapp bør ligge mellom 30° og 36°.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iii/12-14",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-14-bredde",
+      "source": "TEK17 § 12-14 (2)",
+      "subject": "stair",
+      "title": "Fri bredde i hovedtrapp",
+      "check": "width >= 900",
+      "severity": "krav",
+      "message": "{name} har fri bredde {width:mm}; hovedtrapp i boenhet skal ha minst 0,9 m (bitrapp kan være smalere).",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iii/12-14",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-14-handloper",
+      "source": "TEK17 § 12-14 (2) b",
+      "subject": "stair",
+      "title": "Håndløper på begge sider",
+      "check": "handrail_left and handrail_right",
+      "severity": "krav",
+      "message": "{name} mangler håndløper på én side; trapp skal ha håndløper på begge sider.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iii/12-14",
+      "verify": true
+    },
+    {
+      "id": "tek17-12-15-handloper-hoyde",
+      "source": "TEK17 § 12-15 (veiledning)",
+      "subject": "stair",
+      "title": "Håndløperhøyde 0,8–0,9 m",
+      "check": "handrail_height >= 800 and handrail_height <= 900",
+      "severity": "preakseptert",
+      "message": "{name} har håndløper {handrail_height:mm} over trinnforkant; anbefalt 0,8–0,9 m.",
+      "reference": "https://www.dibk.no/regelverk/byggteknisk-forskrift-tek17/12/iii/12-15",
+      "verify": true
+    }
   ]
 }

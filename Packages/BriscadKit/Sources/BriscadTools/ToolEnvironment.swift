@@ -8,7 +8,7 @@ import Observation
 import simd
 
 public enum ToolID: String, CaseIterable, Sendable, Identifiable {
-    case select, line, rectangle, pushPull, move, eraser, wall, door, window
+    case select, line, rectangle, pushPull, move, eraser, wall, door, window, stair
     public var id: String { rawValue }
 
     public var title: String {
@@ -22,6 +22,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .wall: "Wall"
         case .door: "Door"
         case .window: "Window"
+        case .stair: "Stair"
         }
     }
 
@@ -36,12 +37,13 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .wall: "w"
         case .door: "d"
         case .window: "v"
+        case .stair: "t"
         }
     }
 
     /// Drawing tools vs. building tools, for the toolbar.
     public var isArchitectural: Bool {
-        switch self { case .wall, .door, .window: true; default: false }
+        switch self { case .wall, .door, .window, .stair: true; default: false }
     }
 
     @MainActor func makeTool() -> Tool {
@@ -55,6 +57,7 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .wall: WallTool()
         case .door: OpeningTool(kind: .door)
         case .window: OpeningTool(kind: .window)
+        case .stair: StairTool()
         }
     }
 }
@@ -74,6 +77,9 @@ public struct BuildingDefaults: Sendable, Equatable {
     public var wallJustification: WallSpec.Justification = .center
     public var doorHinge: WallOpening.Hinge = .left
     public var doorOpensToLeft = true
+    public var stairWidth: Double = 900
+    public var stairKind: StairSpec.Kind = .straight
+    public var stairTurnsLeft = false
 
     public var wallThickness: Double {
         get { wallType == .exterior ? exteriorThickness : interiorThickness }
@@ -165,6 +171,14 @@ public final class ToolEnvironment {
         let levels = model.settings.sortedLevels
         if let id = activeLevelID, let l = levels.first(where: { $0.id == id }) { return l }
         return levels.first ?? Level(name: "1. etasje", elevation: 0)
+    }
+
+    /// Height from the active level's floor to the next level's floor (or its own height).
+    public var activeLevelRise: Double {
+        let levels = model.settings.sortedLevels
+        let current = activeLevel
+        if let next = levels.first(where: { $0.elevation > current.elevation + 1 }) { return next.elevation - current.elevation }
+        return current.height
     }
 
     /// Plane new geometry lands on when nothing else is hit.

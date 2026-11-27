@@ -3,7 +3,7 @@ import Foundation
 /// One rule from a rule set. Rules are data: the expression language in `Expr` keeps
 /// the catalog editable without recompiling.
 public struct Rule: Codable, Sendable, Equatable, Identifiable {
-    public enum Subject: String, Codable, Sendable { case room, opening, wall, model }
+    public enum Subject: String, Codable, Sendable { case room, opening, wall, stair, model }
     public enum Severity: String, Codable, Sendable, Comparable {
         case krav, preakseptert, anbefaling, info
         var rank: Int { switch self { case .krav: 3; case .preakseptert: 2; case .anbefaling: 1; case .info: 0 } }

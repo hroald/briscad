@@ -43,6 +43,14 @@ struct ToolOptionsBar: View {
                     env.defaults.windowWidth = w
                     env.defaults.windowHeight = h
                 }
+            case .stair:
+                Picker("Type", selection: $env.defaults.stairKind) {
+                    ForEach(StairSpec.Kind.allCases) { Text($0.title).tag($0) }
+                }
+                .frame(width: 180)
+                Toggle("Svinger venstre", isOn: $env.defaults.stairTurnsLeft)
+                OptionLength("Bredde", value: env.defaults.stairWidth) { env.defaults.stairWidth = max(300, $0) }
+                Text("Høyde: \(LengthFormatter.string(env.activeLevelRise)) til neste etasje").foregroundStyle(.secondary)
             default:
                 Text(env.activeToolID.title).foregroundStyle(.secondary)
             }

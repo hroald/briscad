@@ -39,6 +39,8 @@ struct InspectorView: View {
                 RoomsPane(env: env, rooms: rooms, results: results)
             case .compliance:
                 CompliancePane(env: env, results: results)
+            case .quantities:
+                QuantitiesPane(env: env)
             }
         }
     }
@@ -91,7 +93,7 @@ private struct OutlineList: View {
         )
         List(rows, selection: binding) { row in
             HStack(spacing: 6) {
-                Image(systemName: row.entity.content.isGroup ? "folder" : (row.entity.content.wall != nil ? "rectangle.split.3x1" : "cube"))
+                Image(systemName: row.entity.content.isGroup ? "folder" : (row.entity.content.wall != nil ? "rectangle.split.3x1" : (row.entity.content.stair != nil ? "stairs" : "cube")))
                     .foregroundStyle(.secondary)
                 Text(row.entity.name)
                 if !row.entity.geometry.isEmpty {
@@ -123,6 +125,8 @@ private struct PropertiesPane: View {
                     if let e = document.model[id] {
                         if let wall = e.content.wall {
                             WallProperties(env: env, entity: e, spec: wall)
+                        } else if let stair = e.content.stair {
+                            StairProperties(env: env, entity: e, spec: stair)
                         } else {
                             EntityProperties(document: document, entity: e)
                         }
