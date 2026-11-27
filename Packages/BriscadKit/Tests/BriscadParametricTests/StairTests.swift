@@ -64,3 +64,16 @@ import Testing
         #expect(b.min.x >= -400)     // the longer return flight may overshoot the first
     }
 }
+
+
+@Suite struct SlabTests {
+    @Test func slabWithHole() {
+        let spec = SlabSpec(outline: [Vec2(0, 0), Vec2(6000, 0), Vec2(6000, 4000), Vec2(0, 4000)],
+                            holes: [[Vec2(1000, 1000), Vec2(2000, 1000), Vec2(2000, 3000), Vec2(1000, 3000)]], thickness: 300, topZ: 2700)
+        let m = SlabGenerator.mesh(spec)
+        #expect(abs(m.bounds.max.z - 2700) < 0.01 && abs(m.bounds.min.z - 2400) < 0.01)
+        #expect(Tolerance.equal(spec.area, 24_000_000 - 2_000_000))
+        #expect(m.intersect(Ray(origin: Vec3(1500, 2000, 5000), direction: Vec3(0, 0, -1))) == nil)
+        #expect(m.intersect(Ray(origin: Vec3(4000, 2000, 5000), direction: Vec3(0, 0, -1))) != nil)
+    }
+}

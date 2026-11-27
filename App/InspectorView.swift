@@ -93,7 +93,7 @@ private struct OutlineList: View {
         )
         List(rows, selection: binding) { row in
             HStack(spacing: 6) {
-                Image(systemName: row.entity.content.isGroup ? "folder" : (row.entity.content.wall != nil ? "rectangle.split.3x1" : (row.entity.content.stair != nil ? "stairs" : "cube")))
+                Image(systemName: row.entity.content.isGroup ? "folder" : (row.entity.content.wall != nil ? "rectangle.split.3x1" : (row.entity.content.stair != nil ? "stairs" : (row.entity.content.slab != nil ? "square.stack" : (row.entity.content.roof != nil ? "house" : "cube")))))
                     .foregroundStyle(.secondary)
                 Text(row.entity.name)
                 if !row.entity.geometry.isEmpty {

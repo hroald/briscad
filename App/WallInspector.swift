@@ -182,9 +182,10 @@ struct RoomLabelsOverlay: View {
 
     var body: some View {
         GeometryReader { geo in
-            ForEach(rooms) { room in
-                if env.clipZ.map({ room.z < $0 }) ?? true,
-                   let p = env.project(Vec3(room.labelPoint.x, room.labelPoint.y, room.z)) {
+            // Interior view: only the active level's rooms; exterior: everything.
+            let visible = env.interiorView ? rooms.filter { abs($0.z - env.activeLevel.elevation) <= 50 } : rooms
+            ForEach(visible) { room in
+                if let p = env.project(Vec3(room.labelPoint.x, room.labelPoint.y, room.z)) {
                     let fails = results.filter { $0.subjectID == "room-\(room.id)" && $0.status == .fail }.count
                     let name = env.model.settings.annotation(for: room.polygon, z: room.z)?.name ?? "Rom \(room.id + 1)"
                     VStack(spacing: 1) {

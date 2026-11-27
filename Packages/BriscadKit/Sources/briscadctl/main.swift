@@ -185,6 +185,18 @@ func houseModel() -> Model {
     b.insert(Entity(name: "Tak", content: .parametric(.roof(RoofSpec(
         origin: Vec2(0, 0), size: Vec2(W, D), ridgeAlongX: true, eaveHeight: knee, baseZ: L3, pitch: 30, overhang: 500, thickness: 250)))))
 
+    // Floors. Ground slab in concrete; joist floors above with openings for the stair
+    // wells and the double-height void over the living room (OPENT on the loft plan).
+    let footprint = [Vec2(0, 0), Vec2(W, 0), Vec2(W, D), Vec2(0, D)]
+    b.insert(Entity(name: "Gulv 1. etg", content: .parametric(.slab(SlabSpec(outline: footprint, thickness: 300, topZ: L1, construction: .concrete)))))
+    b.insert(Entity(name: "Dekke 2. etg", content: .parametric(.slab(SlabSpec(outline: footprint, holes: [
+        [Vec2(6800, 5450), Vec2(9800, 5450), Vec2(9800, 7750), Vec2(6800, 7750)],          // trappeåpning 1.–2. etg
+    ], thickness: 300, topZ: L2)))))
+    b.insert(Entity(name: "Dekke 3. etg", content: .parametric(.slab(SlabSpec(outline: footprint, holes: [
+        [Vec2(3000, 1700), Vec2(7100, 1700), Vec2(7100, 6200), Vec2(3000, 6200)],          // opent over stue
+        [Vec2(9000, 900), Vec2(9800, 900), Vec2(9800, 3700), Vec2(9000, 3700)],            // trappeåpning 2.–3. etg
+    ], thickness: 150, topZ: L3)))))
+
     // Stairs. 1→2: L-shaped in the 3.0 × 2.3 m well (x 680–980, y 545–775), climbing north
     // along the west side then east along the north wall; 15 risers of 180, going 280.
     b.insert(Entity(name: "Trapp 1.–2. etg", content: .parametric(.stair(StairSpec(

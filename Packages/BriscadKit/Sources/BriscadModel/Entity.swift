@@ -24,6 +24,15 @@ public enum EntityContent: Sendable, Equatable, Codable {
         if case .parametric(.roof(let r)) = self { r } else { nil }
     }
 
+    public var slab: SlabSpec? {
+        if case .parametric(.slab(let s)) = self { s } else { nil }
+    }
+
+    /// Display colour, nil for the style default.
+    public var defaultColor: SIMD4<Float>? {
+        if case .parametric(let p) = self { p.defaultColor } else { nil }
+    }
+
     /// Local-space mesh for this content, nil for pure groups.
     public func mesh() -> TriMesh? {
         switch self {

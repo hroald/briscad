@@ -57,6 +57,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
         var model: simd_float4x4
         var normalMatrix: simd_float4x4
         var world: Transform
+        var color: SIMD4<Float>?
     }
 
     private var meshes: [EntityID: GPUMesh] = [:]
@@ -204,7 +205,8 @@ public final class Renderer: NSObject, MTKViewDelegate {
                 segments += r.edgeSegments.map { ($0.1, $0.2) }
                 edgeIDs += r.edgeSegments.map { $0.0 }
             }
-            guard let gpu = upload(mesh: mesh, faces: faces, segments: segments, edgeIDs: edgeIDs, world: world) else { continue }
+            guard var gpu = upload(mesh: mesh, faces: faces, segments: segments, edgeIDs: edgeIDs, world: world) else { continue }
+            gpu.color = entity.content.defaultColor
             meshes[entity.id] = gpu
             meshOrder.append(entity.id)
         }
@@ -337,10 +339,12 @@ public final class Renderer: NSObject, MTKViewDelegate {
         for id in drawIDs {
             guard let m = meshFor(id), let vb = m.vertices, let ib = m.indices, m.indexCount > 0 else { continue }
             let selected = selectedEntities.contains(id)
+            let front = m.color ?? style.faceFront
+            let back = m.color.map { SIMD4($0.x * 0.75, $0.y * 0.78, $0.z * 0.85, $0.w) } ?? style.faceBack
             var obj = ObjectUniforms(
                 model: m.model, normalMatrix: m.normalMatrix,
-                color: selected ? style.selectedFace : style.faceFront,
-                backColor: selected ? style.selectedFace : style.faceBack)
+                color: selected ? style.selectedFace : front,
+                backColor: selected ? style.selectedFace : back)
             enc.setVertexBuffer(vb, offset: 0, index: 0)
             enc.setVertexBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
             enc.setFragmentBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
