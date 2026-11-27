@@ -303,7 +303,18 @@ public enum CabinetGenerator {
                 out.append((Vec3(p.origin.x + (p.size.x - len) / 2, front, p.origin.z + p.size.z - 50), Vec3(len, 12, 10)))
             } else if p.name == "Dør" {
                 let len = min(200.0, p.size.z - 80)
-                let zc = p.origin.z + (spec.kind == .wall ? 60 : max(60, min(p.size.z - 60 - len, p.size.z * 0.6)))
+                // Within reach: at the bottom of doors that start high (wall cabinets, the door
+                // above the ovens), centred about 1050 above the floor on full-height doors,
+                // near the top on low doors.
+                let bottom = p.origin.z - spec.baseZ, top = bottom + p.size.z
+                let zc: Double
+                if bottom > 1200 {
+                    zc = p.origin.z + 60
+                } else if top > 1500 {
+                    zc = spec.baseZ + min(max(1050 - len / 2, bottom + 60), top - 60 - len)
+                } else {
+                    zc = p.origin.z + max(60, min(p.size.z - 60 - len, p.size.z * 0.6))
+                }
                 // A single door: handle at the right edge (hinge left); a freezer opens the
                 // other way so a fridge/freezer pair opens from the middle.
                 let atRight = spec.kind == .freezerTall ? false : p.origin.x + p.size.x > spec.width / 2 + t
@@ -324,10 +335,13 @@ public enum CabinetGenerator {
         func box(_ name: String, _ o: Vec3, _ s: Vec3, slot: UInt8) { out.append((name, TriMesh.box(origin: o, size: s), slot)) }
 
         /// Oven: black glass front with a window, a steel control strip and a bar handle.
+        let g = spec.frontGap
         func oven(at z: Double) {
             let bw = w - 2 * t
-            box("Innbyggingsovn", Vec3(t, -t, z), Vec3(bw, min(d, 560), CabinetSpec.ovenHeight), slot: 3)
-            box("Ovn betjeningspanel", Vec3(t, -t - 2, z + CabinetSpec.ovenHeight - 70), Vec3(bw, 2, 60), slot: 5)
+            // Body inside the carcass, and a front plate as wide as the doors, flush with them.
+            box("Innbyggingsovn", Vec3(t, 0, z), Vec3(bw, min(d, 560), CabinetSpec.ovenHeight), slot: 3)
+            box("Ovn front", Vec3(g, -t, z), Vec3(w - 2 * g, t, CabinetSpec.ovenHeight), slot: 3)
+            box("Ovn betjeningspanel", Vec3(g, -t - 2, z + CabinetSpec.ovenHeight - 70), Vec3(w - 2 * g, 2, 60), slot: 5)
             box("Ovn håndtak", Vec3(t + 40, -t - 34, z + CabinetSpec.ovenHeight - 110), Vec3(bw - 80, 16, 16), slot: 5)
             box("Ovn vindu", Vec3(t + 70, -t - 1, z + 90), Vec3(bw - 140, 1, 340), slot: 6)
         }
@@ -336,7 +350,8 @@ public enum CabinetGenerator {
         func microwave(at z: Double) {
             let mw = min(w - 2 * t, 594.0), mh = CabinetSpec.microwaveHeight, md = min(d, 317.0)
             let x0 = (w - mw) / 2
-            box("Innbyggingsmikro", Vec3(x0, -t, z), Vec3(mw, md, mh), slot: 3)
+            box("Innbyggingsmikro", Vec3(x0, 0, z), Vec3(mw, md, mh), slot: 3)
+            box("Mikro front", Vec3(g, -t, z), Vec3(w - 2 * g, t, mh), slot: 3)
             box("Mikro betjeningspanel", Vec3(x0 + mw - 100, -t - 2, z + 16), Vec3(90, 2, mh - 32), slot: 5)
             box("Mikro håndtak", Vec3(x0 + mw - 130, -t - 30, z + 50), Vec3(14, 14, mh - 100), slot: 5)
             box("Mikro vindu", Vec3(x0 + 60, -t - 1, z + 60), Vec3(mw - 220, 1, mh - 120), slot: 6)

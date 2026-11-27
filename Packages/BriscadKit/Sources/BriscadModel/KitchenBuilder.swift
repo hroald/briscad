@@ -155,7 +155,7 @@ public enum KitchenBuilder {
             }
             var slab = Entity(name: stretches.count > 1 ? "Benkeplate \(i + 1)" : "Benkeplate",
                               content: .parametric(.slab(SlabSpec(outline: outline, holes: holes, thickness: worktopThickness, topZ: z + worktopTop, construction: .worktop))))
-            slab.materials = [0: style.worktop, 1: style.worktop, 2: style.worktop]
+            slab.materials = [0: style.worktop, 1: style.worktop, 2: style.worktop, 3: style.worktop]
             tx.insert(slab, parent: runGroup)
             // Splash-back behind the stretch, worktop to wall cabinets.
             if run.splashBack {

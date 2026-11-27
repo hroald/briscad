@@ -205,7 +205,7 @@ extension EntityContent {
         case .parametric(let p):
             switch p {
             case .wall: ["Innside", "Utside", "Topp og ender", "Glass", "Dørblad", "Karm og sprosser", "Dørvridere"]
-            case .slab: ["Gulv", "Himling", "Kant"]
+            case .slab: ["Gulv", "Himling", "Ytterkant", "Kant i åpninger"]
             case .roof: ["Taktekking", "Underside", "Takrenner og nedløp", "Vindskier", "Vindskibeslag"]
             case .stair: ["Trinn", "Vanger og opptrinn", "Håndløper og spiler", "Fri høyde"]
             case .cabinet: ["Skrog", "Fronter", "Benkeplate", "Hvitevarer", "Sokkel", "Håndtak og stål", "Glass"]
@@ -236,8 +236,9 @@ extension EntityContent {
                 }
             case .slab(let s):
                 if s.construction == .worktop { return "stone-light" }
+                if s.construction == .finish { return "oak-floor" }
                 switch slot {
-                case 1: return "plaster-white"
+                case 1, 3: return "plaster-white"
                 case 2: return s.construction == .concrete ? "concrete" : "plaster-white"
                 default: return "oak-floor"
                 }

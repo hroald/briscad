@@ -34,7 +34,7 @@ public enum FloorFinish {
         var spec = SlabSpec(outline: room.polygon.outer, holes: holes, thickness: thickness, topZ: room.z + thickness, construction: .finish)
         spec.finishName = material.name
         var e = Entity(name: entityName(name), content: .parametric(.slab(spec)))
-        e.materials = [0: material.id, 1: material.id, 2: material.id]
+        e.materials = [0: material.id, 1: material.id, 2: material.id, 3: material.id]
         e.links.roomAnchor = Vec3(point.x, point.y, z)
         return e
     }
