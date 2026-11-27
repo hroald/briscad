@@ -112,15 +112,17 @@ func houseModel() -> Model {
         spec.gables = gables
         b.insert(Entity(name: name, content: .parametric(.wall(spec))))
     }
-    func win(_ seg: Int, at chain: Double, w: Double, h: Double, sill: Double, shape: OpeningShape = .rectangle) -> WallOpening {
-        WallOpening(kind: .window, segment: seg, offset: chain - c, width: w, height: h, sill: sill, shape: shape)
+    func win(_ seg: Int, at chain: Double, w: Double, h: Double, sill: Double, shape: OpeningShape = .rectangle,
+             transoms: [Double] = [], mullions: [Double] = []) -> WallOpening {
+        WallOpening(kind: .window, segment: seg, offset: chain - c, width: w, height: h, sill: sill, shape: shape,
+                    mullions: mullions, transoms: transoms)
     }
-    func door(_ seg: Int, at chain: Double, w: Double, h: Double = 2100, hinge: WallOpening.Hinge = .left) -> WallOpening {
-        WallOpening(kind: .door, segment: seg, offset: chain - c, width: w, height: h, sill: 0, hinge: hinge)
+    func door(_ seg: Int, at chain: Double, w: Double, h: Double = 2100, hinge: WallOpening.Hinge = .left, mullions: [Double] = []) -> WallOpening {
+        WallOpening(kind: .door, segment: seg, offset: chain - c, width: w, height: h, sill: 0, hinge: hinge, mullions: mullions)
     }
     /// Loft window under the roof slope between two model y positions on the east (seg 1) or
     /// west (seg 3) gable; the top follows the rafters, with a peak where the ridge crosses.
-    func gableWin(_ seg: Int, y0: Double, y1: Double) -> WallOpening {
+    func gableWin(_ seg: Int, y0: Double, y1: Double, transoms: [Double] = []) -> WallOpening {
         let sill = frame
         let hA = roofZ(y0) - sill - frame, hB = roofZ(y1) - sill - frame
         // Segment 1 runs south→north (left = y0 side); segment 3 runs north→south (left = y1 side).
@@ -135,7 +137,7 @@ func houseModel() -> Model {
             shape = .trapezoid(leftHeight: left, rightHeight: right)
         }
         return WallOpening(kind: .window, segment: seg, offset: chain - c, width: w,
-                           height: max(left, right, roofZ(D / 2) - sill - frame), sill: sill, shape: shape)
+                           height: max(left, right, roofZ(D / 2) - sill - frame), sill: sill, shape: shape, transoms: transoms)
     }
 
     // ---- 1. etasje (wall height 2370, slab 300 above) ----
@@ -185,18 +187,17 @@ func houseModel() -> Model {
     // ---- 2. etasje (wall height 2300, slab 150 above) ----
     let h2 = L3 - L2 - 150
     wall("Yttervegg 2. etg", outline, closed: true, t: T, h: h2, z: L2, exterior: true, openings: [
-        // The glass corner: the drawings run the south pane from x = 100 and the west pane to
-        // 97 from the corner. Openings cannot cross the mitre yet, so both panes stop at the
-        // inner corner (a 250 post instead of 100) and keep their far edges.
-        win(0, at: 251, w: 1629, h: h2, sill: 0),            // hjørnevindu sør (100–1900), 40 mullion
+        // The glass corner: the south pane runs from x = 100 and the west pane to 97 from the
+        // corner, leaving a 100 × 100 post; the openings run into the mitre.
+        win(0, at: 100, w: 1760, h: h2, sill: 0),            // hjørnevindu sør (100–1900), 40 mullion
         win(0, at: 1920, w: 1180, h: h2, sill: 0),           // 1900–3100
-        door(0, at: 4455, w: 2500, h: h2),                   // terrassedør 2500 × 2300
+        door(0, at: 4455, w: 2500, h: h2, mullions: [1250]), // terrassedør 2500 × 2300, two leaves
         win(0, at: 7500, w: 800, h: 1300, sill: 900),        // bad
         win(0, at: 10740, w: 800, h: 1300, sill: 900),       // bad / garderobe
-        win(1, at: 4050, w: 1000, h: 2000, sill: 0),         // sov, østvegg (Y 2950–3950)
+        win(1, at: 4050, w: 1000, h: 2000, sill: 0, transoms: [983]),   // sov, østvegg (Y 2950–3950), transom at 983
         door(3, at: 2950, w: 1000, h: h2),                   // kjøkkendør vest (Y 2950–3950)
         win(3, at: 4053, w: 2180, h: h2, sill: 0),           // Y 4053–6253, 40 mullion
-        win(3, at: 6273, w: 1476, h: h2, sill: 0),           // Y 6253–7903: hjørnevindu vest
+        win(3, at: 6273, w: 1630, h: h2, sill: 0),           // Y 6253–7903: hjørnevindu vest
     ])
     // Stair/bedroom wall (X 9800–9900) the full depth, bedroom door at Y 2101–3001.
     wall("Innervegg trapp/sov 2. etg", [Vec2(9850, inL - o), Vec2(9850, inT + o)], h: h2, z: L2,
@@ -216,16 +217,16 @@ func houseModel() -> Model {
     let ridge = knee + segLen / 2 * slope                // wall apex, parallel to the rafters
     wall("Yttervegg 3. etg", outline, closed: true, t: T, h: knee, z: L3, exterior: true, openings: [
         // South: the glass corner continues up to the eave (100–1900, 1900–3100).
-        win(0, at: 251, w: 1629, h: eave - 2 * frame, sill: frame),
+        win(0, at: 100, w: 1760, h: eave - 2 * frame, sill: frame),
         win(0, at: 1920, w: 1180, h: eave - 2 * frame, sill: frame),
         // East gable, from the south: 1950–2950 | 2950–3950 | post at the ridge | 4050–5050.
-        gableWin(1, y0: 1950, y1: 2930),
-        gableWin(1, y0: 2970, y1: 3950),
-        gableWin(1, y0: 4050, y1: 5050),
+        gableWin(1, y0: 1950, y1: 2930, transoms: [1013 - frame]),   // transom at 1013 above the floor
+        gableWin(1, y0: 2970, y1: 3950, transoms: [1013 - frame]),
+        gableWin(1, y0: 4050, y1: 5050, transoms: [1013 - frame]),
         // West gable, from the north: 2951–3951 | post at the ridge | 4051–6251 | 6251–7901.
         gableWin(3, y0: D - 3951, y1: D - 2951),
-        gableWin(3, y0: D - 6231, y1: D - 4051),
-        gableWin(3, y0: D - 7749, y1: D - 6271),
+        gableWin(3, y0: D - 6231, y1: D - 4051, transoms: [1013 - frame]),
+        gableWin(3, y0: D - 7903, y1: D - 6271, transoms: [1013 - frame]),
     ], gables: [
         1: .init(ridgeOffset: segLen / 2, ridgeHeight: ridge),
         3: .init(ridgeOffset: segLen / 2, ridgeHeight: ridge),
@@ -250,17 +251,26 @@ func houseModel() -> Model {
     ], thickness: 150, topZ: L3)))))
 
     // Stairs. 1→2: 1000 wide, climbing north along the east side of the well (X 8800–9800),
-    // three winders in the north-east corner, then west along the north wall to x = 6800.
-    // 15 risers of 178, going 286 (2R + G = 642).
+    // balanced winders (five turning treads) in the north-east corner, then west along the
+    // north wall to x = 6800. 15 risers of 178, going 276 (2R + G = 632). The turning set is
+    // centred on the corner; its walking line is as far out as the going allows.
+    let g12 = 275.7, k12 = 5
+    let wl12 = Double(k12) * g12 / .pi - 1
+    let uSq12 = Double(k12) * g12 / 2 - wl12 * .pi / 4      // first turning riser this far before the square
     b.insert(Entity(name: "Trapp 1.–2. etg", content: .parametric(.stair(StairSpec(
-        kind: .lShapedWinder, origin: Vec2(9800, 6750 - 4 * 286), direction: .pi / 2, turnsLeft: true, baseZ: L1, totalRise: L2 - L1,
-        width: 1000, riserCount: 15, going: 286, firstFlightSteps: 4, handrailLeft: true, handrailRight: false)))))
+        kind: .lShapedWinder, origin: Vec2(9800, 6750 - 3 * g12 - uSq12), direction: .pi / 2, turnsLeft: true, baseZ: L1, totalRise: L2 - L1,
+        width: 1000, riserCount: 15, going: g12, firstFlightSteps: 3, handrailLeft: true, handrailRight: false,
+        winderCount: k12, walkingLineOffset: wl12)))))
     // 2→3: a 650 wide winder stair in the south-east corner of the living room: one step east
-    // from x ≈ 8860, winders about (9150, 900), then north along the bedroom wall to y = 3500.
-    // 14 risers of 175, going 289. Width and the missing handrail are the architect's.
+    // from x ≈ 8620, three balanced winders about (9150, 900), then north along the bedroom
+    // wall to the loft floor edge at y = 3500. 14 risers of 175, going 297. Width and the
+    // missing handrail are the architect's.
+    let g23 = 297.0, wl23 = 275.0
+    let uSq23 = 1.5 * g23 - wl23 * .pi / 4
     b.insert(Entity(name: "Trapp 2.–3. etg", content: .parametric(.stair(StairSpec(
-        kind: .lShapedWinder, origin: Vec2(9150 - 289, inL), direction: 0, turnsLeft: true, baseZ: L2, totalRise: L3 - L2,
-        width: 650, riserCount: 14, going: 289, firstFlightSteps: 1, handrailLeft: true, handrailRight: false)))))
+        kind: .lShapedWinder, origin: Vec2(9150 - uSq23 - g23, inL), direction: 0, turnsLeft: true, baseZ: L2, totalRise: L3 - L2,
+        width: 650, riserCount: 14, going: g23, firstFlightSteps: 1, handrailLeft: true, handrailRight: false,
+        winderCount: 3, walkingLineOffset: wl23)))))
     // Shelves (HYLLER) along the loft stair, both floors.
     b.insert(Entity(name: "Hyller 2. etg", transform: .translation(Vec3(8830, 1150, L2)), content: .box(size: Vec3(255, 2800, 2200))))
     b.insert(Entity(name: "Hyller 3. etg", transform: .translation(Vec3(8830, 250, L3)), content: .box(size: Vec3(270, 3250, 1200))))

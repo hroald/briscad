@@ -43,12 +43,18 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
     public var handrailLeft: Bool
     public var handrailRight: Bool
     public var handrailHeight: Double
+    /// Winder stairs: how many treads turn (odd, ≥ 3). More than three gives balanced
+    /// winders whose rotation spreads into the flights.
+    public var winderCount: Int
+    /// Winder stairs: distance of the walking line from the inner edge; the turning treads
+    /// keep the going along it. 0 makes the edges radiate from the corner.
+    public var walkingLineOffset: Double
 
     public init(kind: Kind = .straight, origin: Vec2 = .zero, direction: Double = 0, turnsLeft: Bool = false,
                 baseZ: Double = 0, totalRise: Double = 2700, width: Double = 900, riserCount: Int? = nil, going: Double? = nil,
                 firstFlightSteps: Int? = nil, nosing: Double = 25, treadThickness: Double = 40, closedRisers: Bool = true,
                 stringerThickness: Double = 45, stringerDepth: Double = 280, handrailLeft: Bool = false, handrailRight: Bool = true,
-                handrailHeight: Double = 900) {
+                handrailHeight: Double = 900, winderCount: Int = 3, walkingLineOffset: Double = 300) {
         self.kind = kind
         self.origin = origin
         self.direction = direction
@@ -67,6 +73,38 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
         self.handrailLeft = handrailLeft
         self.handrailRight = handrailRight
         self.handrailHeight = handrailHeight
+        self.winderCount = max(3, winderCount | 1)
+        self.walkingLineOffset = max(0, walkingLineOffset)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind, origin, direction, turnsLeft, baseZ, totalRise, width, riserCount, going, firstFlightSteps, nosing
+        case treadThickness, closedRisers, stringerThickness, stringerDepth, handrailLeft, handrailRight, handrailHeight
+        case winderCount, walkingLineOffset
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(Kind.self, forKey: .kind)
+        origin = try c.decode(Vec2.self, forKey: .origin)
+        direction = try c.decode(Double.self, forKey: .direction)
+        turnsLeft = try c.decode(Bool.self, forKey: .turnsLeft)
+        baseZ = try c.decode(Double.self, forKey: .baseZ)
+        totalRise = try c.decode(Double.self, forKey: .totalRise)
+        width = try c.decode(Double.self, forKey: .width)
+        riserCount = try c.decodeIfPresent(Int.self, forKey: .riserCount)
+        going = try c.decodeIfPresent(Double.self, forKey: .going)
+        firstFlightSteps = try c.decodeIfPresent(Int.self, forKey: .firstFlightSteps)
+        nosing = try c.decode(Double.self, forKey: .nosing)
+        treadThickness = try c.decode(Double.self, forKey: .treadThickness)
+        closedRisers = try c.decode(Bool.self, forKey: .closedRisers)
+        stringerThickness = try c.decode(Double.self, forKey: .stringerThickness)
+        stringerDepth = try c.decode(Double.self, forKey: .stringerDepth)
+        handrailLeft = try c.decode(Bool.self, forKey: .handrailLeft)
+        handrailRight = try c.decode(Bool.self, forKey: .handrailRight)
+        handrailHeight = try c.decode(Double.self, forKey: .handrailHeight)
+        winderCount = max(3, (try c.decodeIfPresent(Int.self, forKey: .winderCount) ?? 3) | 1)
+        walkingLineOffset = try c.decodeIfPresent(Double.self, forKey: .walkingLineOffset) ?? 300
     }
 
     /// Resolved step geometry.
@@ -97,8 +135,8 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
             let first = min(max(firstFlightSteps ?? treads / 2, 1), treads - 1)
             flights = [first, treads - first]
         case .lShapedWinder:
-            // Three winder treads replace the landing (each is a riser).
-            let treads = max(2, steps - 3)
+            // The turning treads replace the landing (each is a riser).
+            let treads = max(2, steps - winderCount)
             let first = min(max(firstFlightSteps ?? treads / 2, 1), treads - 1)
             flights = [first, treads - first]
         }
@@ -216,67 +254,118 @@ public enum StairGenerator {
             }
         }
 
-        /// Three winder treads turning 90° about the inner corner of a width × width square.
+        /// Winder treads turning 90° in a width × width square. `winderCount` treads rotate,
+        /// evenly in angle, each riser line passing through the point where the walking line
+        /// (an arc of radius `walkingLineOffset` about the inner corner, continued straight
+        /// into both flights) has advanced one going. The turning set is centred on the
+        /// corner, so it reaches into the flights when there are more than three treads.
+        /// Geometry is built for a left turn in (U along the first flight, V to its left) with
+        /// the square at [0, w] × [0, w] and the inner corner at (0, w); right turns mirror V.
         func winders(turnLeft: Bool) {
-            let w = spec.width
-            let depth = w
+            let k = max(3, spec.winderCount | 1)
             let left = frame.left
-            // Square corners: near-right n0, far-right n1, far-left f1, near-left f0 (v = 0 is the right edge when climbing).
-            let nearRight = frame.point(0, 0), farRight = frame.point(depth, 0), farLeft = frame.point(depth, w), nearLeft = frame.point(0, w)
-            // Inner corner (pivot) is on the side of the turn; the boundary runs from the
-            // first flight's outer end corner around the far edge to the second flight's outer start corner.
-            let pivot = turnLeft ? nearLeft : nearRight
-            let boundary: [Vec2] = turnLeft ? [nearRight, farRight, farLeft] : [nearLeft, farLeft, farRight]
-            // Points on the boundary at 30° and 60° from the pivot, measured from the first edge.
-            func boundaryPoint(at fraction: Double) -> Vec2 {
-                let a0 = atan2(boundary[0].y - pivot.y, boundary[0].x - pivot.x)
-                let a1 = atan2(boundary[2].y - pivot.y, boundary[2].x - pivot.x)
-                var sweep = a1 - a0
-                while sweep > .pi { sweep -= 2 * .pi }
-                while sweep < -.pi { sweep += 2 * .pi }
-                let angle = a0 + sweep * fraction
-                let dir = Vec2(cos(angle), sin(angle))
-                // Intersect the ray with the two far edges.
-                for i in 0..<2 {
-                    let a = boundary[i], b = boundary[i + 1]
-                    let e = b - a
-                    let denom = dir.cross(e)
-                    guard abs(denom) > 1e-9 else { continue }
-                    let t = (a - pivot).cross(e) / denom
-                    let u = (a - pivot).cross(dir) / denom
-                    if t > 0, u >= -1e-6, u <= 1 + 1e-6 { return pivot + dir * t }
-                }
-                return boundary[1]
+            // The arc cannot be longer than the turning set's walking-line length.
+            let wl = min(max(0, spec.walkingLineOffset), w, Double(k) * g / .pi - 1)
+            let arcHalf = wl * .pi / 4
+            // Where the square's near edge lies along the current frame (edge 0 is at u = 0).
+            let uSquare = Double(k) * g / 2 - arcHalf
+            let pivot = Vec2(0, w)
+            func real(_ q: Vec2) -> Vec2 { frame.point(q.x + uSquare, turnLeft ? q.y : w - q.y) }
+            /// Walking-line point at distance s from the arc's middle.
+            func walk(_ s: Double) -> Vec2 {
+                if s < -arcHalf { return Vec2(s + arcHalf, w - wl) }
+                if s > arcHalf { return Vec2(wl, w + (s - arcHalf)) }
+                let fraction: Double = (s + arcHalf) / max(2 * arcHalf, 1e-9)
+                let phi: Double = -Double.pi / 2 + fraction * Double.pi / 2
+                let radial = Vec2(cos(phi), sin(phi))
+                return pivot + radial * wl
             }
-            let p30 = boundaryPoint(at: 1.0 / 3), p60 = boundaryPoint(at: 2.0 / 3)
-            let rings: [[Vec2]] = [
-                [pivot, boundary[0], p30],
-                [pivot, p30, boundary[1], p60].filter { _ in true },
-                [pivot, p60, boundary[2]],
-            ]
-            for (i, ring) in rings.enumerated() {
-                let top = z + Double(i + 1) * r
-                var poly = Polygon2(outer: ring).normalized()
-                // Drop the far corner if it is collinear (p30/p60 may hit the corner itself).
-                poly = Polygon2(outer: poly.outer.filter { p in !poly.outer.contains { $0 != p && $0.isApproximately(p) } }).normalized()
-                guard poly.outer.count >= 3 else { continue }
+            struct Edge { var inner: Vec2; var outer: Vec2; var tIn: Double; var tOut: Double }
+            func edge(_ j: Int) -> Edge {
+                let s = (Double(j) - Double(k) / 2) * g
+                let theta = .pi / 2 * Double(j) / Double(k)
+                let p = walk(s)
+                let sn = sin(theta), cs = cos(theta)
+                // Inner polyline: V = w for U ≤ 0, then U = 0 for V ≥ w. Outer: V = 0 for U ≤ w, then U = w.
+                var inner: Vec2? = nil, tIn = 0.0
+                if abs(cs) > 1e-9 {
+                    let u = p.x - (w - p.y) * sn / cs
+                    if u <= 1e-6 { inner = Vec2(u, w); tIn = u }
+                }
+                if inner == nil, abs(sn) > 1e-9 {
+                    let v = p.y + p.x * cs / sn
+                    if v >= w - 1e-6 { inner = Vec2(0, v); tIn = v - w }
+                }
+                var outer: Vec2? = nil, tOut = 0.0
+                if abs(cs) > 1e-9 {
+                    let u = p.x + p.y * sn / cs
+                    if u <= w + 1e-6 { outer = Vec2(u, 0); tOut = u }
+                }
+                if outer == nil, abs(sn) > 1e-9 {
+                    let v = p.y + (p.x - w) * cs / sn
+                    if v >= -1e-6 { outer = Vec2(w, v); tOut = w + v }
+                }
+                return Edge(inner: inner ?? pivot, outer: outer ?? Vec2(w, 0), tIn: tIn, tOut: tOut)
+            }
+            let edges = (0...k).map(edge)
+            let outerCorner = Vec2(w, 0)
+            let railInner = turnLeft ? spec.handrailLeft : spec.handrailRight
+            let railOuter = turnLeft ? spec.handrailRight : spec.handrailLeft
+            for j in 0..<k {
+                let a = edges[j], b = edges[j + 1]
+                var ring = [a.inner, a.outer]
+                if a.tOut < w && b.tOut > w { ring.append(outerCorner) }
+                ring += [b.outer, b.inner]
+                if a.tIn < 0 && b.tIn > 0 { ring.append(pivot) }
+                let top = z + Double(j + 1) * r
+                let worldRing = ring.map(real)
+                var poly = Polygon2(outer: worldRing).normalized()
+                var unique: [Vec2] = []
+                for q in poly.outer where !unique.contains(where: { $0.isApproximately(q) }) { unique.append(q) }
+                poly = Polygon2(outer: unique).normalized()
+                guard poly.outer.count >= 3, poly.area > 1 else { continue }
                 mesh.append(TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, top - t), normal: .unitZ), height: t))
                 if spec.closedRisers {
-                    // Riser along the leading edge of the tread (from pivot to the boundary).
-                    let lead = ring[1]
-                    let plane = Plane(origin: Vec3(pivot.x, pivot.y, top - r), normal: Vec3((lead - pivot).perpendicular.x, (lead - pivot).perpendicular.y, 0))
-                    let quad = [Vec3(pivot.x, pivot.y, top - r), Vec3(lead.x, lead.y, top - r), Vec3(lead.x, lead.y, top - t), Vec3(pivot.x, pivot.y, top - t)]
+                    let p0 = real(a.inner), p1 = real(a.outer)
+                    let n2 = (p1 - p0).perpendicular
+                    guard n2.length > 1e-9 else { continue }
+                    let plane = Plane(origin: Vec3(p0.x, p0.y, top - r), normal: Vec3(n2.normalized.x, n2.normalized.y, 0))
+                    let quad = [Vec3(p0.x, p0.y, top - r), Vec3(p1.x, p1.y, top - r), Vec3(p1.x, p1.y, top - t), Vec3(p0.x, p0.y, top - t)]
                     mesh.append(TriMesh.extrude(Polygon2(outer: quad.map { plane.to2D($0) }).normalized(), on: plane, height: 20))
                 }
                 footprint.append(poly)
-                for p in ring { snaps.append(Vec3(p.x, p.y, top)) }
+                for p in worldRing { snaps.append(Vec3(p.x, p.y, top)) }
             }
-            z += 3 * r
-            run += depth
+            // Handrails follow the edge ends, one riser plus the rail height above each riser.
+            for (on, side) in [(railInner, true), (railOuter, false)] where on {
+                var pts: [Vec3] = []
+                for j in 0...k {
+                    let e = edges[j]
+                    var q = side ? e.inner : e.outer
+                    // Keep the rail 30 mm inside the edge of the tread.
+                    q = side ? Vec2(q.x + (e.tIn < 0 ? 0 : 30), q.y - (e.tIn < 0 ? 30 : 0)) : Vec2(q.x - (e.tOut > w ? 30 : 0), q.y + (e.tOut > w ? 0 : 30))
+                    let p = real(q)
+                    pts.append(Vec3(p.x, p.y, z + Double(j + 1) * r + spec.handrailHeight))
+                }
+                for i in 0..<(pts.count - 1) {
+                    let a = pts[i], b = pts[i + 1]
+                    let d = Vec2(b.x - a.x, b.y - a.y)
+                    guard d.length > 1e-9 else { continue }
+                    let n2 = d.perpendicular.normalized
+                    let rail = [a, b, Vec3(b.x, b.y, b.z + 40), Vec3(a.x, a.y, a.z + 40)]
+                    let plane = Plane(origin: rail[0], normal: Vec3(n2.x, n2.y, 0))
+                    mesh.append(TriMesh.extrude(Polygon2(outer: rail.map { plane.to2D($0) }).normalized(), on: plane, height: 30))
+                    handrail += (b - a).length
+                }
+            }
+            z += Double(k) * r
+            run += Double(k) * g
+            // The next flight starts at edge k (straight, across the second flight).
+            let vEnd = edges[k].inner.y
             if turnLeft {
-                frame = Frame(origin: frame.point(depth, w), dir: left)
+                frame = Frame(origin: real(Vec2(w, vEnd)), dir: left)
             } else {
-                frame = Frame(origin: frame.point(0, 0), dir: -left)
+                frame = Frame(origin: real(Vec2(0, vEnd)), dir: -left)
             }
         }
 

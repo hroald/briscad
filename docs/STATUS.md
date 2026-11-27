@@ -37,6 +37,13 @@ Updated 2026-11-27 (overnight session). All items below are built, tested and co
   USDA/USDZ with an own writer; facades and sections as PDF; door and window schedule.
 - **Winder stairs** (L-shaped with three winders), used for the house's main stair.
 - Mesh cache for parametric objects; UI strings in Norwegian.
+- **Openings across wall corners** (glass corners): each face is cut to its own extent
+  and the jamb follows the mitre. Touching openings are kept apart by a hair.
+- **Balanced winders**: `StairSpec.winderCount` turning treads whose risers rotate evenly
+  and keep the going along a walking line (`walkingLineOffset`) that continues into both
+  flights; handrails follow the fan.
+- **Mullions and transoms** on openings (`WallOpening.mullions/transoms/barWidth`) as frame
+  bars at mid-wall, clipped to the opening shape; editable in the inspector.
 - **Constraint sketches** (`Sketch2D`, Levenberg–Marquardt `SketchSolver`): horizontal,
   vertical, length, distance, parallel, perpendicular, angle, equal length, point on line.
   Sketch tool (S) with automatic constraints and typed driving dimensions; walls generated
@@ -57,16 +64,15 @@ floor, loft gable glazing in three panes per gable with a post at the ridge. Sta
 1000 wide winder (north along x 8800–9800, left turn, west along the north wall to 6800;
 15 risers); stair 2→3 a 650 wide winder from x ≈ 8860 east, turning north along the
 bedroom wall to y = 3500 (14 risers). Room areas agree with the drawing labels within
-0.3 m². Known deviations: the glass corner's post is 250 instead of 100 (openings cannot
-cross a mitre), the future bedroom wall is only dashed on the drawing and not modelled,
-balanced winders are drawn as three equal winders, window transoms are not modelled.
+0.3 m². The glass corner's openings run into the wall mitre (100 post as drawn), both stairs
+use balanced winders, and the gable glazing and east window carry their transoms. The only
+remaining deviation: the future bedroom wall is dashed on the drawing and not modelled.
 
 ## Not yet
 
 - Vector PDF underlay import; sketch arcs/circles and dragging sketch points.
 - Cabinet-run elevations with codes (sections cover the geometry).
-- SKP and IFC export; spiral stairs; openings that cross a wall corner; balanced winders;
-  window transoms/mullions as geometry.
+- SKP and IFC export; spiral stairs; dashed/future walls as a wall state.
 - Materials with textures; shadows; styles beyond shaded-with-edges.
 - Notarisation and an updater.
 

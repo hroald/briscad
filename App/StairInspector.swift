@@ -29,6 +29,13 @@ struct StairProperties: View {
                         set: { v in update("Stair flights") { $0.firstFlightSteps = v } }
                     ), in: 1...max(1, sol.flightSteps.reduce(0, +) - 1))
                 }
+                if spec.kind == .lShapedWinder {
+                    Stepper("Svingtrinn: \(spec.winderCount)", value: Binding(
+                        get: { spec.winderCount },
+                        set: { v in update("Winders") { $0.winderCount = max(3, v | 1) } }
+                    ), in: 3...11, step: 2)
+                    LengthField("Ganglinje fra innerkant", value: spec.walkingLineOffset) { v in update("Walking line") { $0.walkingLineOffset = max(0, v) } }
+                }
                 LengthField("Etasjehøyde", value: spec.totalRise) { v in update("Stair rise") { $0.totalRise = max(200, v) } }
                 LengthField("Fri bredde", value: spec.width) { v in update("Stair width") { $0.width = max(300, v) } }
                 Stepper("Opptrinn: \(sol.risers)", value: Binding(get: { sol.risers }, set: { v in update("Risers") { $0.riserCount = v } }), in: 2...40)

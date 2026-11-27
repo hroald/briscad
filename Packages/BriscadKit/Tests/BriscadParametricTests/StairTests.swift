@@ -61,9 +61,11 @@ import Testing
         #expect(out.footprint.count == 5)                      // two flight footprints + three winders
         let winders = out.footprint.filter { $0.outer.count >= 3 && $0.area < 900 * 900 }
         #expect(winders.count >= 3)
-        // Winder tops rise one riser each: probe the middle of the square's far-right area.
+        // Winder tops rise one riser each: probe near the outer corner of the turn.
         let r = out.solution.riserHeight
-        let hit = out.mesh.intersect(Ray(origin: Vec3(-450, 4 * 280 + 450, 5000), direction: Vec3(0, 0, -1)))
+        let square = out.footprint.filter { $0.area < 900 * 900 }.reduce(BBox.empty) { b, p in var b = b; for q in p.outer { b.expand(Vec3(q.x, q.y, 0)) }; return b }
+        let probe = Vec3(square.max.x - 100, square.max.y - 100, 5000)
+        let hit = out.mesh.intersect(Ray(origin: probe, direction: Vec3(0, 0, -1)))
         #expect(hit != nil)
         if let hit {
             let z = 5000 - hit.t

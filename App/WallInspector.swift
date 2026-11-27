@@ -75,6 +75,8 @@ private struct OpeningRow: View {
             LengthField("Høyde", value: opening.height) { v in var o = opening; o.height = max(50, v); onChange(o) }
             LengthField("Brystning", value: opening.sill) { v in var o = opening; o.sill = max(0, v); onChange(o) }
             ShapePicker(shape: opening.shape, width: opening.width, height: opening.height) { s in var o = opening; o.shape = s; onChange(o) }
+            ListField("Sprosser (fra start)", values: opening.mullions) { v in var o = opening; o.mullions = v; onChange(o) }
+            ListField("Tverrposter (fra brystning)", values: opening.transoms) { v in var o = opening; o.transoms = v; onChange(o) }
             if opening.kind == .door {
                 Picker("Hengsel", selection: Binding(get: { opening.hinge }, set: { h in var o = opening; o.hinge = h; onChange(o) })) {
                     ForEach(WallOpening.Hinge.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -288,5 +290,30 @@ struct ShapePicker: View {
         case "gable": .gable(leftHeight: height * 0.6, rightHeight: height * 0.6, peak: 0.5)
         default: .rectangle
         }
+    }
+}
+
+
+/// Comma-separated millimetre positions, e.g. "1250" or "600, 1200".
+struct ListField: View {
+    let label: String
+    let values: [Double]
+    let onCommit: ([Double]) -> Void
+    @State private var text = ""
+
+    init(_ label: String, values: [Double], onCommit: @escaping ([Double]) -> Void) {
+        self.label = label
+        self.values = values
+        self.onCommit = onCommit
+    }
+
+    var body: some View {
+        TextField(label, text: $text, prompt: Text("ingen"))
+            .onAppear { text = values.map { String(Int($0.rounded())) }.joined(separator: ", ") }
+            .onChange(of: values) { _, new in text = new.map { String(Int($0.rounded())) }.joined(separator: ", ") }
+            .onSubmit {
+                let parsed = text.split(whereSeparator: { $0 == "," || $0 == ";" || $0 == " " }).compactMap { LengthFormatter.parse(String($0)) }
+                onCommit(parsed.sorted())
+            }
     }
 }

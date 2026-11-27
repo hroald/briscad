@@ -42,11 +42,13 @@ public enum WallGenerator {
             let n = dir.perpendicular  // left normal
             let (oL, oR) = spec.faceOffsets
             let openings = spec.openings.filter { $0.segment == i }
-            // Openings must lie within both faces: at a mitred corner the inner face starts
-            // half a wall thickness (or more) along the segment, so openings are kept out of
-            // the mitre zone (crossing a corner is not supported yet).
-            let faceStart = max(0, (left[i] - ca).dot(dir), (right[i] - ca).dot(dir))
-            let faceEnd = min(len, (left[(i + 1) % left.count] - ca).dot(dir), (right[(i + 1) % right.count] - ca).dot(dir))
+            // Each face has its own extent along the segment: at a mitred corner the outer
+            // face starts before the centreline corner and the inner face after it. An opening
+            // may run into the mitre zone (a glass corner); its cut is clipped per face and the
+            // jamb between the faces then follows the mitre.
+            let faceStartL = (left[i] - ca).dot(dir), faceStartR = (right[i] - ca).dot(dir)
+            let faceEndL = (left[(i + 1) % left.count] - ca).dot(dir), faceEndR = (right[(i + 1) % right.count] - ca).dot(dir)
+            let faceStart = min(faceStartL, faceStartR), faceEnd = max(faceEndL, faceEndR)
 
             // Openings as polygons on both faces, plus one reveal per outline edge.
             // Openings that reach the floor become notches in the face outline instead of holes.
@@ -82,27 +84,83 @@ public enum WallGenerator {
                     shape[k].y = min(shape[k].y, limit)
                 }
                 guard shape.map(\.y).max() ?? 0 > 10 else { continue }
+                /// The shape clipped to one face's extent along the segment (x clamped).
+                func clipped(_ from: Double, _ to: Double) -> [Vec2] {
+                    let a = max(s0, from + margin) - s0, b = min(s0 + w, to - margin) - s0
+                    guard b - a > 10 else { return [] }
+                    return shape.map { Vec2(min(max($0.x, a), b), $0.y) }
+                }
                 func point(_ q: Vec2, _ off: Double) -> Vec3 {
                     let c2 = ca + dir * (s0 + q.x) + n * off
                     return lift(c2, zb + q.y)
                 }
-                let lpts = shape.map { point($0, oL) }, rpts = shape.map { point($0, oR) }
+                let lShape = clipped(faceStartL, faceEndL), rShape = clipped(faceStartR, faceEndR)
+                let mShape = clipped((faceStartL + faceStartR) / 2, (faceEndL + faceEndR) / 2)
+                let lpts = lShape.map { point($0, oL) }, rpts = rShape.map { point($0, oR) }
+                guard !lpts.isEmpty || !rpts.isEmpty else { continue }
                 cuts.append(Cut(l: lpts, r: rpts, s0: s0, floor: floor))
-                openingOutlines.append((o.kind, shape.map { point($0, (oL + oR) / 2) }))
+                if !mShape.isEmpty { openingOutlines.append((o.kind, mShape.map { point($0, (oL + oR) / 2) })) }
+                // Frame bars (mullions and transoms) across the glass at mid-wall, clipped to the shape.
+                if !mShape.isEmpty, !o.mullions.isEmpty || !o.transoms.isEmpty {
+                    let bw = max(10, o.barWidth), bd = 2 * bw
+                    let mid = (oL + oR) / 2
+                    /// Vertical extent of the shape along x = q, or nil outside it.
+                    func vertical(at q: Double) -> (Double, Double)? {
+                        var ys: [Double] = []
+                        for k in mShape.indices {
+                            let a = mShape[k], b = mShape[(k + 1) % mShape.count]
+                            if (a.x <= q && q <= b.x) || (b.x <= q && q <= a.x), abs(b.x - a.x) > 1e-9 {
+                                ys.append(a.y + (b.y - a.y) * (q - a.x) / (b.x - a.x))
+                            }
+                        }
+                        guard let lo = ys.min(), let hi = ys.max(), hi - lo > 1 else { return nil }
+                        return (lo, hi)
+                    }
+                    func horizontal(at q: Double) -> (Double, Double)? {
+                        var xs: [Double] = []
+                        for k in mShape.indices {
+                            let a = mShape[k], b = mShape[(k + 1) % mShape.count]
+                            if (a.y <= q && q <= b.y) || (b.y <= q && q <= a.y), abs(b.y - a.y) > 1e-9 {
+                                xs.append(a.x + (b.x - a.x) * (q - a.y) / (b.y - a.y))
+                            }
+                        }
+                        guard let lo = xs.min(), let hi = xs.max(), hi - lo > 1 else { return nil }
+                        return (lo, hi)
+                    }
+                    func bar(x0: Double, x1: Double, y0: Double, y1: Double) {
+                        let ring = [Vec2(x0, y0), Vec2(x1, y0), Vec2(x1, y1), Vec2(x0, y1)].map { point($0, mid - bd / 2) }
+                        let plane = Plane(origin: ring[0], normal: Vec3(n.x, n.y, 0))
+                        let poly = Polygon2(outer: ring.map { plane.to2D($0) }).normalized()
+                        mesh.append(TriMesh.extrude(poly, on: plane, height: bd))
+                    }
+                    for m in o.mullions where m > bw && m < w - bw {
+                        if let (lo, hi) = vertical(at: m) { bar(x0: m - bw / 2, x1: m + bw / 2, y0: lo, y1: hi) }
+                    }
+                    for tr in o.transoms where tr > bw {
+                        if let (lo, hi) = horizontal(at: tr) { bar(x0: lo, x1: hi, y0: tr - bw / 2, y1: tr + bw / 2) }
+                    }
+                }
                 // Reveals face into the opening (towards its centre), skipping the floor edge of a door.
+                guard lpts.count == rpts.count else { continue }
                 let centre = shape.reduce(Vec2.zero, +) / Double(shape.count)
                 for i in shape.indices {
                     let j = (i + 1) % shape.count
                     let a = shape[i], b = shape[j]
                     if floor, abs(a.y) < 1e-6, abs(b.y) < 1e-6 { continue }
+                    let quad = [lpts[i], lpts[j], rpts[j], rpts[i]]
+                    // A clipped jamb can collapse on one face; skip degenerate quads.
+                    guard quad[0].distance(to: quad[1]) > 1e-6 || quad[2].distance(to: quad[3]) > 1e-6 else { continue }
                     let mid = (a + b) * 0.5
                     let inward = (centre - mid)
                     let edgeDir = (b - a).normalized
                     // Perpendicular to the edge, pointing towards the centre.
                     var nrm = Vec2(-edgeDir.y, edgeDir.x)
                     if nrm.dot(inward) < 0 { nrm = -nrm }
-                    let normal3 = Vec3(dir.x * nrm.x, dir.y * nrm.x, nrm.y)
-                    addQuad(&mesh, [lpts[i], lpts[j], rpts[j], rpts[i]], normal: normal3)
+                    var normal3 = Vec3(dir.x * nrm.x, dir.y * nrm.x, nrm.y)
+                    // Slanted jambs (into a mitre) take their true normal.
+                    let g = (quad[1] - quad[0]).cross(quad[3] - quad[0])
+                    if !g.isZeroLength { normal3 = g.normalized.dot(normal3) < 0 ? -g.normalized : g.normalized }
+                    addQuad(&mesh, quad, normal: normal3)
                 }
             }
 
@@ -119,7 +177,7 @@ public enum WallGenerator {
             let ridgeR = gable.map { lift(ca + dir * $0.ridgeOffset + n * oR, top($0.ridgeOffset)) }
             let leftOutline: [Vec3] = {
                 var ring: [Vec3] = [lift(L0, z0)]
-                for c in cuts.filter(\.floor).sorted(by: { $0.s0 < $1.s0 }) {
+                for c in cuts.filter({ $0.floor && !$0.l.isEmpty }).sorted(by: { $0.s0 < $1.s0 }) {
                     ring.append(c.l[0])
                     ring += c.l.dropFirst().reversed()
                 }
@@ -130,7 +188,7 @@ public enum WallGenerator {
             }()
             let rightOutline: [Vec3] = {
                 var ring: [Vec3] = [lift(R1, z0)]
-                for c in cuts.filter(\.floor).sorted(by: { $0.s0 > $1.s0 }) {
+                for c in cuts.filter({ $0.floor && !$0.r.isEmpty }).sorted(by: { $0.s0 > $1.s0 }) {
                     ring += c.r.dropFirst()
                     ring.append(c.r[0])
                 }
@@ -148,8 +206,8 @@ public enum WallGenerator {
             } else {
                 addQuad(&mesh, [lift(L0, z1), lift(L1, z1), lift(R1, z1), lift(R0, z1)], normal: .unitZ)
             }
-            addFace(&mesh, outer: leftOutline, holes: cuts.filter { !$0.floor }.map(\.l), normal: leftNormal)
-            addFace(&mesh, outer: rightOutline, holes: cuts.filter { !$0.floor }.map(\.r), normal: -leftNormal)
+            addFace(&mesh, outer: leftOutline, holes: cuts.filter { !$0.floor && !$0.l.isEmpty }.map(\.l), normal: leftNormal)
+            addFace(&mesh, outer: rightOutline, holes: cuts.filter { !$0.floor && !$0.r.isEmpty }.map(\.r), normal: -leftNormal)
             faceSegments.append((L0, L1))
             faceSegments.append((R0, R1))
         }

@@ -60,6 +60,11 @@ swift run briscadctl sketch sketch.briscad         # rough sketch solved to exac
 - Move with option held moves a copy; X rotates about a picked centre; ⌘D duplicates.
 - Floors: the level menu sets where new walls go; "Innvendig" cuts the model just above
   the active floor so you look into the plan. The cut height is in the options bar.
+- Openings may run into a wall corner (glass corners); the jamb follows the mitre. Each
+  opening can carry mullions and transoms ("Sprosser", "Tverrposter": comma-separated mm).
+- Winder stairs: "Svingtrinn" sets how many treads turn (3 = plain winders, 5 or more =
+  balanced winders reaching into the flights); "Ganglinje" is the walking line's distance
+  from the inner edge along which the going is kept.
 - Inspector tabs: Objekter (tree and properties), Rom (name and use each room),
   Kontroll (TEK17 results), Mengder (cut list, nesting, CSV export).
 - File › Importer underlag: an image, a PDF page (rasterised) or a DXF (line work per
