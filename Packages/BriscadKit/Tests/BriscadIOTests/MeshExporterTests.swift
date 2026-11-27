@@ -21,4 +21,21 @@ import Testing
         try? FileManager.default.removeItem(at: url)
         #expect(MeshExporter.supportedFormats.contains(.obj))
     }
+
+    @Test @MainActor func usdzRoundTripsThroughModelIO() throws {
+        var model = Model()
+        var b = TransactionBuilder.standalone(model)
+        b.insert(Entity(name: "Vegg 1", content: .box(size: Vec3(4000, 100, 2400))))
+        b.insert(Entity(name: "Box", transform: .translation(Vec3(0, 1000, 0)), content: .box(size: Vec3(600, 600, 600))))
+        model = b.model
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("briscad-\(UUID().uuidString).usdz")
+        try MeshExporter.export(model, to: url)
+        let asset = MDLAsset(url: url)
+        #expect(asset.count >= 1)
+        let meshes = asset.childObjects(of: MDLMesh.self).count
+        #expect(meshes >= 2)
+        let text = USDExporter.usda(for: model)
+        #expect(text.contains("def Mesh \"Vegg_1\""))
+        try? FileManager.default.removeItem(at: url)
+    }
 }

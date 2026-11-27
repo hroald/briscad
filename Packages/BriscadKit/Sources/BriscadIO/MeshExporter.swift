@@ -54,9 +54,15 @@ public enum MeshExporter {
 
     public static func export(_ model: Model, to url: URL) throws {
         let ext = url.pathExtension.lowercased()
+        if ext == "usdz" || ext == "usda" {
+            try USDExporter.write(model, to: url)
+            return
+        }
         guard MDLAsset.canExportFileExtension(ext) else { throw CocoaError(.fileWriteUnsupportedScheme) }
         try asset(for: model).export(to: url)
     }
 
-    public static var supportedFormats: [Format] { Format.allCases.filter { MDLAsset.canExportFileExtension($0.fileExtension) } }
+    public static var supportedFormats: [Format] {
+        Format.allCases.filter { $0 == .usdz || $0 == .usda || MDLAsset.canExportFileExtension($0.fileExtension) }
+    }
 }
