@@ -48,10 +48,15 @@ public struct KitchenRun: Sendable {
     public var fillTo: Double?
     /// Cornice (taklist) along the top of the wall cabinets.
     public var cornice: Bool
+    /// Finished end panels (dekksider) at both ends, full depth to the floor and under any
+    /// bar overhang. Nil decides: islands (no splash-back, no wall cabinets) get them.
+    public var endPanels: Bool?
+    var wantsEndPanels: Bool { endPanels ?? (!splashBack && wallCabinets.isEmpty) }
 
     public init(name: String, start: Vec2, direction: Vec2, items: [(name: String, spec: CabinetSpec)],
                 wallCabinets: [Double] = [], wallFrom: Double = 0, splashBack: Bool = true, backOverhang: Double = 0,
-                fillTo: Double? = nil, cornice: Bool = false) {
+                fillTo: Double? = nil, cornice: Bool = false, endPanels: Bool? = nil) {
+        self.endPanels = endPanels
         self.name = name
         self.start = start
         self.direction = direction.normalized
@@ -100,6 +105,13 @@ public enum KitchenBuilder {
                 }
             }
         }
+        // End panels: the finished sides of an island, carrying the bar overhang.
+        if run.wantsEndPanels, !run.items.isEmpty {
+            let depth = (run.items.map(\.spec.depth).max() ?? 580) + run.backOverhang
+            let panel = CabinetSpec(kind: .endPanel, width: 19, depth: depth)
+            run.items.insert(("Dekkside", panel), at: 0)
+            run.items.append(("Dekkside", panel))
+        }
         let runGroup = tx.insert(Entity(name: run.name, content: .group), parent: parent)
         let dir = run.direction, facing = run.facing, back = -facing
         let angle = atan2(dir.y, dir.x)
@@ -119,10 +131,10 @@ public enum KitchenBuilder {
             var spec = specIn
             spec.hasWorktop = false
             place(name, spec, at: offset, inset: 0, materials: baseMaterials)
-            if spec.kind.isBase || spec.kind == .filler {
-                if current == nil { current = (offset, offset, spec.depth, []) }
+            if spec.kind.isBase || spec.kind == .filler || spec.kind == .endPanel {
+                if current == nil { current = (offset, offset, spec.kind == .endPanel ? 0 : spec.depth, []) }
                 current!.to = offset + spec.width
-                current!.depth = max(current!.depth, spec.depth)
+                if spec.kind != .endPanel { current!.depth = max(current!.depth, spec.depth) }
                 if let cut = spec.worktopCutout {
                     current!.cutouts.append((Vec2(offset + cut.origin.x, cut.origin.y), cut.size))
                 }
