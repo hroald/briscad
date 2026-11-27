@@ -245,8 +245,9 @@ func houseModel() -> Model {
     let footprint = [Vec2(0, 0), Vec2(W, 0), Vec2(W, D), Vec2(0, D)]
     b.insert(Entity(name: "Gulv 1. etg", content: .parametric(.slab(SlabSpec(outline: footprint, thickness: 300, topZ: L1, construction: .concrete)))))
     b.insert(Entity(name: "Dekke 2. etg", content: .parametric(.slab(SlabSpec(outline: footprint, holes: [
-        // Stair well 1→2: the whole half-turn stair (X 6950–9800, Y 250–1900).
-        [Vec2(6950, 7750), Vec2(9800, 7750), Vec2(9800, 6100), Vec2(6950, 6100)],
+        // Stair well 1→2: the plan 2 opening runs from the stair wall's face (X 6800) to X 9800,
+        // Y 250–1900; the stair itself starts at X 6950 (dashed outline on plan 1).
+        [Vec2(6800, 7750), Vec2(9800, 7750), Vec2(9800, 6100), Vec2(6800, 6100)],
     ], thickness: 300, topZ: L2)))))
     b.insert(Entity(name: "Dekke 3. etg", content: .parametric(.slab(SlabSpec(outline: footprint, holes: [
         [Vec2(250, 1800), Vec2(6750, 1800), Vec2(6750, 6100), Vec2(250, 6100)],           // opent over stue (X 250–6750, Y 1900–6200)
