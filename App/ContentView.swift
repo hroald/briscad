@@ -1,6 +1,7 @@
 import BriscadCore
 import BriscadGeometry
 import BriscadModel
+import BriscadParametric
 import BriscadTools
 import SwiftUI
 
@@ -18,6 +19,7 @@ struct ContentView: View {
     private var doc: Document { document.document }
 
     var body: some View {
+        let rooms = doc.model.detectRooms()
         HSplitView {
             VStack(spacing: 0) {
                 ViewportView(
@@ -30,21 +32,30 @@ struct ContentView: View {
                     isPerspective: editor.isPerspective,
                     frameAllRequest: editor.frameAllRequest
                 )
+                .overlay { RoomLabelsOverlay(env: env, rooms: rooms) }
                 .frame(minWidth: 480, minHeight: 360)
                 StatusBar(env: env, editor: editor)
             }
-            InspectorView(env: env)
-                .frame(minWidth: 240, idealWidth: 280, maxWidth: 360)
+            InspectorView(env: env, rooms: rooms)
+                .frame(minWidth: 240, idealWidth: 300, maxWidth: 380)
         }
         .toolbar {
             ToolbarItemGroup(placement: .principal) {
-                Picker("Tool", selection: Binding(get: { env.activeToolID }, set: { env.setTool($0) })) {
-                    ForEach(ToolID.allCases) { tool in
+                let selection = Binding(get: { env.activeToolID }, set: { env.setTool($0) })
+                Picker("Tool", selection: selection) {
+                    ForEach(ToolID.allCases.filter { !$0.isArchitectural }) { tool in
                         Label(tool.title, systemImage: icon(for: tool)).tag(tool)
                     }
                 }
                 .pickerStyle(.segmented)
-                .help("Tools: Space select, L line, R rectangle, P push/pull, M move, E eraser")
+                .help("Space select, L line, R rectangle, P push/pull, M move, E eraser")
+                Picker("Build", selection: selection) {
+                    ForEach(ToolID.allCases.filter { $0.isArchitectural }) { tool in
+                        Label(tool.title, systemImage: icon(for: tool)).tag(tool)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .help("W wall, D door, V window")
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 Button { EditActions.addBox(to: env) } label: { Label("Add Box", systemImage: "plus.square") }
@@ -69,6 +80,9 @@ struct ContentView: View {
         case .pushPull: "square.3.layers.3d.down.right"
         case .move: "arrow.up.and.down.and.arrow.left.and.right"
         case .eraser: "eraser"
+        case .wall: "rectangle.split.3x1"
+        case .door: "door.left.hand.open"
+        case .window: "window.horizontal"
         }
     }
 }

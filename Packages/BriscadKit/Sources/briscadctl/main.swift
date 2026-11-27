@@ -1,6 +1,7 @@
 import BriscadCore
 import BriscadGeometry
 import BriscadModel
+import BriscadParametric
 import Foundation
 
 /// Headless helper: fixtures, inspection, later rule checks and cut lists from the terminal.
@@ -27,8 +28,18 @@ func sampleModel() -> Model {
                           content: .box(size: Vec3(x + 40, 620, 30))), parent: kitchen)
     builder.insert(Entity(name: "Sokkel", transform: .translation(Vec3(0, 60, 0)),
                           content: .box(size: Vec3(x, 520, 150))), parent: kitchen)
-    builder.insert(Entity(name: "Vegg", transform: .translation(Vec3(-500, -100, 0)),
-                          content: .box(size: Vec3(x + 1000, 100, 2400))))
+    // Exterior walls as a closed run, a partition, a door and two windows.
+    var exterior = WallSpec(points: [Vec2(-600, -300), Vec2(6400, -300), Vec2(6400, 4700), Vec2(-600, 4700)],
+                            closed: true, thickness: 250, height: 2400)
+    exterior.openings = [
+        .window(segment: 0, offset: 3800, width: 1500, height: 1300, sill: 800),
+        .window(segment: 2, offset: 2000, width: 1200, height: 1200, sill: 900),
+        .door(segment: 3, offset: 1800, width: 1000, height: 2100),
+    ]
+    builder.insert(Entity(name: "Yttervegg", content: .parametric(.wall(exterior))))
+    var partition = WallSpec(points: [Vec2(3400, -300), Vec2(3400, 4700)], thickness: 100, height: 2400)
+    partition.openings = [.door(segment: 0, offset: 1500)]
+    builder.insert(Entity(name: "Innervegg", content: .parametric(.wall(partition))))
     // Loose sketch geometry: a wall segment with a door opening, drawn the SketchUp way.
     var sketch = SketchMesh()
     sketch.addPolygon([Vec3(0, 1500, 0), Vec3(2400, 1500, 0), Vec3(2400, 1600, 0), Vec3(0, 1600, 0)])

@@ -155,3 +155,48 @@ struct Harness {
         #expect(h.geometry.faces.isEmpty)
     }
 }
+
+@Suite @MainActor struct WallToolTests {
+    @Test func wallToolDrawsClosedRun() {
+        let h = Harness()
+        h.env.setTool(.wall)
+        h.click(1000, 1000)
+        h.click(5000, 1000)
+        h.click(5000, 4000)
+        h.click(1000, 4000)
+        h.click(1002, 998)  // close on the start point via endpoint inference
+        let walls = h.env.model.walls
+        #expect(walls.count == 1)
+        #expect(walls[0].spec.closed)
+        #expect(walls[0].spec.points.count == 4)
+        let rooms = h.env.model.detectRooms()
+        #expect(rooms.count == 1)
+        #expect(Tolerance.equal(rooms[0].area, 3900 * 2900))
+    }
+
+    @Test func wallToolTypedLengthAndEnter() {
+        let h = Harness()
+        h.env.setTool(.wall)
+        h.click(1000, 1000)
+        h.env.handle(.move(h.input(3000, 1001)))
+        h.env.handle(.typed("3600"))
+        h.env.handle(.key(.enter, []))
+        let walls = h.env.model.walls
+        #expect(walls.count == 1)
+        #expect(walls[0].spec.points.last!.isApproximately(Vec2(4600, 1000)))
+    }
+
+    @Test func doorToolAddsOpening() {
+        let h = Harness()
+        h.env.setTool(.wall)
+        h.click(1000, 1000)
+        h.click(5000, 1000)
+        h.env.handle(.key(.enter, []))
+        h.env.setTool(.door)
+        h.click(3000, 1000)
+        let spec = h.env.model.walls[0].spec
+        #expect(spec.openings.count == 1)
+        #expect(spec.openings[0].kind == .door)
+        #expect(Tolerance.equal(spec.openings[0].offset, 2000 - 450))
+    }
+}

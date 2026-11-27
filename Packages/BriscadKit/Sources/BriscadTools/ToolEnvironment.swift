@@ -1,12 +1,13 @@
 import BriscadCore
 import BriscadGeometry
 import BriscadModel
+import BriscadParametric
 import BriscadRender
 import Observation
 import simd
 
 public enum ToolID: String, CaseIterable, Sendable, Identifiable {
-    case select, line, rectangle, pushPull, move, eraser
+    case select, line, rectangle, pushPull, move, eraser, wall, door, window
     public var id: String { rawValue }
 
     public var title: String {
@@ -17,6 +18,9 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .pushPull: "Push/Pull"
         case .move: "Move"
         case .eraser: "Eraser"
+        case .wall: "Wall"
+        case .door: "Door"
+        case .window: "Window"
         }
     }
 
@@ -28,7 +32,15 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .pushPull: "p"
         case .move: "m"
         case .eraser: "e"
+        case .wall: "w"
+        case .door: "d"
+        case .window: "v"
         }
+    }
+
+    /// Drawing tools vs. building tools, for the toolbar.
+    public var isArchitectural: Bool {
+        switch self { case .wall, .door, .window: true; default: false }
     }
 
     @MainActor func makeTool() -> Tool {
@@ -39,8 +51,24 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .pushPull: PushPullTool()
         case .move: MoveTool()
         case .eraser: EraserTool()
+        case .wall: WallTool()
+        case .door: OpeningTool(kind: .door)
+        case .window: OpeningTool(kind: .window)
         }
     }
+}
+
+/// Defaults for new building objects, editable from the UI.
+public struct BuildingDefaults: Sendable, Equatable {
+    public var wallThickness: Double = 100
+    public var wallHeight: Double = 2400
+    public var wallJustification: WallSpec.Justification = .center
+    public var doorWidth: Double = 900
+    public var doorHeight: Double = 2100
+    public var windowWidth: Double = 1200
+    public var windowHeight: Double = 1200
+    public var windowSill: Double = 900
+    public init() {}
 }
 
 @MainActor
@@ -70,6 +98,7 @@ public final class ToolEnvironment {
     public var valueHint: String = ""
     public var pixelTolerance: Double = 8
     public var style = RenderStyle()
+    public var defaults = BuildingDefaults()
 
     public private(set) var activeToolID: ToolID = .select
     @ObservationIgnored public private(set) var activeTool: Tool

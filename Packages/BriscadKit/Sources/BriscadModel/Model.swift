@@ -1,5 +1,6 @@
 import BriscadCore
 import BriscadGeometry
+import BriscadParametric
 
 public struct ModelSettings: Sendable, Equatable, Codable {
     public var displayUnit: LengthUnit = .millimetres
@@ -88,6 +89,14 @@ public struct Model: Sendable, Equatable, Codable {
         if let m = root.localMesh() { b.expand(m.bounds) }
         return b
     }
+
+    /// All walls with their world transforms.
+    public var walls: [(spec: WallSpec, transform: Transform)] {
+        allEntities.compactMap { e in e.content.wall.map { (spec: $0, transform: worldTransform(of: e.id)) } }
+    }
+
+    /// Rooms enclosed by the model's walls.
+    public func detectRooms() -> [DetectedRoom] { RoomDetector.rooms(walls: walls) }
 
     /// Entities that have something to draw, root included when it has loose geometry.
     public var drawableEntities: [Entity] {

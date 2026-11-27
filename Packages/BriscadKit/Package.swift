@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .library(name: "BriscadCore", targets: ["BriscadCore"]),
         .library(name: "BriscadGeometry", targets: ["BriscadGeometry"]),
+        .library(name: "BriscadParametric", targets: ["BriscadParametric"]),
         .library(name: "BriscadModel", targets: ["BriscadModel"]),
         .library(name: "BriscadRender", targets: ["BriscadRender"]),
         .library(name: "BriscadTools", targets: ["BriscadTools"]),
@@ -15,20 +16,22 @@ let package = Package(
     targets: [
         .target(name: "BriscadCore"),
         .target(name: "BriscadGeometry", dependencies: ["BriscadCore"]),
-        .target(name: "BriscadModel", dependencies: ["BriscadCore", "BriscadGeometry"]),
+        .target(name: "BriscadParametric", dependencies: ["BriscadCore", "BriscadGeometry"]),
+        .target(name: "BriscadModel", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadParametric"]),
         .target(
             name: "BriscadRender",
             dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel"],
             resources: [.copy("Shaders")],
             linkerSettings: [.linkedFramework("Metal"), .linkedFramework("MetalKit")]
         ),
-        .target(name: "BriscadTools", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel", "BriscadRender"]),
+        .target(name: "BriscadTools", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel", "BriscadParametric", "BriscadRender"]),
         .testTarget(name: "BriscadToolsTests", dependencies: ["BriscadTools"]),
         .testTarget(name: "BriscadRenderTests", dependencies: ["BriscadRender"]),
         .executableTarget(name: "briscadctl", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel"]),
         .testTarget(name: "BriscadCoreTests", dependencies: ["BriscadCore"]),
         .testTarget(name: "BriscadGeometryTests", dependencies: ["BriscadGeometry"]),
         .testTarget(name: "BriscadModelTests", dependencies: ["BriscadModel"]),
+        .testTarget(name: "BriscadParametricTests", dependencies: ["BriscadParametric"]),
     ],
     swiftLanguageModes: [.v6]
 )

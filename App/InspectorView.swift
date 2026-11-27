@@ -1,11 +1,13 @@
 import BriscadCore
 import BriscadGeometry
 import BriscadModel
+import BriscadParametric
 import BriscadTools
 import SwiftUI
 
 struct InspectorView: View {
     let env: ToolEnvironment
+    let rooms: [DetectedRoom]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,7 +16,11 @@ struct InspectorView: View {
             OutlineList(env: env)
             Divider()
             PropertiesPane(env: env)
-                .frame(maxHeight: 320)
+                .frame(maxHeight: 360)
+            if !rooms.isEmpty {
+                Divider()
+                RoomsPane(rooms: rooms).frame(maxHeight: 200)
+            }
         }
     }
 }
@@ -66,7 +72,7 @@ private struct OutlineList: View {
         )
         List(rows, selection: binding) { row in
             HStack(spacing: 6) {
-                Image(systemName: row.entity.content.isGroup ? "folder" : "cube")
+                Image(systemName: row.entity.content.isGroup ? "folder" : (row.entity.content.wall != nil ? "rectangle.split.3x1" : "cube"))
                     .foregroundStyle(.secondary)
                 Text(row.entity.name)
                 if !row.entity.geometry.isEmpty {
@@ -95,7 +101,13 @@ private struct PropertiesPane: View {
             if env.selection.count == 1, let item = env.selection.first {
                 switch item {
                 case .entity(let id):
-                    if let e = document.model[id] { EntityProperties(document: document, entity: e) }
+                    if let e = document.model[id] {
+                        if let wall = e.content.wall {
+                            WallProperties(env: env, entity: e, spec: wall)
+                        } else {
+                            EntityProperties(document: document, entity: e)
+                        }
+                    }
                 case .face(let id, let f):
                     if let g = document.model[id]?.geometry, g.faces[f] != nil {
                         Form {

@@ -139,3 +139,79 @@ public enum PlanarGraph {
         return c
     }
 }
+
+extension PlanarGraph {
+    /// Builds a planar graph from arbitrary 2D segments: endpoints within tolerance are
+    /// merged, crossing segments are split at their intersections, collinear overlaps
+    /// are split at each other's endpoints.
+    public static func arrangement(_ segments: [(Vec2, Vec2)]) -> (points: [Vec2], edges: [(Int, Int)]) {
+        var registry = PointRegistry()
+        var splits: [[Double]] = Array(repeating: [0, 1], count: segments.count)
+        let segs3 = segments.map { Segment(Vec3($0.0.x, $0.0.y, 0), Vec3($0.1.x, $0.1.y, 0)) }
+        for i in segs3.indices {
+            guard segs3[i].length > Tolerance.length else { continue }
+            for j in (i + 1)..<segs3.count {
+                guard segs3[j].length > Tolerance.length else { continue }
+                let a = segs3[i], b = segs3[j]
+                if a.direction.isParallel(to: b.direction) {
+                    // Collinear overlap: split each at the other's interior endpoints.
+                    for p in [b.a, b.b] {
+                        let (q, t) = a.closestPoint(to: p)
+                        if q.distance(to: p) <= Tolerance.length, t > 0, t < 1 { splits[i].append(t) }
+                    }
+                    for p in [a.a, a.b] {
+                        let (q, t) = b.closestPoint(to: p)
+                        if q.distance(to: p) <= Tolerance.length, t > 0, t < 1 { splits[j].append(t) }
+                    }
+                } else {
+                    let (s, t, d) = a.closestPoints(to: b)
+                    if d <= Tolerance.length {
+                        if s > 0, s < 1 { splits[i].append(s) }
+                        if t > 0, t < 1 { splits[j].append(t) }
+                    }
+                }
+            }
+        }
+        var edgeSet = Set<UInt64>()
+        var edges: [(Int, Int)] = []
+        for i in segs3.indices {
+            let ts = splits[i].sorted()
+            var prev: Int? = nil
+            for t in ts {
+                let p = segs3[i].point(at: t)
+                let idx = registry.index(of: Vec2(p.x, p.y))
+                if let pr = prev, pr != idx {
+                    let key = UInt64(min(pr, idx)) << 32 | UInt64(max(pr, idx))
+                    if edgeSet.insert(key).inserted { edges.append((min(pr, idx), max(pr, idx))) }
+                }
+                prev = idx
+            }
+        }
+        return (registry.points, edges)
+    }
+
+    /// Point set with tolerance merging via a coarse grid hash.
+    struct PointRegistry {
+        private(set) var points: [Vec2] = []
+        private var grid: [SIMD2<Int>: [Int]] = [:]
+        private let cell = Tolerance.length * 4
+
+        private func key(_ p: Vec2) -> SIMD2<Int> {
+            SIMD2(Int((p.x / cell).rounded(.down)), Int((p.y / cell).rounded(.down)))
+        }
+
+        mutating func index(of p: Vec2) -> Int {
+            let k = key(p)
+            for dx in -1...1 {
+                for dy in -1...1 {
+                    for idx in grid[SIMD2(k.x + dx, k.y + dy)] ?? [] where points[idx].isApproximately(p) {
+                        return idx
+                    }
+                }
+            }
+            points.append(p)
+            grid[k, default: []].append(points.count - 1)
+            return points.count - 1
+        }
+    }
+}

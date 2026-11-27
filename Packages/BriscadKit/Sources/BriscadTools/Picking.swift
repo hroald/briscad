@@ -38,6 +38,20 @@ public enum Picker {
         if let (v, _, wp) = bestVertex {
             return PickHit(kind: .vertex, entity: context, vertex: v, edge: nil, face: nil, point: wp, t: input.ray.closestParameter(to: wp))
         }
+        // Snap points of child entities (box corners, wall corners).
+        var bestSnap: (EntityID, Double, Vec3)? = nil
+        for child in model.children(of: context) {
+            let cw = model.worldTransform(of: child.id)
+            for p in child.content.snapPoints() {
+                let wp = cw.apply(toPoint: p)
+                guard let s = env.project(wp) else { continue }
+                let d = s.distance(to: input.screen)
+                if d <= tol, bestSnap == nil || d < bestSnap!.1 { bestSnap = (child.id, d, wp) }
+            }
+        }
+        if let (id, _, wp) = bestSnap {
+            return PickHit(kind: .vertex, entity: id, vertex: nil, edge: nil, face: nil, point: wp, t: input.ray.closestParameter(to: wp))
+        }
 
         // Edges by screen distance to the projected segment.
         var bestEdge: (SketchMesh.EdgeID, Double, Vec3)? = nil

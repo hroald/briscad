@@ -1,5 +1,6 @@
 import BriscadCore
 import BriscadGeometry
+import BriscadParametric
 
 /// What an entity is. M0 has boxes and raw meshes; parametric objects and
 /// half-edge free geometry are added in later milestones.
@@ -7,8 +8,13 @@ public enum EntityContent: Sendable, Equatable, Codable {
     case group
     case box(size: Vec3)
     case mesh(TriMesh)
+    case parametric(ParametricObject)
 
     public var isGroup: Bool { if case .group = self { true } else { false } }
+
+    public var wall: WallSpec? {
+        if case .parametric(.wall(let w)) = self { w } else { nil }
+    }
 
     /// Local-space mesh for this content, nil for pure groups.
     public func mesh() -> TriMesh? {
@@ -16,6 +22,21 @@ public enum EntityContent: Sendable, Equatable, Codable {
         case .group: nil
         case .box(let size): TriMesh.box(size: size)
         case .mesh(let m): m
+        case .parametric(let p): p.mesh()
+        }
+    }
+
+    /// Local-space points tools should snap to.
+    public func snapPoints() -> [Vec3] {
+        switch self {
+        case .group, .mesh:
+            return []
+        case .box(let size):
+            var out: [Vec3] = []
+            for x in [0.0, size.x] { for y in [0.0, size.y] { for z in [0.0, size.z] { out.append(Vec3(x, y, z)) } } }
+            return out
+        case .parametric(let p):
+            return p.snapPoints()
         }
     }
 }

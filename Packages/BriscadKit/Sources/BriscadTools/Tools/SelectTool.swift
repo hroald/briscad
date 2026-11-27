@@ -53,7 +53,7 @@ public final class SelectTool: Tool {
     static func item(for hit: PickHit?) -> SelectionItem? {
         guard let hit else { return nil }
         switch hit.kind {
-        case .vertex: return nil
+        case .vertex: return hit.vertex == nil ? .entity(hit.entity) : nil
         case .edge: return hit.edge.map { .edge(hit.entity, $0) }
         case .face: return hit.face.map { .face(hit.entity, $0) }
         case .entity: return .entity(hit.entity)
