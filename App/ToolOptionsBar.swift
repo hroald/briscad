@@ -84,7 +84,9 @@ struct ToolOptionsBar: View {
                 OptionLength("Høyde", value: env.defaults.wallHeight) { env.defaults.wallHeight = max(10, $0) }
                 Toggle("Vegger følger skissen", isOn: $env.defaults.sketchAutoWalls)
             case .paint:
-                MaterialMenu(selection: env.defaults.paintMaterial) { env.defaults.paintMaterial = $0 }
+                MaterialMenu(selection: env.defaults.paintMaterial, custom: env.model.settings.customMaterials) { env.defaults.paintMaterial = $0 }
+                Button("Importer tekstur…") { TextureImporter.run(env) }
+                    .help("Bilde eller nedlastet skannmappe (Quixel Megascans/Fab, Poly Haven, ambientCG): fargekartet legges i dokumentet.")
                 Text("Farge").foregroundStyle(.secondary)
                 ForEach(Array(palette.enumerated()), id: \.offset) { _, c in
                     Button { env.defaults.paintColor = c } label: {
@@ -164,20 +166,30 @@ struct OptionLength: View {
 /// Menu of the built-in materials with a colour swatch each; nil means "paint a colour".
 struct MaterialMenu: View {
     let selection: String?
+    var custom: [BriscadCore.Material] = []
     let onSelect: (String?) -> Void
 
     var body: some View {
         Menu {
             Button("Bare farge (ingen tekstur)") { onSelect(nil) }
             Divider()
-            ForEach(MaterialLibrary.builtIn) { m in
-                Button { onSelect(m.id) } label: {
-                    Label { Text(m.name) } icon: { swatch(m) }
+            if !custom.isEmpty {
+                Section("Importerte teksturer") {
+                    ForEach(custom) { m in
+                        Button { onSelect(m.id) } label: { Label { Text(m.name) } icon: { swatch(m) } }
+                    }
+                }
+            }
+            Section("Bibliotek") {
+                ForEach(MaterialLibrary.builtIn) { m in
+                    Button { onSelect(m.id) } label: {
+                        Label { Text(m.name) } icon: { swatch(m) }
+                    }
                 }
             }
         } label: {
             HStack(spacing: 6) {
-                if let m = MaterialLibrary.material(selection) { swatch(m); Text(m.name) } else { Text("Materiale") }
+                if let m = custom.first(where: { $0.id == selection }) ?? MaterialLibrary.material(selection) { swatch(m); Text(m.name) } else { Text("Materiale") }
             }
         }
         .menuStyle(.borderlessButton)

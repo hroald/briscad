@@ -14,6 +14,7 @@ public enum Change: Sendable, Equatable {
     case setColor(EntityID, old: SIMD4<Float>?, new: SIMD4<Float>?)
     case setMaterial(EntityID, slot: Int, old: String?, new: String?)
     case setAsset(name: String, old: Data?, new: Data?)
+    case setTag(EntityID, old: UUID?, new: UUID?)
 
     public var inverse: Change {
         switch self {
@@ -27,6 +28,7 @@ public enum Change: Sendable, Equatable {
         case .setColor(let id, let o, let n): .setColor(id, old: n, new: o)
         case .setMaterial(let id, let slot, let o, let n): .setMaterial(id, slot: slot, old: n, new: o)
         case .setAsset(let name, let o, let n): .setAsset(name: name, old: n, new: o)
+        case .setTag(let id, let o, let n): .setTag(id, old: n, new: o)
         }
     }
 
@@ -54,6 +56,8 @@ public enum Change: Sendable, Equatable {
             model.update(id) { $0.materials[slot] = n }
         case .setAsset(let name, _, let n):
             model.assets[name] = n
+        case .setTag(let id, _, let n):
+            model.update(id) { $0.tag = n }
         }
     }
 }
@@ -140,6 +144,11 @@ public struct TransactionBuilder: ~Copyable {
     public mutating func setAsset(_ name: String, _ data: Data?) {
         guard model.assets[name] != data else { return }
         record(.setAsset(name: name, old: model.assets[name], new: data))
+    }
+
+    public mutating func setTag(_ id: EntityID, _ new: UUID?) {
+        guard let e = model[id], e.tag != new else { return }
+        record(.setTag(id, old: e.tag, new: new))
     }
 
     public mutating func setColor(_ id: EntityID, _ new: SIMD4<Float>?) {

@@ -5,7 +5,7 @@ import Foundation
 /// usual Norwegian house surfaces.
 public struct Material: Codable, Sendable, Equatable, Hashable, Identifiable {
     public enum Pattern: String, Codable, Sendable, CaseIterable {
-        case plain, plaster, woodPlanks, oak, tiles, concrete, brick, cladding, decking, roofTiles, stone, steel, blackGlass
+        case plain, plaster, woodPlanks, oak, tiles, concrete, brick, cladding, shadowBoards, decking, roofTiles, stone, steel, blackGlass, image
     }
 
     public var id: String
@@ -15,13 +15,16 @@ public struct Material: Codable, Sendable, Equatable, Hashable, Identifiable {
     public var pattern: Pattern
     /// Millimetres covered by one texture tile.
     public var scale: Double
+    /// Image texture (colour/albedo map): a file name in the document's assets.
+    public var imageAsset: String?
 
-    public init(id: String, name: String, color: SIMD4<Float>, pattern: Pattern = .plain, scale: Double = 1000) {
+    public init(id: String, name: String, color: SIMD4<Float>, pattern: Pattern = .plain, scale: Double = 1000, imageAsset: String? = nil) {
         self.id = id
         self.name = name
         self.color = color
-        self.pattern = pattern
+        self.pattern = imageAsset == nil ? pattern : .image
         self.scale = scale
+        self.imageAsset = imageAsset
     }
 
     public var isTranslucent: Bool { color.w < 0.999 }
@@ -38,6 +41,11 @@ public enum MaterialLibrary {
         Material(id: "cladding-black", name: "Kledning sort", color: SIMD4(0.13, 0.13, 0.13, 1), pattern: .cladding, scale: 1200),
         Material(id: "cladding-wood", name: "Kledning ubehandlet", color: SIMD4(0.62, 0.50, 0.36, 1), pattern: .cladding, scale: 1200),
         Material(id: "cladding-white", name: "Kledning hvit", color: SIMD4(0.92, 0.92, 0.90, 1), pattern: .cladding, scale: 1200),
+        // Stående dobbelfals rettkant 22 × 98 (Concise-type): 85 mm dekkbredde, skyggefuge, sagskåret.
+        Material(id: "dobbelfals-gra", name: "Dobbelfals rettkant grå", color: SIMD4(0.50, 0.49, 0.46, 1), pattern: .shadowBoards, scale: 850),
+        Material(id: "dobbelfals-brun", name: "Dobbelfals rettkant brun", color: SIMD4(0.40, 0.31, 0.23, 1), pattern: .shadowBoards, scale: 850),
+        Material(id: "dobbelfals-sort", name: "Dobbelfals rettkant sort", color: SIMD4(0.13, 0.13, 0.13, 1), pattern: .shadowBoards, scale: 850),
+        Material(id: "dobbelfals-natur", name: "Dobbelfals rettkant natur", color: SIMD4(0.78, 0.65, 0.47, 1), pattern: .shadowBoards, scale: 850),
         Material(id: "oak-floor", name: "Eikeparkett", color: SIMD4(0.74, 0.60, 0.41, 1), pattern: .woodPlanks, scale: 1120),
         Material(id: "ash-floor", name: "Askeparkett lys", color: SIMD4(0.86, 0.78, 0.63, 1), pattern: .woodPlanks, scale: 1120),
         Material(id: "walnut-floor", name: "Valnøttparkett", color: SIMD4(0.42, 0.30, 0.22, 1), pattern: .woodPlanks, scale: 1120),

@@ -76,6 +76,8 @@ public final class Renderer: NSObject, MTKViewDelegate {
         var entityKind: Int   // 1 = wall (glass/door toggles apply)
     }
     private var materialTextures: [String: MTLTexture] = [:]
+    /// The model's asset files (image textures), refreshed with every model upload.
+    private var currentAssets: [String: Data] = [:]
     private var whiteTexture: MTLTexture?
 
     private var meshes: [EntityID: GPUMesh] = [:]
@@ -219,7 +221,8 @@ public final class Renderer: NSObject, MTKViewDelegate {
         meshes.removeAll(keepingCapacity: true)
         meshOrder.removeAll(keepingCapacity: true)
         underlays.removeAll()
-        for entity in model.allEntities {
+        currentAssets = model.assets
+        for entity in model.allEntities where model.isVisible(entity.id) {
             guard let img = entity.content.image, let data = model.assets[img.asset] else { continue }
             let world = model.worldTransform(of: entity.id)
             if textureCache[img.asset] == nil {
@@ -261,7 +264,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
             let isWall = entity.content.wall != nil
             for (slot, idx) in bySlot.sorted(by: { $0.key < $1.key }) {
                 guard let ib = device.makeBuffer(bytes: idx, length: idx.count * 4) else { continue }
-                let material = MaterialLibrary.material(entity.materialID(slot: slot))
+                let material = model.settings.material(entity.materialID(slot: slot))
                 // Painted colour wins for the main surface; parts take their material's colour.
                 let color: SIMD4<Float> = (slot == 0 ? entity.color : nil) ?? material?.color ?? entity.displayColor ?? style.faceFront
                 parts.append(GPUPart(slot: slot, indices: ib, count: idx.count, material: material, color: color, entityKind: isWall ? 1 : 0))
@@ -273,7 +276,15 @@ public final class Renderer: NSObject, MTKViewDelegate {
     }
 
     private func texture(for material: Material) -> MTLTexture? {
-        if let t = materialTextures[material.id] { return t }
+        let key = material.imageAsset.map { "img:" + $0 } ?? material.id
+        if let t = materialTextures[key] { return t }
+        if let asset = material.imageAsset {
+            guard let data = currentAssets[asset] else { return nil }
+            let loader = MTKTextureLoader(device: device)
+            let t = try? loader.newTexture(data: data, options: [.SRGB: false, .generateMipmaps: true, .origin: MTKTextureLoader.Origin.bottomLeft])
+            materialTextures[key] = t
+            return t
+        }
         guard let t = TextureSynth.makeTexture(material, device: device) else { return nil }
         if let cmd = queue.makeCommandBuffer(), let blit = cmd.makeBlitCommandEncoder() {
             blit.generateMipmaps(for: t)

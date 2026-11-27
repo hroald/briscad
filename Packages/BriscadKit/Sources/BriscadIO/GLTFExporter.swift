@@ -48,7 +48,7 @@ public enum GLTFExporter {
         }
         func material(for e: Entity, slot: Int) -> Int {
             let id = e.materialID(slot: slot)
-            let m = MaterialLibrary.material(id)
+            let m = model.settings.material(id)
             var c = m?.color ?? (e.displayColor ?? SIMD4(0.9, 0.9, 0.88, 1))
             if let painted = e.color { c = painted }
             let key = "\(id)|\(c)"

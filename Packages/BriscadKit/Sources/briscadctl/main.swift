@@ -111,7 +111,10 @@ func houseModel() -> Model {
         var spec = WallSpec(points: pts, closed: closed, thickness: t, height: h, baseZ: z, isExterior: exterior)
         spec.openings = openings
         spec.gables = gables
-        b.insert(Entity(name: name, content: .parametric(.wall(spec))))
+        var e = Entity(name: name, content: .parametric(.wall(spec)))
+        // Facade: standing double-rebate boards (dobbelfals rettkant), grey.
+        if exterior { e.materials = [1: "dobbelfals-gra"] }
+        b.insert(e)
     }
     func win(_ seg: Int, at chain: Double, w: Double, h: Double, sill: Double, shape: OpeningShape = .rectangle,
              transoms: [Double] = [], mullions: [Double] = []) -> WallOpening {
@@ -539,6 +542,35 @@ case "report":
     let pages = MainActor.assumeIsolated { Reports.compliancePages(model: model, projectName: path.deletingPathExtension().lastPathComponent) }
     try PDFExporter.write(pages, to: URL(fileURLWithPath: out))
     print("wrote \(out) (\(pages.count) sider)")
+case "texture":
+    // briscadctl texture <in.briscad> <out.briscad> <image-or-folder>=<name-prefix>[,prefix…]:<slot>[,slot…] …
+    // A bare <image-or-folder> only imports the material.
+    let rest = Array(args.dropFirst(2))
+    guard let path, rest.count >= 2 else { print("usage: briscadctl texture <in.briscad> <out.briscad> <folder>=<prefix,…>:<slot,…> …"); exit(2) }
+    var b = TransactionBuilder.standalone(try ModelFile.read(FileWrapper(url: path)))
+    for spec in rest.dropFirst() {
+        let parts = spec.split(separator: "=", maxSplits: 1).map(String.init)
+        var r = try TextureImport.load(URL(fileURLWithPath: parts[0]))
+        if let existing = b.model.settings.customMaterials.first(where: { $0.name == r.material.name }) {
+            r.material = existing
+        } else {
+            b.setAsset(r.assetName, r.data)
+            b.modifySettings { $0.customMaterials.append(r.material) }
+        }
+        var painted = 0
+        if parts.count == 2 {
+            let target = parts[1].split(separator: ":").map(String.init)
+            let prefixes = target[0].split(separator: ",").map(String.init)
+            let slots = target.count > 1 ? target[1].split(separator: ",").compactMap { Int($0) } : [0]
+            for e in b.model.allEntities where prefixes.contains(where: { e.name.hasPrefix($0) }) {
+                for slot in slots { b.setMaterial(e.id, slot: slot, r.material.id) }
+                painted += 1
+            }
+        }
+        print("«\(r.material.name)» flis \(Int(r.material.scale)) mm → \(painted) objekter")
+    }
+    try ModelFile.write(b.model).write(to: URL(fileURLWithPath: rest[0]), options: .atomic, originalContentsURL: nil)
+    print("wrote \(rest[0])")
 case "kitchen-elevations":
     guard let path, let out = args.dropFirst(2).first else { print("usage: briscadctl kitchen-elevations <in.briscad> <out.pdf>"); exit(2) }
     let model = try ModelFile.read(FileWrapper(url: path))

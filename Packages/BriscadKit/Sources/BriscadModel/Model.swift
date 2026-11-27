@@ -151,12 +151,22 @@ public struct ModelSettings: Sendable, Equatable, Codable {
     public var northAngle: Double = 0
     public var tags: [Tag] = []
     public var prices: [PriceEntry] = PriceEntry.defaults
+    /// Materials made in this document (image textures), on top of the built-in library.
+    public var customMaterials: [Material] = []
 
     public init() {}
 
+    /// A material by id: the document's own first, then the built-in library.
+    public func material(_ id: String?) -> Material? {
+        guard let id else { return nil }
+        return customMaterials.first { $0.id == id } ?? MaterialLibrary.material(id)
+    }
+
+    public var allMaterials: [Material] { MaterialLibrary.builtIn + customMaterials }
+
     public func tag(_ id: UUID?) -> Tag? { id.flatMap { i in tags.first { $0.id == i } } }
 
-    private enum CodingKeys: String, CodingKey { case displayUnit, rooms, compliance, levels, scenes, northAngle, tags, prices }
+    private enum CodingKeys: String, CodingKey { case displayUnit, rooms, compliance, levels, scenes, northAngle, tags, prices, customMaterials }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -168,6 +178,7 @@ public struct ModelSettings: Sendable, Equatable, Codable {
         northAngle = try c.decodeIfPresent(Double.self, forKey: .northAngle) ?? 0
         tags = try c.decodeIfPresent([Tag].self, forKey: .tags) ?? []
         prices = try c.decodeIfPresent([PriceEntry].self, forKey: .prices) ?? PriceEntry.defaults
+        customMaterials = try c.decodeIfPresent([Material].self, forKey: .customMaterials) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -180,6 +191,7 @@ public struct ModelSettings: Sendable, Equatable, Codable {
         if northAngle != 0 { try c.encode(northAngle, forKey: .northAngle) }
         if !tags.isEmpty { try c.encode(tags, forKey: .tags) }
         if prices != PriceEntry.defaults { try c.encode(prices, forKey: .prices) }
+        if !customMaterials.isEmpty { try c.encode(customMaterials, forKey: .customMaterials) }
     }
 
     public var sortedLevels: [Level] { levels.sorted { $0.elevation < $1.elevation } }
@@ -369,6 +381,18 @@ public struct Model: Sendable, Equatable, Codable {
         return total
     }
 
+    /// False when the entity or one of its parents is on a hidden tag.
+    public func isVisible(_ id: EntityID) -> Bool {
+        let hidden = Set(settings.tags.filter { !$0.visible }.map(\.id))
+        guard !hidden.isEmpty else { return true }
+        var current: EntityID? = id
+        while let c = current, let e = entities[c] {
+            if let t = e.tag, hidden.contains(t) { return false }
+            current = e.parent
+        }
+        return true
+    }
+
     /// Entities that have something to draw, root included when it has loose geometry.
     public var drawableEntities: [Entity] {
         var out: [Entity] = []
@@ -415,7 +439,7 @@ public struct Model: Sendable, Equatable, Codable {
     /// Nearest hit among the entities `include` accepts.
     public func pick(_ ray: Ray, where include: (Entity) -> Bool) -> Hit? {
         var best: Hit? = nil
-        for e in drawableEntities where include(e) {
+        for e in drawableEntities where include(e) && isVisible(e.id) {
             guard let mesh = e.localMesh() else { continue }
             let world = worldTransform(of: e.id)
             guard mesh.bounds.transformed(by: world).intersect(ray) != nil else { continue }

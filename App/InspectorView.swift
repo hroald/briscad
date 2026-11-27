@@ -37,6 +37,8 @@ struct InspectorView: View {
                     .frame(maxHeight: 400)
             case .rooms:
                 RoomsPane(env: env, rooms: rooms, results: results)
+            case .layers:
+                TagsAndTexturesSection(env: env)
             case .compliance:
                 CompliancePane(env: env, results: results)
             case .quantities:
@@ -360,7 +362,7 @@ struct MaterialsSection: View {
                     HStack {
                         Text(name)
                         Spacer()
-                        MaterialMenu(selection: entity.materialID(slot: slot)) { id in
+                        MaterialMenu(selection: entity.materialID(slot: slot), custom: env.model.settings.customMaterials) { id in
                             env.document.perform("Material") { tx in tx.setMaterial(entity.id, slot: slot, id) }
                         }
                     }

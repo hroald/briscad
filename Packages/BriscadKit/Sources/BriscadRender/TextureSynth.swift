@@ -104,6 +104,20 @@ enum TextureSynth {
             let grain = fbm(u * 3, v, octaves: 3, period: 8, seed: 22)
             let factor: Float = tone * (0.93 + 0.12 * grain)
             return base * factor
+        case .shadowBoards:
+            // Ten boards across the tile (85 mm cover at 850 mm), a deep shadow joint of
+            // about 8 mm, sawn surface: long grain along v and fine saw marks across it.
+            let boards: Float = 10
+            let board = floor(u * boards)
+            let fu = frac(u * boards)
+            if fu < 0.094 { return base * 0.22 }
+            let tone: Float = 0.9 + 0.18 * hash(Int(board), 3, 23)
+            let grain: Float = 0.9 + 0.16 * fbm(u * 2 + hash(Int(board), 4, 24), v * 0.5, octaves: 3, period: 16, seed: 25 + Int(board))
+            let saw: Float = 0.95 + 0.08 * fbm(u * 0.25, v * 40, octaves: 2, period: 64, seed: 26)
+            let knot: Float = hash(Int(board), Int(floor(v * 3)), 27) > 0.9 && abs(frac(v * 3) - 0.5) < 0.04 && abs(fu - 0.55) < 0.12 ? 0.75 : 1
+            let edge: Float = fu < 0.12 ? 0.8 : 1    // the rebate catches less light
+            let factor: Float = tone * grain * saw * knot * edge
+            return base * factor
         case .decking:
             let boards: Float = 10
             let board = floor(v * boards)
@@ -138,6 +152,8 @@ enum TextureSynth {
         case .blackGlass:
             let n = fbm(u, v, octaves: 2, period: 4, seed: 71)
             return base + SIMD3(repeating: 0.03 * n)
+        case .image:
+            return base      // loaded from the document's assets by the renderer
         }
     }
 

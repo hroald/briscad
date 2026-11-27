@@ -21,10 +21,10 @@ final class EditorState {
 }
 
 enum InspectorTab: String, CaseIterable, Identifiable {
-    case objects, rooms, compliance, quantities
+    case objects, rooms, layers, compliance, quantities
     var id: String { rawValue }
     var title: String {
-        switch self { case .objects: "Objekter"; case .rooms: "Rom"; case .compliance: "Kontroll"; case .quantities: "Mengder" }
+        switch self { case .objects: "Objekter"; case .rooms: "Rom"; case .layers: "Lag"; case .compliance: "Kontroll"; case .quantities: "Mengder" }
     }
 }
 
