@@ -669,12 +669,17 @@ public enum StairGenerator {
             let hi = pts.map { $0.1 + hh }, lo = pts.map { $0.1 + hh - 100 }
             var rz = hi
             if pts.count > 2 {
+                let n = pts.count
                 for _ in 0..<400 {
-                    for i in 1..<(pts.count - 1) {
+                    for i in 1..<(n - 1) {
                         let span = dist[i + 1] - dist[i - 1]
                         let lerp = span < 1e-6 ? rz[i] : rz[i - 1] + (rz[i + 1] - rz[i - 1]) * (dist[i] - dist[i - 1]) / span
                         rz[i] = min(hi[i], max(lo[i], lerp))
                     }
+                    // The ends float in the band too, continuing the line next to them.
+                    let s0 = dist[2] - dist[1], s1 = dist[n - 2] - dist[n - 3]
+                    if s0 > 1e-6 { rz[0] = min(hi[0], max(lo[0], rz[1] - (rz[2] - rz[1]) * (dist[1] - dist[0]) / s0)) }
+                    if s1 > 1e-6 { rz[n - 1] = min(hi[n - 1], max(lo[n - 1], rz[n - 2] + (rz[n - 2] - rz[n - 3]) * (dist[n - 1] - dist[n - 2]) / s1)) }
                 }
             }
             // The rail itself in as few straight pieces as the heights and plan allow.

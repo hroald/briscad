@@ -347,7 +347,10 @@ func houseModel() -> Model {
         r.rake = rake
         return r
     }()))))
-    b.insert(Entity(name: "Hyller 3. etg", transform: .translation(Vec3(9800 - w23 - 270, 250, L3)), content: .box(size: Vec3(270, stairEnd23 - 250, 1200))))
+    // The loft opening's west edge: the same oak slats with a cap as its east side.
+    b.insert(Entity(name: "Rekkverk trapp hems vest", content: .parametric(.railing(RailingSpec(
+        path: [Vec2(9800 - w23 - 40, 250), Vec2(9800 - w23 - 40, stairEnd23)], baseZ: L3, height: 1000,
+        infill: .slatWall, location: .gallery, fallHeight: L3 - L2)))))
 
     // Loft ceiling lined with slat panels (spilepanel eik), just under the roof and inside the
     // walls; the slats run down the slope.
@@ -388,7 +391,7 @@ func houseModel() -> Model {
     rail("Rekkverk opent nord", from: Vec2(250, 6100), to: Vec2(6735, 6100), z: L3, infill: .framelessGlass)   // frameless glass on the loft
     rail("Rekkverk opent øst", from: Vec2(6715, 6100), to: Vec2(6715, 1800), z: L3, infill: .framelessGlass)   // frameless glass on the loft
     rail("Rekkverk opent sør", from: Vec2(250, 1760), to: Vec2(6735, 1760), z: L3, infill: .framelessGlass)   // frameless glass on the loft
-    rail("Rekkverk trapp hems", from: Vec2(9790, 250), to: Vec2(9790, stairEnd23), z: L3, infill: .framelessGlass)   // frameless glass on the loft
+    rail("Rekkverk trapp hems", from: Vec2(9840, 250), to: Vec2(9840, stairEnd23), z: L3, infill: .slatWall)   // oak slats with a cap, like the slat wall below
 
     // Terraces (2000 deep, from x = 3900 to the east end), the posts carrying the roof over
     // them, and the glass railing on the upper terrace between the posts.

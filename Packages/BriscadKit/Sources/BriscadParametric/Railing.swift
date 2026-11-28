@@ -112,7 +112,7 @@ public enum RailingGenerator {
             }
             return path.last!
         }
-        func cut(_ d: Double) -> Bool { spec.rakeHeight(at: d) < h - 1 }
+        func cut(_ d: Double) -> Bool { spec.rakeHeight(at: d) < h - 1 || h < 1800 }
         var ds = cum
         let knots = spec.rake ?? []
         for k in knots { ds.append(k.x) }
@@ -204,7 +204,7 @@ public enum RailingGenerator {
                 for k in 0..<count {
                     let s = step * (Double(k) + 0.5)
                     let top = spec.rakeHeight(at: d0 + s)
-                    let cut = top < h - 1
+                    let cut = top < h - 1 || h < 1800   // a low slat railing always has a cap
                     column(a + dir * s, dir, 32, 64, z0, z0 + (cut ? top - cap + 10 : h), into: &wood)
                     balusters += 1
                 }
@@ -212,7 +212,7 @@ public enum RailingGenerator {
                 snaps.append(Vec3(b.x, b.y, z0 + spec.rakeHeight(at: d0 + len)))
                 d0 += len
             }
-            if spec.rake != nil { capRail(spec, width: capW, depth: cap, into: &wood) }
+            if spec.rake != nil || h < 1800 { capRail(spec, width: capW, depth: cap, into: &wood) }
             var mesh = TriMesh()
             mesh.append(wood, slot: 0)
             return Output(mesh: mesh, posts: 0, balusters: balusters, glassPanels: [], snapPoints: snaps)
