@@ -517,6 +517,50 @@ public enum StairGenerator {
                 treads.append(Tread(polygon: poly, top: top))
                 for p in worldRing { snaps.append(Vec3(p.x, p.y, top)) }
             }
+            // Stringers round the turn, carrying the turning treads' ends: along the inner
+            // boundary (round the core) and the outer one, rising with the nosing line. Closed:
+            // a board from stringerDepth below the nosings to just above them; cut: a beam under
+            // the treads. Each is set inside the stair, like the flights' stringers.
+            if spec.stringerStyle == .closed || spec.stringerStyle == .cut {
+                func nosing(_ c: Double, _ ts: [Double]) -> Double {
+                    if c <= ts[0] { return z + r }
+                    for j in 1..<ts.count where c <= ts[j] {
+                        let span = ts[j] - ts[j - 1]
+                        let f = span < 1e-6 ? 1 : (c - ts[j - 1]) / span
+                        return z + (Double(j) + f) * r
+                    }
+                    return z + Double(ts.count) * r
+                }
+                for (poly, cum, ts) in [(inner, innerCum, edges.map(\.tIn)), (outer, outerCum, edges.map(\.tOut))] {
+                    guard let lo = ts.first, let hi = ts.last, hi - lo > 1 else { continue }
+                    // Sample the boundary at every edge and every corner between the first and last.
+                    var cs = ts
+                    for (i, c) in cum.enumerated() where c > lo && c < hi { _ = i; cs.append(c) }
+                    cs.sort()
+                    func at(_ c: Double) -> Vec2 {
+                        for i in 1..<poly.count where c <= cum[i] + 1e-9 {
+                            let span = cum[i] - cum[i - 1]
+                            return poly[i - 1] + (poly[i] - poly[i - 1]) * (span < 1e-9 ? 0 : (c - cum[i - 1]) / span)
+                        }
+                        return poly.last!
+                    }
+                    let mid = real((edges[k / 2].inner + edges[k / 2].outer) * 0.5)
+                    for i in 1..<cs.count where cs[i] - cs[i - 1] > 1 {
+                        let pa = real(at(cs[i - 1])), pb = real(at(cs[i]))
+                        let ha = nosing(cs[i - 1], ts), hb = nosing(cs[i], ts)
+                        var n = (pb - pa).normalized.perpendicular
+                        if n.dot(mid - (pa + pb) * 0.5) < 0 { n = -n }       // into the stair
+                        let (za0, za1, zb0, zb1): (Double, Double, Double, Double) = spec.stringerStyle == .closed
+                            ? (ha - spec.stringerDepth, ha + t, hb - spec.stringerDepth, hb + t)
+                            : (ha - r - t - 200, ha - r - t, hb - r - t - 200, hb - r - t)
+                        let side = [Vec3(pa.x, pa.y, za0), Vec3(pb.x, pb.y, zb0), Vec3(pb.x, pb.y, zb1), Vec3(pa.x, pa.y, za1)]
+                        let plane = Plane(origin: side[0], normal: Vec3(n.x, n.y, 0))
+                        let poly2 = Polygon2(outer: side.map { plane.to2D($0) }).normalized()
+                        guard poly2.area > 1 else { continue }
+                        mesh.append(TriMesh.extrude(poly2, on: plane, height: spec.stringerThickness))
+                    }
+                }
+            }
             // Handrail points at each turning tread's front edge, 40 mm in from either end.
             for jj in 0..<k {
                 let e = edges[jj]
