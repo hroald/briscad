@@ -266,9 +266,16 @@ public enum CabinetGenerator {
                 let c0 = cut.origin, c1 = cut.origin + cut.size
                 let hole = [Vec2(c0.x, c0.y), Vec2(c1.x, c0.y), Vec2(c1.x, c1.y), Vec2(c0.x, c1.y)]
                 let poly = Polygon2(outer: outer, holes: [hole])
-                mesh.append(TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, o.z), normal: .unitZ), height: p.size.z), slot: 2)
+                var piece = TriMesh()
+                piece.append(TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, o.z), normal: .unitZ), height: p.size.z), slot: 2)
+                mesh.appendPart(piece, name: p.name, length: p.length, width: p.width, thickness: p.thickness, material: p.material,
+                                note: "utsparing \(Int(cut.size.x)) × \(Int(cut.size.y))")
             } else {
-                mesh.append(TriMesh.box(origin: p.origin, size: p.size), slot: slot)
+                // Each panel a part: its cut size and edge banding.
+                var piece = TriMesh()
+                piece.append(TriMesh.box(origin: p.origin, size: p.size), slot: slot)
+                mesh.appendPart(piece, name: p.name, length: p.length, width: p.width, thickness: p.thickness, material: p.material,
+                                note: p.edgeBanding.isEmpty ? "" : "kantlist \(p.edgeBanding)")
             }
         }
         for a in appliances(spec) { mesh.append(a.mesh, slot: a.slot) }

@@ -55,14 +55,18 @@ public struct ShelvingSpec: Codable, Sendable, Equatable, Hashable {
 public enum ShelvingGenerator {
     public static func mesh(_ s: ShelvingSpec) -> TriMesh {
         var m = TriMesh()
-        for x in s.uprights {
-            m.append(TriMesh.box(origin: Vec3(x - s.uprightWidth / 2, s.depth - s.uprightDepth, 0), size: Vec3(s.uprightWidth, s.uprightDepth, s.height)))
+        for (i, x) in s.uprights.enumerated() {
+            m.appendPart(TriMesh.box(origin: Vec3(x - s.uprightWidth / 2, s.depth - s.uprightDepth, 0), size: Vec3(s.uprightWidth, s.uprightDepth, s.height)),
+                         name: "Hyllestolpe \(i + 1)", length: s.height, width: max(s.uprightWidth, s.uprightDepth), thickness: min(s.uprightWidth, s.uprightDepth),
+                         material: s.material)
         }
         // Shelves, with a slightly eased front edge (a narrow bevel strip under the front).
-        for top in s.shelfTops {
+        for (i, top) in s.shelfTops.enumerated() {
             let z0 = top - s.shelfThickness
-            m.append(TriMesh.box(origin: Vec3(0, 6, z0), size: Vec3(s.length, s.depth - s.uprightDepth - 6, s.shelfThickness)))
-            m.append(TriMesh.box(origin: Vec3(0, 0, z0 + 6), size: Vec3(s.length, 6, s.shelfThickness - 12)))
+            var shelf = TriMesh.box(origin: Vec3(0, 6, z0), size: Vec3(s.length, s.depth - s.uprightDepth - 6, s.shelfThickness))
+            shelf.append(TriMesh.box(origin: Vec3(0, 0, z0 + 6), size: Vec3(s.length, 6, s.shelfThickness - 12)))
+            m.appendPart(shelf, name: "Hylle \(i + 1)", length: s.length, width: s.depth - s.uprightDepth, thickness: s.shelfThickness,
+                         chamfer: 6, material: s.material)
             // Brackets hidden behind each upright carry the shelf: modelled as a block.
             for x in s.uprights { m.append(TriMesh.box(origin: Vec3(x - 8, s.depth - s.uprightDepth - 160, z0 - 4), size: Vec3(16, 160, 4))) }
         }
