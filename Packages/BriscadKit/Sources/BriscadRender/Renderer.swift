@@ -94,6 +94,8 @@ public final class Renderer: NSObject, MTKViewDelegate {
     private var builtOverlayVersion = -1
     private var gridBuffer: MTLBuffer?
     private var gridVertexCount = 0
+    /// The model has its own ground (a terrain mesh): no grid then.
+    private var hasTerrain = false
     private var gridStyleKey: (Double, Double, Double) = (0, 0, 0)
 
     public var viewportSize = Vec2(1, 1)
@@ -236,6 +238,13 @@ public final class Renderer: NSObject, MTKViewDelegate {
         underlays.removeAll()
         currentAssets = model.assets
         sceneBounds = model.bounds
+        // A modelled terrain (a visible mesh over 10 × 10 m) replaces the ground grid, which
+        // would otherwise show through it wherever the ground lies below the zero level.
+        hasTerrain = model.allEntities.contains { e in
+            guard model.isVisible(e.id), case .mesh(let m) = e.content else { return false }
+            let b = m.bounds
+            return b.max.x - b.min.x > 10_000 && b.max.y - b.min.y > 10_000
+        }
         for entity in model.allEntities where model.isVisible(entity.id) {
             guard let img = entity.content.image, let data = model.assets[img.asset] else { continue }
             let world = model.worldTransform(of: entity.id)
@@ -654,7 +663,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
         let white = SIMD4<Float>(1, 1, 1, 1)
         enc.setRenderPipelineState(linePipeline)
         enc.setDepthStencilState(depthReadOnly)
-        if let grid = gridBuffer {
+        if let grid = gridBuffer, !hasTerrain {
             var obj = ObjectUniforms(model: matrix_identity_float4x4, normalMatrix: matrix_identity_float4x4, color: white, backColor: white)
             enc.setVertexBuffer(grid, offset: 0, index: 0)
             enc.setVertexBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
