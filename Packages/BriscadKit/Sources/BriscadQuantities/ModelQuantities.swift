@@ -49,6 +49,9 @@ public enum ModelQuantities {
                 case .shower: name = "Dusjsett med sluk, \(Int(s.width)) × \(Int(s.depth))"
                 }
                 b.items.append(Item(name: name, unit: "stk", quantity: 1, source: e.name))
+                if let (a, c) = s.screenLine {
+                    b.items.append(Item(name: "Dusjvegg herdet glass 8 mm med dør, \(Int(a.distance(to: c).rounded())) × 2000", unit: "stk", quantity: 1, source: e.name))
+                }
                 bom.append(b)
             } else if let s = e.content.shelving {
                 var b = BillOfMaterials()

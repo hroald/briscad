@@ -28,13 +28,19 @@ public struct SanitarySpec: Codable, Sendable, Equatable, Hashable {
         }
     }
 
+    /// Showers: which open side gets a glass screen with a hinged door (local frame: front at
+    /// y = 0, left at x = 0, right at x = width).
+    public enum ScreenSide: String, Codable, Sendable, CaseIterable { case front, left, right }
+
     public var kind: Kind
     public var width: Double
     public var depth: Double
     public var height: Double
+    public var screen: ScreenSide?
 
-    public init(kind: Kind, width: Double? = nil, depth: Double? = nil, height: Double? = nil) {
+    public init(kind: Kind, width: Double? = nil, depth: Double? = nil, height: Double? = nil, screen: ScreenSide? = nil) {
         let d = kind.defaultSize
+        self.screen = screen
         self.kind = kind
         self.width = width ?? d.width
         self.depth = depth ?? d.depth
@@ -66,7 +72,22 @@ public struct SanitarySpec: Codable, Sendable, Equatable, Hashable {
         case .bathtub:
             return [rect(0), rect(70)]
         case .shower:
-            return [rect(0), [Vec2(width / 2 - 40, depth / 2 - 40), Vec2(width / 2 + 40, depth / 2 - 40), Vec2(width / 2 + 40, depth / 2 + 40), Vec2(width / 2 - 40, depth / 2 + 40)]]
+            var rings = [rect(0), [Vec2(width / 2 - 40, depth / 2 - 40), Vec2(width / 2 + 40, depth / 2 - 40), Vec2(width / 2 + 40, depth / 2 + 40), Vec2(width / 2 - 40, depth / 2 + 40)]]
+            if let (a, b) = screenLine {
+                let n = (b - a).normalized.perpendicular * 4
+                rings.append([a - n, b - n, b + n, a + n])
+            }
+            return rings
+        }
+    }
+
+    /// The glass screen's line (from the wall end to the free end), in local coordinates.
+    public var screenLine: (Vec2, Vec2)? {
+        guard kind == .shower, let side = screen else { return nil }
+        switch side {
+        case .front: return (Vec2(0, 4), Vec2(width, 4))
+        case .left: return (Vec2(4, depth), Vec2(4, 0))
+        case .right: return (Vec2(width - 4, depth), Vec2(width - 4, 0))
         }
     }
 }
@@ -106,9 +127,27 @@ public enum SanitaryGenerator {
             fittings.append(TriMesh.box(origin: Vec3(s.width / 2 - 12, s.depth - 24, 900), size: Vec3(24, 24, 1300)))
             fittings.append(TriMesh.box(origin: Vec3(s.width / 2 - 110, s.depth - 260, 2150), size: Vec3(220, 220, 15)))
         }
+        // Glass screen: a fixed pane from the wall and a hinged door pane (about 700 wide)
+        // at the free end, 8 mm glass 2000 high on the tray, a thin steel profile at the wall.
+        var glass = TriMesh()
+        if let (a, b) = s.screenLine {
+            let len = a.distance(to: b), dir = (b - a) / len, n = dir.perpendicular
+            func pane(_ s0: Double, _ s1: Double, _ off: Double, _ z0: Double, _ z1: Double, into m: inout TriMesh, thick: Double = 8) {
+                let p0 = a + dir * s0 + n * off, p1 = a + dir * s1 + n * off
+                let h = n * (thick / 2)
+                m.append(TriMesh.extrude(Polygon2(outer: [p0 - h, p1 - h, p1 + h, p0 + h]).normalized(), on: Plane(origin: Vec3(0, 0, z0), normal: .unitZ), height: z1 - z0))
+            }
+            let z0 = s.height + 5, z1 = s.height + 2000
+            let door = min(700, max(0, len - 200)), fixed = len - door
+            if fixed > 10 { pane(0, fixed - 5, 0, z0, z1, into: &glass) }
+            pane(fixed, len, 0, z0, z1, into: &glass)
+            pane(0, 20, 0, z0, z1, into: &fittings, thick: 20)                         // wall profile
+            pane(fixed + 30, fixed + 50, 14, z0 + 900, z0 + 1200, into: &fittings, thick: 12)   // door handle
+        }
         var m = TriMesh()
         m.append(porcelain, slot: 0)
         m.append(fittings, slot: 1)
+        m.append(glass, slot: 2)
         return m
     }
 

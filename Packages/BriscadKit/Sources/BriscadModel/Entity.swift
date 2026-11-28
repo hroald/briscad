@@ -226,7 +226,7 @@ extension EntityContent {
             case .wallFinish: ["Overflate"]
             case .text: []
             case .shelving: ["Tre"]
-            case .sanitary: ["Porselen", "Armatur"]
+            case .sanitary: ["Porselen", "Armatur", "Glass"]
             }
         case .box: ["Overflate"]
         case .group: []
@@ -274,7 +274,7 @@ extension EntityContent {
             case .wallFinish: return "tiles-white"
             case .text: return "paint-anthracite"
             case .shelving: return "oak"
-            case .sanitary: return slot == 1 ? "steel" : "paint-white"
+            case .sanitary: return slot == 2 ? "glass" : (slot == 1 ? "steel" : "paint-white")
             }
         default: return "plaster-white"
         }

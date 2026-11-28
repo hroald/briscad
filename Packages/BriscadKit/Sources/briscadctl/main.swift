@@ -217,8 +217,9 @@ func houseModel() -> Model {
 
     // Sanitary fittings on the ground floor, where the owner's sketch puts them. Each hangs on
     // a wall face: `at` is the middle of its back on that face, `facing` points into the room.
-    func fixture(_ name: String, _ kind: SanitarySpec.Kind, at c: Vec2, facing f: Vec2, width: Double? = nil, depth: Double? = nil, z: Double = L1) {
-        let spec = SanitarySpec(kind: kind, width: width, depth: depth)
+    func fixture(_ name: String, _ kind: SanitarySpec.Kind, at c: Vec2, facing f: Vec2, width: Double? = nil, depth: Double? = nil, z: Double = L1,
+                 screen: SanitarySpec.ScreenSide? = nil) {
+        let spec = SanitarySpec(kind: kind, width: width, depth: depth, screen: screen)
         let angle = atan2(f.x, -f.y)                       // local +y (towards the wall) = −facing
         let back = Vec2(spec.width / 2, spec.depth)
         let rb = Vec2(back.x * cos(angle) - back.y * sin(angle), back.x * sin(angle) + back.y * cos(angle))
@@ -228,7 +229,7 @@ func houseModel() -> Model {
     }
     // WC with shower (X 250–1825, Y 5455–7700): a walk-in shower across the north end, toilet
     // on the west wall and basin on the new wall opposite, both clear of the door's swing.
-    fixture("Dusj WC", .shower, at: Vec2((inL + 1825) / 2, inT), facing: Vec2(0, -1), width: 1825 - inL, depth: 800)
+    fixture("Dusj WC", .shower, at: Vec2((inL + 1825) / 2, inT), facing: Vec2(0, -1), width: 1825 - inL, depth: 800, screen: .front)
     fixture("Toalett WC", .toilet, at: Vec2(inL, 6450), facing: Vec2(1, 0))
     fixture("Servant WC", .washbasin, at: Vec2(1825, 6450), facing: Vec2(-1, 0), width: 450, depth: 350)
     // North bath: tub along the north wall in the east corner, toilet on the east wall, basin
@@ -236,7 +237,7 @@ func houseModel() -> Model {
     fixture("Badekar", .bathtub, at: Vec2(inR - 850, inT), facing: Vec2(0, -1))
     fixture("Toalett bad", .toilet, at: Vec2(inR, 6400), facing: Vec2(-1, 0))
     fixture("Servant bad", .washbasin, at: Vec2(11800, 5750), facing: Vec2(0, 1))
-    fixture("Dusj bad", .shower, at: Vec2(10350, inT), facing: Vec2(0, -1))
+    fixture("Dusj bad", .shower, at: Vec2(10350, inT), facing: Vec2(0, -1), depth: 1000, screen: .right)   // fills the niche; glass on its open east side
     // The room south of the bath (X 10900–13550, Y 4050–5650) is a bod: no fittings.
 
     // ---- 2. etasje (wall height 2300, slab 150 above) ----
@@ -264,6 +265,12 @@ func houseModel() -> Model {
     ])
     wall("Garderobevegg vest", [Vec2(11900, 4005 + o), Vec2(11900, 1500 - o)], h: h2, z: L2)
     wall("Garderobevegg sør", [Vec2(11900 - o, 1500), Vec2(inR + o, 1500)], h: h2, z: L2)
+    // Second-floor bath (X 9900–11850, Y 250–3955, plus the alcove east of it under the
+    // wardrobe, X 11950–13550, Y 250–1450): walk-in shower filling the alcove with glass on
+    // its open west side, toilet on the stair wall and basin opposite, clear of the door swing.
+    fixture("Dusj bad 2. etg", .shower, at: Vec2(12950, inL), facing: Vec2(0, 1), width: 1200, depth: 1200, z: L2, screen: .right)
+    fixture("Toalett bad 2. etg", .toilet, at: Vec2(9900, 2300), facing: Vec2(1, 0), z: L2)
+    fixture("Servant bad 2. etg", .washbasin, at: Vec2(11850, 2300), facing: Vec2(-1, 0), z: L2)
     // Kitchen end wall by the stair well (X 6695–6795, Y 250–2647).
     wall("Kjøkkenvegg øst", [Vec2(6745, inT + o), Vec2(6745, 5353)], h: h2, z: L2)
 
