@@ -365,13 +365,20 @@ func houseModel() -> Model {
     // second floor at the open void's east edge and rising past the loft floor to the beam.
     let ridgeUnderside = L3 + eave + (D / 2) * slope
     var ridgeBeam = Entity(name: "Mønebjelke limtre 140×405", transform: .translation(Vec3(T / 2, D / 2 - 70, ridgeUnderside - 405)), content: .box(size: Vec3(W - T, 140, 405)))   // bears in the gable walls, hidden behind the cladding
-    ridgeBeam.materials = [0: "pine"]
+    ridgeBeam.materials = [0: "paint-black"]   // painted black like the columns
     b.insert(ridgeBeam)
     // The 198 side runs along the beam (east–west), the 96 side across it.
     var post23 = Entity(name: "Søyle under mønebjelke", transform: .translation(Vec3(6750 - 99, D / 2 - 48, L2)),
                         content: .box(size: Vec3(198, 96, ridgeUnderside - 405 - L2)))
     post23.materials = [0: "pine"]
     b.insert(post23)
+
+    // Terrain: a lawn 150 below the ground floor, 10 m out round the house (12 m on the
+    // terrace side), so the house stands on something in the exterior views.
+    var terrain = Entity(name: "Terreng", transform: .translation(Vec3(-10000, -12000, -450)),
+                         content: .box(size: Vec3(W + 20000, D + 22000, 300)))
+    terrain.materials = [0: "grass"]
+    b.insert(terrain)
 
     // Railings: around the stair well on the second floor, the void and the well on the loft.
     func rail(_ name: String, from a: Vec2, to bb: Vec2, z: Double, h: Double = 1000, infill: RailingSpec.Infill = .balusters, location: RailingSpec.Location = .gallery) {
@@ -440,13 +447,23 @@ func houseModel() -> Model {
         ("Høyskap med ovn 600", CabinetSpec(kind: .ovenTowerSingle, width: 600)),
         ("Høyskap med ovn 600 ", CabinetSpec(kind: .ovenTowerSingle, width: 600)),
     ]
-    // Island with the induction hob and its downdraft extractor in the middle and the
-    // built-in microwave (Siemens BF523LMB1) in a base cabinet beside it.
-    let islandItems: [(String, CabinetSpec)] = [
-        ("Øyskap 700", CabinetSpec(kind: .drawerBase, width: 700, depth: 900, drawers: 2)),
-        ("Platetopp i øy 800", CabinetSpec(kind: .hobBase, width: 800, depth: 900, drawers: 2)),
-        ("Mikro i øy 600", CabinetSpec(kind: .microwaveBase, width: 600, depth: 900)),
-        ("Øyskap 900", CabinetSpec(kind: .drawerBase, width: 900, depth: 900, drawers: 2)),
+    // Double-sided island, 2800 long, back to back: the kitchen side (facing the north run,
+    // 600 deep) with the induction hob and its downdraft extractor centred and the built-in
+    // microwave (Siemens BF523LMB1) at the west end; the living-room side (400 deep) with
+    // drawers and cupboards. 1200 free in front of every cabinet (Byggforsk 361.410).
+    let islandX = 2070.0, islandLen = 2800.0, islandFront = inT - d - 1220   // kitchen-side front line
+    let islandKitchenItems: [(String, CabinetSpec)] = [      // east → west (fronts face north)
+        ("Øyskap 600", CabinetSpec(kind: .drawerBase, width: 600, depth: 600)),
+        ("Øyskap 400", CabinetSpec(kind: .drawerBase, width: 400, depth: 600)),
+        ("Platetopp i øy 800", CabinetSpec(kind: .hobBase, width: 800, depth: 600, drawers: 2)),
+        ("Øyskap 400 ", CabinetSpec(kind: .drawerBase, width: 400, depth: 600)),
+        ("Mikro i øy 600", CabinetSpec(kind: .microwaveBase, width: 600, depth: 600)),
+    ]
+    let islandLivingItems: [(String, CabinetSpec)] = [       // west → east (fronts face south)
+        ("Øyskap stue 600", CabinetSpec(kind: .base, width: 600, depth: 400)),
+        ("Øyskap stue 800", CabinetSpec(kind: .drawerBase, width: 800, depth: 400)),
+        ("Øyskap stue 800 ", CabinetSpec(kind: .drawerBase, width: 800, depth: 400)),
+        ("Øyskap stue 600 ", CabinetSpec(kind: .base, width: 600, depth: 400)),
     ]
     let kitchenRuns = [
         KitchenRun(name: "Nordvegg", start: Vec2(inL, inT - d), direction: Vec2(1, 0), items: northItems,
@@ -456,7 +473,8 @@ func houseModel() -> Model {
                    wallCabinets: [800 + d - 320], wallFrom: 1200),
         KitchenRun(name: "Østvegg", start: Vec2(6695 - d, inT - d), direction: Vec2(0, -1), items: eastItems,
                    wallCabinets: [570 + d - 320], wallFrom: -(d - 320)),
-        KitchenRun(name: "Kjøkkenøy", start: Vec2(2000, 5150), direction: Vec2(1, 0), items: islandItems, splashBack: false, backOverhang: 300),
+        KitchenRun(name: "Kjøkkenøy", start: Vec2(islandX + islandLen, islandFront), direction: Vec2(-1, 0), items: islandKitchenItems, splashBack: false),
+        KitchenRun(name: "Kjøkkenøy stueside", start: Vec2(islandX, islandFront - 600 - 400), direction: Vec2(1, 0), items: islandLivingItems, splashBack: false),
     ]
     KitchenBuilder.build(name: "Kjøkken", runs: kitchenRuns, style: .scandinavianOak, z: L2, into: &b)
 

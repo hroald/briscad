@@ -646,20 +646,12 @@ public enum StairGenerator {
             }
             // Where no newel stands at an inner corner (a wall or a guard there) the rail cuts
             // across the corner instead of dropping into it.
-            // Against a guard (a slat wall or screen) on the open side the rail starts after the
-            // inner corner, on the straight flight, fixed to the guard: no steep piece, posts
-            // or stubs below it.
+            // TEK17 § 12-16: a handrail on both sides all the way, so against a guard (a slat
+            // wall or screen) the rail still runs round the inner corner, fixed to the guard,
+            // without posts.
             for (p, _, _) in newels where wall || guarded(p) {
                 guard let i = pts.firstIndex(where: { $0.0.distance(to: p) < 1 }), i > 0, i < pts.count - 1 else { continue }
-                if wall { pts.remove(at: i) } else if pts.count - i > 2 { pts.removeFirst(i + 1) }
-            }
-            if !wall {
-                // The same where the guarded start climbs steeply round the inner corner.
-                var cut = 0
-                for i in 0..<(pts.count - 1) where guarded(pts[i].0) && guarded(pts[i + 1].0) {
-                    if pts[i + 1].1 - pts[i].1 > 1.2 * pts[i].0.distance(to: pts[i + 1].0) { cut = i + 1 }
-                }
-                if cut > 0, pts.count - cut >= 2 { pts.removeFirst(cut) }
+                pts.remove(at: i)
             }
             // Rail heights as a taut string: between handrailHeight − 100 and handrailHeight
             // above the treads (TEK17: 0.8–0.9 m), as straight as that allows, so the rail

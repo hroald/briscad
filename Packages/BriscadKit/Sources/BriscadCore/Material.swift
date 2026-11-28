@@ -66,6 +66,8 @@ public enum MaterialLibrary {
         Material(id: "tiles-black", name: "Fliser sort", color: SIMD4(0.20, 0.20, 0.21, 1), pattern: .tiles, scale: 1200),
         Material(id: "concrete", name: "Betong", color: SIMD4(0.62, 0.62, 0.60, 1), pattern: .concrete, scale: 1500),
         Material(id: "brick", name: "Tegl", color: SIMD4(0.60, 0.34, 0.27, 1), pattern: .brick, scale: 920),
+        Material(id: "grass", name: "Plen", color: SIMD4(0.36, 0.47, 0.25, 1), pattern: .plaster, scale: 800),
+        Material(id: "gravel", name: "Grus", color: SIMD4(0.62, 0.60, 0.56, 1), pattern: .concrete, scale: 600),
         Material(id: "decking", name: "Terrassebord", color: SIMD4(0.64, 0.51, 0.36, 1), pattern: .decking, scale: 1200),
         Material(id: "roof-tiles-dark", name: "Takstein sort", color: SIMD4(0.21, 0.21, 0.22, 1), pattern: .roofTiles, scale: 1200),
         Material(id: "roof-tiles-red", name: "Takstein rød", color: SIMD4(0.55, 0.28, 0.20, 1), pattern: .roofTiles, scale: 1200),
