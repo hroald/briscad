@@ -279,7 +279,7 @@ public enum FactsBuilder {
                 "name": .string(c.entity.name),
                 "kind": .string(s.kind.rawValue),
                 "is_base": .bool(s.kind.isBase),
-                "is_tall": .bool(s.kind.isTall),
+                "is_tall": .bool(s.kind.isTall && s.kind != .wardrobe),   // wardrobes are furniture, not kitchen
                 "front_clearance": .number(clearance),
                 "worktop_height": .number(worktop),
                 "has_downdraft": .bool(s.kind == .hobBase),

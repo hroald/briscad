@@ -169,13 +169,14 @@ func houseModel() -> Model {
     let h1 = L2 - L1 - 300
     // Corridor wall (Y 3950–4050) across the whole width: five openings, the living room's a 2000 double door.
     wall("Innervegg gang 1. etg", [Vec2(inL - o, 4000), Vec2(inR + o, 4000)], h: h1, z: L1, openings: [
-        .door(segment: 0, offset: 851 - inL + o, width: 900),     // ytter gang → hall
+        WallOpening(kind: .door, segment: 0, offset: 875 - (inL - o), width: 900, height: 2100, sill: 0, hinge: .left),   // ytter gang → entry (X 875–1775), in line with the WC door; hinged west, clear of the wardrobe
         .door(segment: 0, offset: 3608 - inL + o, width: 900),    // sov 1
         .door(segment: 0, offset: 6151 - inL + o, width: 900),    // sov 2
         .door(segment: 0, offset: 8151 - inL + o, width: 2000),   // stue, dobbel
     ])
-    // Front rooms: ytter gang (250-thick wall to sov 1) | sov 1 | sov 2 | stue | future bedroom.
-    wall("Vegg ytter gang/sov 1", [Vec2(1925, inL - o), Vec2(1925, 4000 + o)], t: 250, h: h1, z: L1)
+    // Front rooms: ytter gang | sov 1 | sov 2 | stue | future bedroom.
+    // Owner: an ordinary 100 partition (drawn 250), in line with the entry and WC walls.
+    wall("Vegg ytter gang/sov 1", [Vec2(1875, inL - o), Vec2(1875, 4000 + o)], h: h1, z: L1)
     wall("Vegg sov 1/sov 2", [Vec2(4700, inL - o), Vec2(4700, 4000 + o)], h: h1, z: L1)
     wall("Vegg sov 2/stue", [Vec2(7300, inL - o), Vec2(7300, 4000 + o)], h: h1, z: L1)
     // Owner's sketch (2026-11-28): the future bedroom walled off from the living room, with a
@@ -186,7 +187,7 @@ func houseModel() -> Model {
     // Owner's sketch: the WC (X 250–1825) gets its door from the entry; vask/tek has one door,
     // from the gang further east (the owner removed the western one: do not add it back).
     wall("Innervegg vask/tek", [Vec2(inL - o, 5405), Vec2(6745, 5405)], h: h1, z: L1, openings: [
-        .door(segment: 0, offset: 650 - (inL - o), width: 800),       // WC, from the entry
+        WallOpening(kind: .door, segment: 0, offset: 875 - (inL - o), width: 900, height: 2100, sill: 0, hinge: .left),   // WC, from the entry (X 875–1775), in line with the entry door; hinged west so it opens clear of the basin
         .door(segment: 0, offset: 5101 - inL + o, width: 900),
     ])
     wall("Trappevegg vest 1. etg", [Vec2(6745, 5405 - o), Vec2(6745, inT + o)], h: h1, z: L1)
@@ -194,7 +195,7 @@ func houseModel() -> Model {
     // (X 1825–1925), its door moved back towards the WC and the main entrance (Y 4250–5150);
     // the strip east of it is part of the gang.
     wall("Vegg entré/gang", [Vec2(1875, 4000 - o), Vec2(1875, 5405 + o)], h: h1, z: L1,
-         openings: [.door(segment: 0, offset: 250 + o, width: 900)])
+         openings: [WallOpening(kind: .door, segment: 0, offset: 250 + o, width: 900, height: 2100, sill: 0, opensToLeft: false)])   // opens into the gang, clear of the other entry doors
     // Owner's sketch: a wall in line with the ytter gang/sov 1 wall's west face (X 1825–1925)
     // from vask/tek's wall to the north wall, closing the WC off from vask/tek (the WC's
     // washbasin goes on it). South of it the entry (where the wardrobe was) runs to the
@@ -218,8 +219,8 @@ func houseModel() -> Model {
     // Sanitary fittings on the ground floor, where the owner's sketch puts them. Each hangs on
     // a wall face: `at` is the middle of its back on that face, `facing` points into the room.
     func fixture(_ name: String, _ kind: SanitarySpec.Kind, at c: Vec2, facing f: Vec2, width: Double? = nil, depth: Double? = nil, z: Double = L1,
-                 screen: SanitarySpec.ScreenSide? = nil) {
-        let spec = SanitarySpec(kind: kind, width: width, depth: depth, screen: screen)
+                 screen: SanitarySpec.ScreenSide? = nil, walkIn: Bool? = nil) {
+        let spec = SanitarySpec(kind: kind, width: width, depth: depth, screen: screen, walkIn: walkIn)
         let angle = atan2(f.x, -f.y)                       // local +y (towards the wall) = −facing
         let back = Vec2(spec.width / 2, spec.depth)
         let rb = Vec2(back.x * cos(angle) - back.y * sin(angle), back.x * sin(angle) + back.y * cos(angle))
@@ -227,11 +228,17 @@ func houseModel() -> Model {
         b.insert(Entity(name: name, transform: .translation(Vec3(o.x, o.y, z)) * .rotation(angle: angle, axis: .unitZ),
                         content: .parametric(.sanitary(spec))))
     }
-    // WC with shower (X 250–1825, Y 5455–7700): a walk-in shower across the north end, toilet
-    // on the west wall and basin on the new wall opposite, both clear of the door's swing.
-    fixture("Dusj WC", .shower, at: Vec2((inL + 1825) / 2, inT), facing: Vec2(0, -1), width: 1825 - inL, depth: 800, screen: .front)
-    fixture("Toalett WC", .toilet, at: Vec2(inL, 6450), facing: Vec2(1, 0))
-    fixture("Servant WC", .washbasin, at: Vec2(1825, 6450), facing: Vec2(-1, 0), width: 450, depth: 350)
+    // WC with shower (X 250–1825, Y 5455–7700): a shower across the north end (Y 6900–7700)
+    // behind a walk-in glass screen opening in the middle (a hinged door would swing into the
+    // toilet or basin); toilet on the west wall and basin opposite, both north of the room
+    // door's swing (hinged on the west side, reaching Y 6255), leaving 685 between them.
+    fixture("Dusj WC", .shower, at: Vec2((inL + 1825) / 2, inT), facing: Vec2(0, -1), width: 1825 - inL, depth: 800, screen: .front, walkIn: true)
+    fixture("Toalett WC", .toilet, at: Vec2(inL, 6480), facing: Vec2(1, 0))
+    // Owner: a wardrobe along the entry's west wall (X 250–850, Y 4050–5355), clear of the
+    // two doors (both X 875–1775).
+    b.insert(Entity(name: "Garderobe entré", transform: .translation(Vec3(inL + 600, 4050, L1)) * .rotation(angle: .pi / 2, axis: .unitZ),
+                    content: .parametric(.cabinet(CabinetSpec(kind: .wardrobe, width: 5355 - 4050, depth: 600)))))
+    fixture("Servant WC", .washbasin, at: Vec2(1825, 6480), facing: Vec2(-1, 0), width: 450, depth: 350)
     // North bath: tub along the north wall in the east corner, toilet on the east wall, basin
     // on the new dividing wall, shower in the niche.
     fixture("Badekar", .bathtub, at: Vec2(inR - 850, inT), facing: Vec2(0, -1))

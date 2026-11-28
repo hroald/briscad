@@ -37,9 +37,13 @@ public struct SanitarySpec: Codable, Sendable, Equatable, Hashable {
     public var depth: Double
     public var height: Double
     public var screen: ScreenSide?
+    /// Showers: a walk-in screen (two fixed panes with a 600 opening in the middle) instead of
+    /// a hinged door, where a door would swing into other fittings.
+    public var walkIn: Bool?
 
-    public init(kind: Kind, width: Double? = nil, depth: Double? = nil, height: Double? = nil, screen: ScreenSide? = nil) {
+    public init(kind: Kind, width: Double? = nil, depth: Double? = nil, height: Double? = nil, screen: ScreenSide? = nil, walkIn: Bool? = nil) {
         let d = kind.defaultSize
+        self.walkIn = walkIn
         self.screen = screen
         self.kind = kind
         self.width = width ?? d.width
@@ -77,8 +81,9 @@ public struct SanitarySpec: Codable, Sendable, Equatable, Hashable {
         case .shower:
             var rings = [rect(0), [Vec2(width / 2 - 40, depth / 2 - 40), Vec2(width / 2 + 40, depth / 2 - 40), Vec2(width / 2 + 40, depth / 2 + 40), Vec2(width / 2 - 40, depth / 2 + 40)]]
             if let (a, b) = screenLine {
-                let n = (b - a).normalized.perpendicular * 4
-                rings.append([a - n, b - n, b + n, a + n])
+                let len = a.distance(to: b), d = (b - a) / len, n = d.perpendicular * 4
+                let spans: [(Double, Double)] = walkIn == true ? [(0, (len - 600) / 2), ((len + 600) / 2, len)] : [(0, len)]
+                for (s0, s1) in spans { rings.append([a + d * s0 - n, a + d * s1 - n, a + d * s1 + n, a + d * s0 + n]) }
             }
             return rings
         }
@@ -156,11 +161,18 @@ public enum SanitaryGenerator {
                 m.append(TriMesh.extrude(Polygon2(outer: [p0 - h, p1 - h, p1 + h, p0 + h]).normalized(), on: Plane(origin: Vec3(0, 0, z0), normal: .unitZ), height: z1 - z0))
             }
             let z0 = s.height + 5, z1 = s.height + 2000
-            let door = min(700, max(0, len - 200)), fixed = len - door
-            if fixed > 10 { pane(0, fixed - 5, 0, z0, z1, into: &glass) }
-            pane(fixed, len, 0, z0, z1, into: &glass)
             pane(0, 20, 0, z0, z1, into: &fittings, thick: 20)                         // wall profile
-            pane(fixed + 30, fixed + 50, 14, z0 + 900, z0 + 1200, into: &fittings, thick: 12)   // door handle
+            if s.walkIn == true {
+                let side = (len - 600) / 2
+                pane(0, side, 0, z0, z1, into: &glass)
+                pane(len - side, len, 0, z0, z1, into: &glass)
+                pane(len - 20, len, 0, z0, z1, into: &fittings, thick: 20)
+            } else {
+                let door = min(700, max(0, len - 200)), fixed = len - door
+                if fixed > 10 { pane(0, fixed - 5, 0, z0, z1, into: &glass) }
+                pane(fixed, len, 0, z0, z1, into: &glass)
+                pane(fixed + 30, fixed + 50, 14, z0 + 900, z0 + 1200, into: &fittings, thick: 12)   // door handle
+            }
         }
         var m = TriMesh()
         m.append(porcelain, slot: 0)
