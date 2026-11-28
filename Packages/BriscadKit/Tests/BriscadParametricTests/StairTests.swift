@@ -132,7 +132,7 @@ import Testing
             for k in 0..<3 { let p = rails.positions[Int(rails.indices[t * 3 + k])]; if p.z > 2450 * 0 + 300 { tops.append(p) } }
         }
         #expect(!tops.isEmpty)
-        #expect(out.postCount == 4)
+        #expect(out.postCount > 4)                  // end posts plus newels at the winders' inner corner
         // Rail length about the walking-line run on each side, not a few disconnected stubs.
         #expect(out.handrailLength > 2 * 0.8 * out.run)
     }

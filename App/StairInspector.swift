@@ -61,9 +61,14 @@ struct StairProperties: View {
                 Toggle("Håndløper venstre", isOn: Binding(get: { spec.handrailLeft }, set: { v in update("Handrail") { $0.handrailLeft = v } }))
                 Toggle("Håndløper høyre", isOn: Binding(get: { spec.handrailRight }, set: { v in update("Handrail") { $0.handrailRight = v } }))
                 LengthField("Håndløperhøyde", value: spec.handrailHeight) { v in update("Handrail height") { $0.handrailHeight = v } }
+                Picker("Vanger", selection: Binding(get: { spec.stringerStyle }, set: { v in update("Stringers") { $0.stringerStyle = v } })) {
+                    ForEach(StairSpec.StringerStyle.allCases) { Text($0.title).tag($0) }
+                }
                 Toggle("Tette opptrinn", isOn: Binding(get: { spec.closedRisers }, set: { v in update("Risers") { $0.closedRisers = v } }))
                 LengthField("Trinntykkelse", value: spec.treadThickness) { v in update("Tread") { $0.treadThickness = max(10, v) } }
                 LengthField("Trinnnese", value: spec.nosing) { v in update("Nosing") { $0.nosing = max(0, v) } }
+                Toggle("Spilevegg fra gulv (vertikale spiler)", isOn: Binding(get: { spec.slatScreen }, set: { v in update("Slats") { $0.slatScreen = v } }))
+                Toggle("Glass under håndløper", isOn: Binding(get: { spec.glassBalustrade }, set: { v in update("Glass") { $0.glassBalustrade = v } }))
                 Toggle("Spiler under håndløper", isOn: Binding(get: { spec.balusters }, set: { v in update("Balusters") { $0.balusters = v } }))
                 if spec.balusters {
                     LengthField("Spilebredde", value: spec.balusterWidth) { v in update("Balusters") { $0.balusterWidth = max(10, v) } }

@@ -63,6 +63,27 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
     /// Plan outlines (stair-local) of walls, shelves and tall cabinets standing beside the
     /// stair; no balusters or posts are placed where one of these already guards the side.
     public var guards: [[Vec2]]
+    /// How the flights are carried: closed stringers (vangetrapp, side boards above the
+    /// treads' ends), cut stringers (sagtannvange: under the treads, stepped), a centre stringer
+    /// (sentralvange) or none (treads carried by walls).
+    public enum StringerStyle: String, Codable, Sendable, CaseIterable, Identifiable {
+        case closed, cut, centre, none
+        public var id: String { rawValue }
+        public var title: String {
+            switch self {
+            case .closed: "Lukket vange"
+            case .cut: "Sagtannvange"
+            case .centre: "Sentralvange"
+            case .none: "Uten vange (veggfestet)"
+            }
+        }
+    }
+    public var stringerStyle: StringerStyle
+    /// Glass panels under the handrail on open sides instead of balusters.
+    public var glassBalustrade: Bool
+    /// A screen of vertical slats on open sides, from the floor up to the handrail top
+    /// (spilevegg): 32 × 64 slats with 70 mm gaps; closes the space under the stair too.
+    public var slatScreen: Bool
     /// Width of the flight after the turn when it differs from the first (L and U stairs);
     /// it grows on the outer side, away from the turn.
     public var secondFlightWidth: Double?
@@ -83,7 +104,11 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
                 handrailHeight: Double = 900, winderCount: Int = 3, walkingLineOffset: Double = 300, flightGap: Double = 0,
                 spiralCoreDiameter: Double = 200, balusters: Bool = false, balusterWidth: Double = 25, balusterGap: Double = 95,
                 newelPosts: Bool = false, showHeadroom: Bool = false, headroomClearance: Double = 2000,
-                wallLeft: Bool = false, wallRight: Bool = false, secondFlightWidth: Double? = nil, guards: [[Vec2]] = []) {
+                wallLeft: Bool = false, wallRight: Bool = false, secondFlightWidth: Double? = nil, guards: [[Vec2]] = [],
+                stringerStyle: StringerStyle = .closed, glassBalustrade: Bool = false, slatScreen: Bool = false) {
+        self.slatScreen = slatScreen
+        self.stringerStyle = stringerStyle
+        self.glassBalustrade = glassBalustrade
         self.guards = guards
         self.secondFlightWidth = secondFlightWidth
         self.wallLeft = wallLeft
@@ -123,7 +148,7 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
         case treadThickness, closedRisers, stringerThickness, stringerDepth, handrailLeft, handrailRight, handrailHeight
         case winderCount, walkingLineOffset, flightGap
         case spiralCoreDiameter, balusters, balusterWidth, balusterGap, newelPosts, showHeadroom, headroomClearance
-        case wallLeft, wallRight, secondFlightWidth, guards
+        case wallLeft, wallRight, secondFlightWidth, guards, stringerStyle, glassBalustrade, slatScreen
     }
 
     public init(from decoder: Decoder) throws {
@@ -160,6 +185,9 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
         wallRight = try c.decodeIfPresent(Bool.self, forKey: .wallRight) ?? false
         secondFlightWidth = try c.decodeIfPresent(Double.self, forKey: .secondFlightWidth)
         guards = try c.decodeIfPresent([[Vec2]].self, forKey: .guards) ?? []
+        stringerStyle = try c.decodeIfPresent(StringerStyle.self, forKey: .stringerStyle) ?? .closed
+        glassBalustrade = try c.decodeIfPresent(Bool.self, forKey: .glassBalustrade) ?? false
+        slatScreen = try c.decodeIfPresent(Bool.self, forKey: .slatScreen) ?? false
     }
 
     /// Resolved step geometry.
@@ -309,8 +337,20 @@ public enum StairGenerator {
                 snaps.append(Vec3(frame.point(u0, 0).x, frame.point(u0, 0).y, top))
                 snaps.append(Vec3(frame.point(u0, w).x, frame.point(u0, w).y, top))
             }
-            // Closed stringers on both sides: a parallelogram under the nosing line.
-            for side in [0.0, w - spec.stringerThickness] {
+            // Stringers. Closed: a parallelogram on each side reaching above the nosing line.
+            // Cut: stepped blocks under each tread's ends. Centre: one beam under the middle.
+            if spec.stringerStyle == .cut || spec.stringerStyle == .centre {
+                let sides: [Double] = spec.stringerStyle == .cut ? [0, w - spec.stringerThickness] : [w / 2 - 40]
+                let beam = spec.stringerStyle == .cut ? spec.stringerThickness : 80.0
+                for side in sides {
+                    for i in 0..<steps {
+                        let u0 = Double(i) * g, top = z + Double(i + 1) * r
+                        let below = spec.stringerStyle == .cut ? r + 120 : r + 160
+                        box(frame, u0: u0, u1: u0 + g, v0: side, v1: side + beam, z0: top - t - below, z1: top - t)
+                    }
+                }
+            }
+            for side in spec.stringerStyle == .closed ? [0.0, w - spec.stringerThickness] : [] {
                 let p0 = frame.point(0, side), p1 = frame.point(length, side)
                 let zb0 = z - spec.stringerDepth + r, zt0 = z + r + t
                 let zb1 = zb0 + Double(steps) * r, zt1 = zt0 + Double(steps) * r
@@ -577,7 +617,26 @@ public enum StairGenerator {
         // Continuous handrails: a 40 × 50 rail whose top runs handrailHeight above the nosing
         // line, posts at the ends and balusters per tread where the side is open.
         let hh = spec.handrailHeight
-        for (on, pts, wall) in [(spec.handrailLeft, railLeft, spec.wallLeft), (spec.handrailRight, railRight, spec.wallRight)] where on && pts.count >= 2 {
+        var glassMesh = TriMesh()
+        for (on, rawPts, wall) in [(spec.handrailLeft, railLeft, spec.wallLeft), (spec.handrailRight, railRight, spec.wallRight)] where on && rawPts.count >= 2 {
+            // Where the rail points bunch up at an inner corner (winders' narrow ends) the rail
+            // would zig-zag almost vertically: run it into a newel post there instead.
+            var pts: [(Vec2, Double)] = []
+            var newels: [(Vec2, Double, Double)] = []
+            for p in rawPts {
+                if let last = pts.last, last.0.distance(to: p.0) < 120 {
+                    if let i = newels.lastIndex(where: { $0.0.distance(to: last.0) < 1 }) { newels[i].2 = p.1 } else { newels.append((last.0, last.1, p.1)) }
+                    pts[pts.count - 1] = (last.0, p.1)
+                    continue
+                }
+                pts.append(p)
+            }
+            for (p, low, high) in newels where !wall {
+                let hp = 35.0
+                let ring = [p + Vec2(-hp, -hp), p + Vec2(hp, -hp), p + Vec2(hp, hp), p + Vec2(-hp, hp)]
+                railMesh.append(TriMesh.extrude(Polygon2(outer: ring).normalized(), on: Plane(origin: Vec3(0, 0, low - t), normal: .unitZ), height: high - low + t + hh + 40))
+                postCount += 1
+            }
             for i in 0..<(pts.count - 1) {
                 let (pa, ba) = pts[i], (pb, bb) = pts[i + 1]
                 let a = Vec3(pa.x, pa.y, ba + hh), b = Vec3(pb.x, pb.y, bb + hh)
@@ -588,7 +647,32 @@ public enum StairGenerator {
                 let plane = Plane(origin: quad[0] - Vec3(n2.x, n2.y, 0) * 20, normal: Vec3(n2.x, n2.y, 0))
                 railMesh.append(TriMesh.extrude(Polygon2(outer: quad.map { plane.to2D($0 - Vec3(n2.x, n2.y, 0) * 20) }).normalized(), on: plane, height: 40))
                 handrail += (b - a).length
-                if !wall {
+                if !wall && spec.slatScreen {
+                    // Vertical slats standing on the floor, tops following the rail top.
+                    let dd = pb - pa, len = dd.length
+                    let dir = dd / len, nn = dir.perpendicular
+                    let pitch = 32.0 + 70.0
+                    let count = max(1, Int((len / pitch).rounded(.up)))
+                    for k in 0..<count {
+                        let s0 = (Double(k) + 0.5) / Double(count)
+                        let c = pa + dd * s0
+                        guard !guarded(c) else { continue }
+                        let top = a.z + (b.z - a.z) * s0
+                        let hu: Vec2 = dir * 16, hv: Vec2 = nn * 32
+                        let q0: Vec2 = c - hu - hv, q1: Vec2 = c + hu - hv, q2: Vec2 = c + hu + hv, q3: Vec2 = c - hu + hv
+                        railMesh.append(TriMesh.extrude(Polygon2(outer: [q0, q1, q2, q3]).normalized(), on: Plane(origin: Vec3(0, 0, spec.baseZ), normal: .unitZ), height: top - spec.baseZ))
+                        balusterCount += 1
+                    }
+                } else if !wall && spec.glassBalustrade {
+                    // A laminated pane under the rail, 60 above the nosings, 17.5 thick.
+                    let mid = (pa + pb) * 0.5
+                    if !guarded(mid) {
+                        let n3 = Vec3(n2.x, n2.y, 0)
+                        let pane = [Vec3(pa.x, pa.y, ba + 60), Vec3(pb.x, pb.y, bb + 60), Vec3(b.x, b.y, b.z - 70), Vec3(a.x, a.y, a.z - 70)]
+                        let gp = Plane(origin: pane[0] - n3 * 8.75, normal: n3)
+                        glassMesh.append(TriMesh.extrude(Polygon2(outer: pane.map { gp.to2D($0 - n3 * 8.75) }).normalized(), on: gp, height: 17.5))
+                    }
+                } else if !wall {
                     balusterRow(pa, pb, base: { _ in ba }, rail: { s in a.z - 50 + (b.z - a.z) * s })
                 }
             }
@@ -603,6 +687,7 @@ public enum StairGenerator {
         }
         mesh.assignSlotsByNormal(up: 0, down: 1, side: 1)   // treads; stringers, risers and undersides
         mesh.append(railMesh, slot: 2)
+        mesh.append(glassMesh, slot: 4)
         if spec.showHeadroom {
             var clearance = TriMesh()
             for tr in treads {

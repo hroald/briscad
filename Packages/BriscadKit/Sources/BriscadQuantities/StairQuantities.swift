@@ -19,7 +19,10 @@ public enum StairQuantities {
             let run = Double(steps) * sol.going
             let rise = Double(steps) * sol.riserHeight
             let length = (Vec2(run, rise)).length + 2 * spec.stringerDepth
-            bom.parts.append(Part(name: "Vange løp \(i + 1)", material: "Vange limtre/LVL \(Int(spec.stringerThickness))×\(Int(spec.stringerDepth))", thickness: spec.stringerThickness, width: spec.stringerDepth, length: length, quantity: 2,
+            guard spec.stringerStyle != .none else { continue }
+            let count = spec.stringerStyle == .centre ? 1 : 2
+            let label = spec.stringerStyle == .cut ? "Sagtannvange" : (spec.stringerStyle == .centre ? "Sentralvange" : "Vange")
+            bom.parts.append(Part(name: "\(label) løp \(i + 1)", material: "Vange limtre/LVL \(Int(spec.stringerThickness))×\(Int(spec.stringerDepth))", thickness: spec.stringerThickness, width: spec.stringerDepth, length: length, quantity: count,
                                   notes: "\(steps) trinn, stigning \(Int(sol.angleDegrees.rounded()))°", source: name))
         }
         switch spec.kind {

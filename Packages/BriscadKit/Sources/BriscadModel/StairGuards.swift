@@ -33,9 +33,14 @@ public enum StairGuards {
                 // Only walls that are full height along the stair guard it; a knee wall under
                 // the stair (low or sloped top) leaves the side open above it.
                 guard near(b), w.height >= 1500 else { continue }
-                // Wall footprint, in stair-local coordinates.
-                let ring = WallGenerator.generate(w).footprint.outer.map { t.apply(toPoint: Vec3($0.x, $0.y, w.baseZ)) }
-                out.append(ring.map { toLocal.apply(toPoint: $0).xy })
+                // One strip per wall segment (a closed wall's footprint outline would cover the
+                // whole house), in stair-local coordinates.
+                for i in 0..<w.segmentCount {
+                    let (a, c) = w.segment(i)
+                    let n = (c - a).normalized.perpendicular * (w.thickness / 2)
+                    let ring = [a - n, c - n, c + n, a + n].map { t.apply(toPoint: Vec3($0.x, $0.y, w.baseZ)) }
+                    out.append(ring.map { toLocal.apply(toPoint: $0).xy })
+                }
                 continue
             }
             let tall: Bool

@@ -50,3 +50,23 @@ import Testing
         #expect(after - before > 2_000_000)      // ≈ 1 m × 2.8 m more floor
     }
 }
+
+@Suite @MainActor struct StairGuardTests {
+    @Test func closedOuterWallsDoNotHideBalusters() {
+        var b = TransactionBuilder.standalone(Model())
+        b.insert(Entity(name: "Yttervegg", content: .parametric(.wall(WallSpec(points: [Vec2(0, 0), Vec2(8000, 0), Vec2(8000, 6000), Vec2(0, 6000)],
+                                                                             closed: true, thickness: 250, height: 2400)))))
+        // A straight stair in the middle of the house, open on its left, along a wall on its right.
+        let stair = Entity(name: "Trapp", content: .parametric(.stair(StairSpec(kind: .straight, origin: Vec2(3000, 2000), direction: .pi / 2,
+                                                                                     handrailLeft: true, handrailRight: true, balusters: true))))
+        b.insert(stair)
+        b.insert(Entity(name: "Vegg", content: .parametric(.wall(WallSpec(points: [Vec2(2950, 2000), Vec2(2950, 5000)], thickness: 100, height: 2400)))))
+        StairGuards.update(&b)
+        let spec = b.model[stair.id]!.content.stair!
+        let out = StairGenerator.generate(spec)
+        var open = spec; open.guards = []
+        let all = StairGenerator.generate(open).balusterCount
+        #expect(out.balusterCount > 0)                 // the open side keeps them
+        #expect(out.balusterCount < all)                // the side along the inner wall loses them
+    }
+}

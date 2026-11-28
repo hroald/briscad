@@ -270,7 +270,7 @@ func houseModel() -> Model {
     let uSq23 = 1.5 * g23 - wl23 * .pi / 4
     let stair23 = StairSpec(kind: .lShapedWinder, origin: Vec2(9800 - w23 - uSq23 - g23, inL), direction: 0, turnsLeft: true, baseZ: L2, totalRise: L3 - L2,
                             width: w23, riserCount: 14, going: g23, firstFlightSteps: 1, handrailLeft: true, handrailRight: true,
-                            winderCount: 3, walkingLineOffset: wl23, balusters: true, wallRight: true)
+                            winderCount: 3, walkingLineOffset: wl23, balusters: true, wallRight: true, stringerStyle: .cut, slatScreen: true)
     // The loft opening runs to where the last riser meets the loft floor.
     let stairEnd23 = StairGenerator.generate(stair23).treads.flatMap(\.polygon.outer).map(\.y).max() ?? 3500
     b.insert(Entity(name: "Dekke 3. etg", content: .parametric(.slab(SlabSpec(outline: footprint, holes: [
@@ -290,6 +290,30 @@ func houseModel() -> Model {
         winderCount: 12, walkingLineOffset: 450, flightGap: 850, balusters: true, wallRight: true,
         secondFlightWidth: 1150)))))   // TEK17: going 283.5 gives 2R + G = 639.5; the arriving flight reaches the wall (X 6800)
     b.insert(Entity(name: "Trapp 2.–3. etg", content: .parametric(.stair(stair23))))
+    // Oak sitting step at the foot of the loft stair: a platform one riser high (level with the
+    // first tread) filling the entrance from the south wall to the storage wall, 900 deep so it
+    // reads as a landing; on its north half, beside the walking route, a seat one riser higher
+    // (350 above the floor, under the 0.5 m guard limit).
+    let rise23 = (L3 - L2) / 14.0
+    let front23 = 9800 - w23 - uSq23 - g23 - 25           // the first tread's nosing
+    let platX0 = front23 + 314 - 1400                      // 1.4 m deep including the first tread
+    // A recessed shadow gap at the floor makes it read as joinery.
+    // A deep shadow gap under it: the slab seems to float (as in the reference photo).
+    var plinth = Entity(name: "Sittetrinn sokkel", transform: .translation(Vec3(platX0 + 150, inL, L2)), content: .box(size: Vec3(1250, 1700 - inL - 150, 60)))
+    plinth.materials = [0: "paint-anthracite"]
+    b.insert(plinth)
+    var platform = Entity(name: "Sittetrinn plattform", transform: .translation(Vec3(platX0, inL, L2 + 60)),
+                          content: .box(size: Vec3(1400, 1700 - inL, rise23 - 60)))
+    platform.materials = [0: "oak"]
+    b.insert(platform)
+    var seat = Entity(name: "Sittetrinn sete", transform: .translation(Vec3(platX0, inL + w23 + 30, L2 + rise23)),
+                      content: .box(size: Vec3(1100, 1700 - inL - w23 - 30, rise23)))
+    seat.materials = [0: "oak"]
+    b.insert(seat)
+    var cushion = Entity(name: "Sittetrinn pute", transform: .translation(Vec3(platX0 + 60, inL + w23 + 120, L2 + 2 * rise23)),
+                         content: .box(size: Vec3(980, 1700 - inL - w23 - 180, 50)))
+    cushion.materials = [0: "plaster-grey"]
+    b.insert(cushion)
     // Oak shelving on the storage wall facing the living room: uprights 1.9 m high, five
     // shelves running past the end uprights. Fronts face west.
     let bodStart = inL + w23 + 550
@@ -704,7 +728,7 @@ case "cutlist":
     print("wrote \(out) (\(pages.count) sider)")
 case "headroom":
     guard let path else { exit(2) }
-    let m = try ModelFile.read(FileWrapper(url: path)); debugHeadroom(m); debugStairExtent(m)
+    let m = try ModelFile.read(FileWrapper(url: path)); debugBalusters(m)
 case "info":
     guard let path else { print("missing path"); exit(2) }
     let model = try ModelFile.read(FileWrapper(url: path))

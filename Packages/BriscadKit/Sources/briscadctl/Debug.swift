@@ -29,3 +29,13 @@ func debugStairExtent(_ model: Model) {
         }
     }
 }
+
+func debugBalusters(_ model: Model) {
+    for e in model.allEntities {
+        guard let s = e.content.stair else { continue }
+        let out = StairGenerator.generate(s)
+        var noGuard = s; noGuard.guards = []
+        print("\(e.name): balusters \(out.balusterCount) (without guards \(StairGenerator.generate(noGuard).balusterCount)), guards \(s.guards.count)")
+        for g in s.guards { let xs = g.map(\.x), ys = g.map(\.y); print("   guard x \(Int(xs.min()!))–\(Int(xs.max()!)) y \(Int(ys.min()!))–\(Int(ys.max()!))") }
+    }
+}

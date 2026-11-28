@@ -215,7 +215,7 @@ extension EntityContent {
             case .wall: ["Innside", "Utside", "Topp og ender", "Glass", "Dørblad", "Karm og sprosser", "Dørvridere"]
             case .slab: ["Gulv", "Himling", "Ytterkant", "Kant i åpninger"]
             case .roof: ["Taktekking", "Underside", "Takrenner og nedløp", "Vindskier", "Vindskibeslag"]
-            case .stair: ["Trinn", "Vanger og opptrinn", "Håndløper og spiler", "Fri høyde"]
+            case .stair: ["Trinn", "Vanger og opptrinn", "Håndløper og spiler", "Fri høyde", "Glass"]
             case .cabinet: ["Skrog", "Fronter", "Benkeplate", "Hvitevarer", "Sokkel", "Håndtak og stål", "Glass"]
             case .dimension, .sketch: []
             case .railing: ["Stolper og håndlist", "Glass"]
@@ -253,7 +253,7 @@ extension EntityContent {
                 default: return "oak-floor"
                 }
             case .roof: return slot == 0 ? "roof-tiles-dark" : (slot == 2 ? "paint-black" : (slot == 3 ? "trim-wood" : (slot == 4 ? "steel" : "cladding-wood")))
-            case .stair: return slot == 3 ? "clearance" : (slot == 2 ? "paint-anthracite" : "oak")
+            case .stair: return slot == 4 ? "glass" : (slot == 3 ? "clearance" : (slot == 2 ? "paint-anthracite" : "oak"))
             case .cabinet:
                 switch slot {
                 case 1: return "front-white"
