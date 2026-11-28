@@ -235,6 +235,10 @@ func houseModel() -> Model {
     fixture("Dusj WC", .shower, at: Vec2((inL + 1825) / 2, inT), facing: Vec2(0, -1), width: 1825 - inL, depth: 800, screen: .front)
     fixture("Toalett WC", .toilet, at: Vec2(inL, 5900), facing: Vec2(1, 0))
     fixture("Servant WC", .washbasin, at: Vec2(inL, 6550), facing: Vec2(1, 0), width: 450, depth: 350)
+    // Owner: a wardrobe along the entry's west wall (X 250–850, Y 4050–5355), clear of the
+    // two doors (both X 875–1775).
+    b.insert(Entity(name: "Garderobe entré", transform: .translation(Vec3(inL + 600, 4050, L1)) * .rotation(angle: .pi / 2, axis: .unitZ),
+                    content: .parametric(.cabinet(CabinetSpec(kind: .wardrobe, width: 5355 - 4050, depth: 600)))))
     // North bath: tub along the north wall in the east corner, toilet on the east wall, basin
     // on the new dividing wall, shower in the niche.
     fixture("Badekar", .bathtub, at: Vec2(inR - 850, inT), facing: Vec2(0, -1))

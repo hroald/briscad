@@ -295,14 +295,15 @@ public enum FactsBuilder {
             guard let sink = centre([.sinkBase]), let hob = centre([.hobBase]), let fridge = centre([.fridgeTall]) else { continue }
             func d(_ a: Vec3, _ b: Vec3) -> Double { ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)).squareRoot() }
             let legs = [d(sink, hob), d(hob, fridge), d(fridge, sink)]
-            out.append(RuleSubject(kind: .kitchen, id: "kitchen-\(Int(z))", name: "Kjøkken (kote \(Int(z)))", facts: [
+            out.append(RuleSubject(kind: .kitchen, id: "kitchen-\(Int(z))", name: "Arbeidstrekant vask–platetopp–kjøleskap", facts: [
+                "name": .string("Arbeidstrekant vask–platetopp–kjøleskap"),
                 "sink_hob": .number(legs[0]),
                 "hob_fridge": .number(legs[1]),
                 "fridge_sink": .number(legs[2]),
                 "triangle": .number(legs.reduce(0, +)),
                 "shortest_leg": .number(legs.min()!),
                 "longest_leg": .number(legs.max()!),
-            ], anchor: Vec3((sink.x + hob.x + fridge.x) / 3, (sink.y + hob.y + fridge.y) / 3, z + 1800), floorZ: z))
+            ], anchor: Vec3(hob.x, hob.y, z + 1500), floorZ: z))   // over the hob, not the centroid (it looked like it was about whatever sat there)
         }
         return out
     }

@@ -317,9 +317,12 @@ public enum CabinetGenerator {
                 } else {
                     zc = p.origin.z + max(60, min(p.size.z - 60 - len, p.size.z * 0.6))
                 }
-                // A single door: handle at the right edge (hinge left); a freezer opens the
-                // other way so a fridge/freezer pair opens from the middle.
-                let atRight = spec.kind == .freezerTall ? false : p.origin.x + p.size.x > spec.width / 2 + t
+                // A pair: handles at the meeting edges in the middle. A single door (spanning the
+                // middle): at the right edge (hinge left); a freezer opens the other way so a
+                // fridge/freezer pair opens from the middle.
+                let mid = p.origin.x + p.size.x / 2
+                let single = p.origin.x < spec.width / 2 - t && p.origin.x + p.size.x > spec.width / 2 + t
+                let atRight = spec.kind == .freezerTall ? false : (single ? true : mid < spec.width / 2)
                 let x = atRight ? p.origin.x + p.size.x - 40 : p.origin.x + 30
                 out.append((Vec3(x, front, zc), Vec3(10, 12, len)))
             }

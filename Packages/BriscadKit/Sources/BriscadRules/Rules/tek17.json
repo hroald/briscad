@@ -335,7 +335,7 @@
       "title": "Arbeidstrekant vask – platetopp – kjøleskap",
       "check": "triangle >= 3600 and triangle <= 7900 and shortest_leg >= 1200 and longest_leg <= 2700",
       "severity": "anbefaling",
-      "message": "{name}: vask–topp {sink_hob:mm}, topp–kjøl {hob_fridge:mm}, kjøl–vask {fridge_sink:mm}, sum {triangle:mm}; anbefalt hvert ben 1,2–2,7 m og sum 3,6–7,9 m.",
+      "message": "{name}: vask–platetopp {sink_hob:mm}, platetopp–kjøleskap {hob_fridge:mm}, kjøleskap–vask {fridge_sink:mm}, sum {triangle:mm}; anbefalt hvert ben 1,2–2,7 m og sum 3,6–7,9 m.",
       "verify": true
     }
   ]
