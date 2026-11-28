@@ -212,6 +212,11 @@ public enum PlanDrawing {
                 guard z >= level.elevation - 50, z < level.elevation + 2500 else { continue }
                 ring = [Vec2(0, 0), Vec2(size.x, 0), Vec2(size.x, size.y), Vec2(0, size.y)].map { t.apply(toPoint: Vec3($0.x, $0.y, 0)).xy }
             }
+            if let s = e.content.sanitary {
+                let z = t.apply(toPoint: .zero).z
+                guard z >= level.elevation - 50, z < level.elevation + 2500 else { continue }
+                for r in s.planRings { items.append(.polyline(r.map { P(t.apply(toPoint: Vec3($0.x, $0.y, 0)).xy) }, width: 0.18, closed: true, dashed: false)) }
+            }
             if let ring { items.append(.polyline(ring.map(P), width: 0.18, closed: true, dashed: dashed)) }
         }
 

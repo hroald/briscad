@@ -216,6 +216,31 @@ func houseModel() -> Model {
     ])
     wall("Vegg bad/bad", [Vec2(10850 + o, 5700), Vec2(inR + o, 5700)], h: h1, z: L1)
 
+    // Sanitary fittings on the ground floor, where the owner's sketch puts them. Each hangs on
+    // a wall face: `at` is the middle of its back on that face, `facing` points into the room.
+    func fixture(_ name: String, _ kind: SanitarySpec.Kind, at c: Vec2, facing f: Vec2, width: Double? = nil, depth: Double? = nil, z: Double = L1) {
+        let spec = SanitarySpec(kind: kind, width: width, depth: depth)
+        let angle = atan2(f.x, -f.y)                       // local +y (towards the wall) = −facing
+        let back = Vec2(spec.width / 2, spec.depth)
+        let rb = Vec2(back.x * cos(angle) - back.y * sin(angle), back.x * sin(angle) + back.y * cos(angle))
+        let o = c - rb
+        b.insert(Entity(name: name, transform: .translation(Vec3(o.x, o.y, z)) * .rotation(angle: angle, axis: .unitZ),
+                        content: .parametric(.sanitary(spec))))
+    }
+    // WC (X 250–1825, Y 5455–7700): toilet on the west wall, basin on the new wall opposite.
+    fixture("Toalett WC", .toilet, at: Vec2(inL, 6950), facing: Vec2(1, 0))     // north of the door swing
+    fixture("Servant WC", .washbasin, at: Vec2(1825, 6950), facing: Vec2(-1, 0), width: 450, depth: 350)
+    // North bath: tub along the north wall in the east corner, toilet on the east wall, basin
+    // on the new dividing wall, shower in the niche.
+    fixture("Badekar", .bathtub, at: Vec2(inR - 850, inT), facing: Vec2(0, -1))
+    fixture("Toalett bad", .toilet, at: Vec2(inR, 6400), facing: Vec2(-1, 0))
+    fixture("Servant bad", .washbasin, at: Vec2(11800, 5750), facing: Vec2(0, 1))
+    fixture("Dusj bad", .shower, at: Vec2(10350, inT), facing: Vec2(0, -1))
+    // Bath 2 (X 10900–13550, Y 4050–5650): basin and toilet on the corridor wall, east of
+    // the door's swing.
+    fixture("Servant bad 2", .washbasin, at: Vec2(12050, 4050), facing: Vec2(0, 1))
+    fixture("Toalett bad 2", .toilet, at: Vec2(13050, 4050), facing: Vec2(0, 1))
+
     // ---- 2. etasje (wall height 2300, slab 150 above) ----
     let h2 = L3 - L2 - 150
     wall("Yttervegg 2. etg", outline, closed: true, t: T, h: h2, z: L2, exterior: true, openings: [

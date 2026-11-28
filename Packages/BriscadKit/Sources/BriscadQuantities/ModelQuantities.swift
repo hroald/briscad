@@ -39,6 +39,17 @@ public enum ModelQuantities {
                 b.items.append(Item(name: "Rennekroker", unit: "stk", quantity: (q.gutter / 600).rounded(.up), source: e.name))
                 b.items.append(Item(name: "Nedløpsbend / svanehals", unit: "sett", quantity: Double(q.downpipes), source: e.name))
                 bom.append(b)
+            } else if let s = e.content.sanitary {
+                var b = BillOfMaterials()
+                let name: String
+                switch s.kind {
+                case .toilet: name = "Vegghengt toalett med innebygd sisterne"
+                case .washbasin: name = "Servant \(Int(s.width)) med armatur"
+                case .bathtub: name = "Badekar \(Int(s.width)) × \(Int(s.depth)) med armatur"
+                case .shower: name = "Dusjsett med sluk, \(Int(s.width)) × \(Int(s.depth))"
+                }
+                b.items.append(Item(name: name, unit: "stk", quantity: 1, source: e.name))
+                bom.append(b)
             } else if let s = e.content.shelving {
                 var b = BillOfMaterials()
                 b.parts.append(Part(name: "Hyllestolpe", material: s.material, thickness: s.uprightDepth, width: s.uprightWidth, length: s.height,

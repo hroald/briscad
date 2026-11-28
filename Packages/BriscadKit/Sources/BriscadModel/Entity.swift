@@ -74,6 +74,9 @@ public enum EntityContent: Sendable, Equatable, Codable {
         if case .parametric(.wallFinish(let w)) = self { w } else { nil }
     }
 
+    public var sanitary: SanitarySpec? {
+        if case .parametric(.sanitary(let s)) = self { s } else { nil }
+    }
     public var shelving: ShelvingSpec? {
         if case .parametric(.shelving(let s)) = self { s } else { nil }
     }
@@ -223,6 +226,7 @@ extension EntityContent {
             case .wallFinish: ["Overflate"]
             case .text: []
             case .shelving: ["Tre"]
+            case .sanitary: ["Porselen", "Armatur"]
             }
         case .box: ["Overflate"]
         case .group: []
@@ -270,6 +274,7 @@ extension EntityContent {
             case .wallFinish: return "tiles-white"
             case .text: return "paint-anthracite"
             case .shelving: return "oak"
+            case .sanitary: return slot == 1 ? "steel" : "paint-white"
             }
         default: return "plaster-white"
         }
