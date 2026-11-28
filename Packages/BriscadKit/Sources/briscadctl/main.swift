@@ -318,21 +318,25 @@ func houseModel() -> Model {
         // Y 250–1900; the stair itself starts at X 6950 (dashed outline on plan 1).
         [Vec2(6800, 7750), Vec2(9800, 7750), Vec2(9800, 6100), Vec2(6800, 6100)],
     ], thickness: 300, topZ: L2)))))
-    // 2→3 (TEK17): 900 wide, widened on the left going up (north, then west), handrails on
+    // 2→3 (TEK17): 1200 wide (owner, 2026-11-28; two straight steps at the foot so the wider
+    // turn doesn't push the top past the storage's north wall), widened on the left going up (north, then west), handrails on
     // both sides (wall-mounted on the outer walls, balusters on the open side), 14 risers of
     // 175 and going 289 (2R + G = 639). The outer corner stays in the south-east corner.
-    let g23 = 289.0, wl23 = 400.0, w23 = 900.0
+    let g23 = 289.0, wl23 = 400.0, w23 = 1200.0
     let uSq23 = 1.5 * g23 - wl23 * .pi / 4
-    let stair23 = StairSpec(kind: .lShapedWinder, origin: Vec2(9800 - w23 - uSq23 - g23, inL), direction: 0, turnsLeft: true, baseZ: L2, totalRise: L3 - L2,
-                            width: w23, riserCount: 14, going: g23, firstFlightSteps: 1, handrailLeft: true, handrailRight: true,
+    let stair23 = StairSpec(kind: .lShapedWinder, origin: Vec2(9800 - w23 - uSq23 - 2 * g23, inL), direction: 0, turnsLeft: true, baseZ: L2, totalRise: L3 - L2,
+                            width: w23, riserCount: 14, going: g23, firstFlightSteps: 2, handrailLeft: true, handrailRight: true,
                             winderCount: 3, walkingLineOffset: wl23, balusters: true, wallRight: true, stringerStyle: .cut)
     // The loft opening runs to where the last riser meets the loft floor.
     let stairEnd23 = StairGenerator.generate(stair23).treads.flatMap(\.polygon.outer).map(\.y).max() ?? 3500
+    let openW23 = stair23.origin.x + g23            // the loft floor's edge over the first tread's back
     b.insert(Entity(name: "Dekke 3. etg", content: .parametric(.slab(SlabSpec(outline: footprint, holes: [
         // Opent over stue (drawn X 250–6750): its east edge is set at the kitchen end wall's
         // west face (X 6695) so the loft floor bears on the whole wall.
         [Vec2(250, 1800), Vec2(6695, 1800), Vec2(6695, 6100), Vec2(250, 6100)],
-        [Vec2(9800 - w23, 250), Vec2(9800, 250), Vec2(9800, stairEnd23), Vec2(9800 - w23, stairEnd23)],   // trappeåpning 2.–3. etg
+        // Trappeåpning 2.–3. etg: over the flight and the turn, and west over the second
+        // bottom step too (headroom 2 m over every tread), an L.
+        [Vec2(openW23, 250), Vec2(9800, 250), Vec2(9800, stairEnd23), Vec2(9800 - w23, stairEnd23), Vec2(9800 - w23, 250 + w23), Vec2(openW23, 250 + w23)],
     ], thickness: 150, topZ: L3)))))
 
     // Stairs. 1→2: a half-turn winder, 1000 wide: up the east side of the well (X 8800–9800)
@@ -419,7 +423,8 @@ func houseModel() -> Model {
     }()))))
     // The loft opening's west edge: the same oak slats with a cap as its east side.
     b.insert(Entity(name: "Rekkverk trapp hems vest", content: .parametric(.railing(RailingSpec(
-        path: [Vec2(9800 - w23 - 40, 250), Vec2(9800 - w23 - 40, stairEnd23)], baseZ: L3, height: 1000,
+        path: [Vec2(openW23 - 40, 250), Vec2(openW23 - 40, 250 + w23 + 40), Vec2(9800 - w23 - 40, 250 + w23 + 40), Vec2(9800 - w23 - 40, stairEnd23)],
+        baseZ: L3, height: 1000,
         infill: .slatWall, location: .gallery, fallHeight: L3 - L2)))))
 
     // Loft ceiling lined with slat panels (spilepanel eik), just under the roof and inside the
