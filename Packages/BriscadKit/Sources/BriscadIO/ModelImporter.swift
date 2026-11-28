@@ -8,9 +8,11 @@ import Foundation
 /// radians about z, optionally on a tag.
 public enum ModelImporter {
     @discardableResult
+    /// `materialKey` names the materials and textures (default: the name), so several copies
+    /// of one model can share them.
     public static func insert(_ r: GLTFImporter.Result, name: String, at: Vec3, facing: Double = 0, tag: UUID? = nil,
-                              into b: inout TransactionBuilder) -> EntityID {
-        let key = name.lowercased().map { $0.isLetter || $0.isNumber ? String($0) : "-" }.joined()
+                              materialKey: String? = nil, into b: inout TransactionBuilder) -> EntityID {
+        let key = (materialKey ?? name).lowercased().map { $0.isLetter || $0.isNumber ? String($0) : "-" }.joined()
         var slotMaterials: [Int: String] = [:]
         let hasUV = r.mesh.uvs.count == r.mesh.positions.count
         for (i, m) in r.materials.enumerated() {
@@ -20,7 +22,7 @@ public enum ModelImporter {
                 asset = "\(id).\(m.imageExtension)"
                 b.setAsset(asset!, img)
             }
-            var mat = Material(id: id, name: "\(name): \(m.name)", color: m.color, pattern: .plain, scale: 1000, imageAsset: asset)
+            var mat = Material(id: id, name: "\(materialKey ?? name): \(m.name)", color: m.color, pattern: .plain, scale: 1000, imageAsset: asset)
             mat.roughness = m.roughness
             mat.metallic = m.metallic
             mat.uvMapped = asset != nil && hasUV ? true : nil

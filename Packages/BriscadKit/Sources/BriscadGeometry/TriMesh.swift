@@ -24,7 +24,7 @@ public struct TriMesh: Sendable, Equatable, Codable {
         self.slots = slots
     }
 
-    private enum CodingKeys: String, CodingKey { case positions, normals, indices, slots, parts, uvs, packed }
+    private enum CodingKeys: String, CodingKey { case positions, normals, indices, slots, parts, uvs, packed, blob }
 
     /// Large meshes (imported models) are stored as packed little-endian Float32/UInt32
     /// arrays: positions, normals, uvs, indices.
@@ -39,7 +39,15 @@ public struct TriMesh: Sendable, Equatable, Codable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        if let p = try c.decodeIfPresent(Packed.self, forKey: .packed) {
+        slots = []
+        if let name = try c.decodeIfPresent(String.self, forKey: .blob) {
+            guard let store = decoder.userInfo[MeshBlobStore.key] as? MeshBlobStore, let data = store.blobs[name],
+                  let g = MeshBlobStore.deserialize(data) else {
+                throw DecodingError.dataCorruptedError(forKey: .blob, in: c, debugDescription: "missing mesh file \(name)")
+            }
+            positions = g.positions; normals = g.normals; uvs = g.uvs; indices = g.indices
+            if !g.slots.isEmpty { slots = g.slots }
+        } else if let p = try c.decodeIfPresent(Packed.self, forKey: .packed) {
             func v3(_ d: Data) -> [Vec3] { let f = TriMesh.unpack(d); return stride(from: 0, to: f.count - 2, by: 3).map { Vec3(f[$0], f[$0 + 1], f[$0 + 2]) } }
             positions = v3(p.positions)
             normals = v3(p.normals)
@@ -51,13 +59,17 @@ public struct TriMesh: Sendable, Equatable, Codable {
             indices = try c.decode([UInt32].self, forKey: .indices)
             uvs = try c.decodeIfPresent([Vec2].self, forKey: .uvs) ?? []
         }
-        slots = try c.decodeIfPresent([UInt8].self, forKey: .slots) ?? []
+        if let sl = try c.decodeIfPresent([UInt8].self, forKey: .slots) { slots = sl }
         parts = try c.decodeIfPresent([MeshPart].self, forKey: .parts) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        if positions.count >= TriMesh.packThreshold {
+        if positions.count >= TriMesh.packThreshold, let store = encoder.userInfo[MeshBlobStore.key] as? MeshBlobStore {
+            try c.encode(store.put(self), forKey: .blob)
+            if !parts.isEmpty { try c.encode(parts, forKey: .parts) }
+            return
+        } else if positions.count >= TriMesh.packThreshold {
             var idx = indices
             let p = Packed(positions: TriMesh.pack(positions.flatMap { [$0.x, $0.y, $0.z] }), normals: TriMesh.pack(normals.flatMap { [$0.x, $0.y, $0.z] }),
                            uvs: uvs.isEmpty ? nil : TriMesh.pack(uvs.flatMap { [$0.x, $0.y] }), indices: Data(bytes: &idx, count: idx.count * 4))

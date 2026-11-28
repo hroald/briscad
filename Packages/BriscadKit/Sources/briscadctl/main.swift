@@ -875,15 +875,11 @@ func houseModel() -> Model {
     place("Peisovn", .fireplace(FireplaceSpec(insulatedFrom: loftCeiling(stove.y) - 600 - L2, flueTop: roofTopAtStove + 1000 - L2)),
           anchor: .zero, at: stove, facing: west, z: L2, tagged: false)   // door square to the room, facing the table
     // No sofa upstairs (owner): a 3 m dining table for ten in the middle of the void, between
-    // the island and the stove, four chairs a side and one at the west end (the east end is
-    // left free, a metre from the stove). Three pendants on long cords, 750 above the table.
+    // the island and the stove (the east end left free, a metre from the stove). Three pendants on long cords, 750 above the table.
     let dine = Vec2(3200, 2600)
     furnishAt("Spisebord", .diningTable, centre: dine, facing: south, z: L2, width: 3000, depth: 1000)
-    for (i, x) in [-1050.0, -350, 350, 1050].enumerated() {
-        furnish("Spisestol sør \(i + 1)", .diningChair, back: Vec2(dine.x + x, dine.y - 500 + 80 - 520), facing: north, z: L2, materials: [1: "textile-grey"])
-        furnish("Spisestol nord \(i + 1)", .diningChair, back: Vec2(dine.x + x, dine.y + 500 - 80 + 520), facing: south, z: L2, materials: [1: "textile-grey"])
-    }
-    furnish("Spisestol vest", .diningChair, back: Vec2(dine.x - 1500 + 80 - 520, dine.y), facing: east, z: L2, materials: [1: "textile-grey"])
+    // The chairs are Plan Chairs (Fredericia), imported by the build script from the model
+    // library download: four a side and one at the west end.
     for (i, x) in [-1000.0, 0, 1000].enumerated() {
         let ceiling = loftCeiling(dine.y)
         light("Pendel spisebord \(i + 1)", LightSpec(kind: .pendant, diameter: 400, drop: ceiling - (L2 + 1500), lumens: 1200),
@@ -1185,7 +1181,7 @@ case "report":
     try PDFExporter.write(pages, to: URL(fileURLWithPath: out))
     print("wrote \(out) (\(pages.count) sider)")
 case "import-model":
-    // briscadctl import-model <in.briscad> <out.briscad> <model.(zip|blend|fbx|obj|glb|gltf)> --name <name> --at x,y,z [--facing deg] [--no-tag]
+    // briscadctl import-model <in.briscad> <out.briscad> <model.(zip|blend|fbx|obj|glb|gltf)> --name <name> --at x,y,z [--facing deg] [--scale f] [--no-tag]
     // Converts with Blender when needed, then places the model standing at `at`, its front
     // turned to `facing` degrees (0: as modelled), on the furnishing tag unless --no-tag.
     let rest = Array(args.dropFirst(2))
@@ -1199,7 +1195,18 @@ case "import-model":
     let facing = (opt("--facing").flatMap(Double.init) ?? 0) * .pi / 180
     let work = FileManager.default.temporaryDirectory.appendingPathComponent("briscad-import-\(UUID().uuidString)")
     let glb = try BlenderConverter.glb(for: src, workDir: work)
-    let r = try GLTFImporter.read(glb)
+    var r = try GLTFImporter.read(glb)
+    // Size: an explicit --scale, else a model over 10 m (a file in centimetres or millimetres
+    // read as metres) is brought down by powers of ten.
+    var scale = opt("--scale").flatMap(Double.init) ?? 1
+    if opt("--scale") == nil {
+        while max(r.size.x, r.size.y, r.size.z) * scale > 10_000 { scale /= 10 }
+        if scale != 1 { print("Merk: modellen var \(Int(max(r.size.x, r.size.y, r.size.z))) mm stor; skalert × \(scale) (overstyr med --scale)") }
+    }
+    if scale != 1 {
+        r.mesh = r.mesh.transformed(by: .scale(Vec3(scale, scale, scale)))
+        r.size = r.size * scale
+    }
     var b = TransactionBuilder.standalone(try ModelFile.read(FileWrapper(url: path)))
     var tagID: UUID? = nil
     if !rest.contains("--no-tag") {
@@ -1211,7 +1218,7 @@ case "import-model":
     // Replace an earlier import of the same name (re-running a build script).
     for e in b.model.allEntities where e.name == name && e.content.isMesh { b.remove(e.id) }
     ModelImporter.insert(r, name: name, at: Vec3(at.count > 0 ? at[0] : 0, at.count > 1 ? at[1] : 0, at.count > 2 ? at[2] : 0),
-                         facing: facing, tag: tagID, into: &b)
+                         facing: facing, tag: tagID, materialKey: src.deletingPathExtension().lastPathComponent, into: &b)
     let out = URL(fileURLWithPath: rest[0])
     try ModelFile.write(b.model).write(to: out, options: .atomic, originalContentsURL: nil)
     print("«\(name)»: \(r.mesh.triangleCount) trekanter, \(r.materials.count) materialer, \(Int(r.size.x)) × \(Int(r.size.y)) × \(Int(r.size.z)) mm → \(out.path)")

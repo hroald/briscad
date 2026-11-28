@@ -19,14 +19,16 @@ public enum BlenderConverter {
         ProcessInfo.processInfo.environment["BLENDER"] ?? "/Applications/Blender.app/Contents/MacOS/Blender"
     }
 
-    /// The model file to use inside an extracted archive: glTF first, then Blender, FBX, OBJ.
+    /// The model file to use inside an extracted archive: glTF first, then FBX, OBJ and last a
+    /// Blender file (library .blend files can carry stray object scales; FBX and OBJ hold
+    /// the model's real size).
     static func pick(in dir: URL) -> URL? {
         let fm = FileManager.default
         var all: [URL] = []
         if let en = fm.enumerator(at: dir, includingPropertiesForKeys: nil) {
             for case let u as URL in en where !u.path.contains("__MACOSX") { all.append(u) }
         }
-        for ext in ["glb", "gltf", "blend", "fbx", "obj"] {
+        for ext in ["glb", "gltf", "fbx", "obj", "blend"] {
             if let u = all.filter({ $0.pathExtension.lowercased() == ext }).sorted(by: { $0.path.count < $1.path.count }).first { return u }
         }
         return nil
@@ -51,7 +53,8 @@ public enum BlenderConverter {
         try pythonScript.write(to: script, atomically: true, encoding: .utf8)
         let dst = workDir.appendingPathComponent(src.deletingPathExtension().lastPathComponent + ".glb")
         try? fm.removeItem(at: dst)
-        try run(blenderPath, ["--background", "--factory-startup", "--python", script.path, "--", src.path, dst.path])
+        // Downloaded files are untrusted: never run Python embedded in a .blend.
+        try run(blenderPath, ["--background", "--factory-startup", "--disable-autoexec", "--python", script.path, "--", src.path, dst.path])
         guard fm.fileExists(atPath: dst.path) else { throw ConvertError.failed("ingen .glb skrevet") }
         return dst
     }
@@ -89,6 +92,15 @@ public enum BlenderConverter {
             bpy.ops.wm.obj_import(filepath=src)
         else:
             raise SystemExit("unsupported: " + ext)
+    # A scene modelled in other units (scale_length 0.01: centimetres) is scaled to metres; the
+    # glTF exporter ignores the unit scale.
+    sl = bpy.context.scene.unit_settings.scale_length
+    if abs(sl - 1.0) > 1e-6:
+        for ob in bpy.context.scene.objects:
+            if ob.parent is None:
+                ob.scale = [v * sl for v in ob.scale]
+                ob.location = [v * sl for v in ob.location]
+        print("unit scale", sl)
     # Keep only renderable geometry: no cameras, lights or helper empties in the export.
     for ob in list(bpy.data.objects):
         if ob.type not in {"MESH", "EMPTY"}:
