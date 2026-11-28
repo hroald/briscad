@@ -344,7 +344,6 @@ func houseModel() -> Model {
         width: 1000, riserCount: 15, going: 283.5, firstFlightSteps: 1, handrailLeft: true, handrailRight: true,
         winderCount: 12, walkingLineOffset: 450, flightGap: 850, balusters: true, wallRight: true,
         secondFlightWidth: 1150)))))   // TEK17: going 283.5 gives 2R + G = 639.5; the arriving flight reaches the wall (X 6800)
-    b.insert(Entity(name: "Trapp 2.–3. etg", content: .parametric(.stair(stair23))))
     // Oak shelving on the storage wall facing the living room: uprights 1.9 m high, five
     // shelves running past the end uprights. Fronts face west.
     // Storage under the loft stair and one continuous oak slat wall along the stair's side.
@@ -367,6 +366,17 @@ func houseModel() -> Model {
     let slatX = bodX - 50 - 32
     let firstTread = treads23.first.map { BBox(points: $0.polygon.outer.map { Vec3($0.x, $0.y, 0) }) }
     let slatPath = [Vec2((firstTread?.min.x ?? slatX - 300) + 20, inL + w23 + 40), Vec2(slatX, inL + w23 + 40), Vec2(slatX, 4005 + o)]
+    // The slat wall guards the stair's open (left) side: the stair's inner handrail runs on
+    // round the corner along it, fixed to the slats, with no posts or balusters of its own.
+    var stair23Guarded = stair23
+    stair23Guarded.guards = []
+    for i in 0..<(slatPath.count - 1) {
+        let p = slatPath[i], q = slatPath[i + 1]
+        let d: Vec2 = (q - p).normalized * 40, n: Vec2 = d.perpendicular
+        let ring: [Vec2] = [p - d - n, q + d - n, q + d + n, p - d + n]
+        stair23Guarded.guards.append(ring.map { $0 - stair23.origin })
+    }
+    b.insert(Entity(name: "Trapp 2.–3. etg", content: .parametric(.stair(stair23Guarded))))
     var rake: [Vec2] = []
     do {
         // Which tread each point along the path is beside, then a line through the middle
