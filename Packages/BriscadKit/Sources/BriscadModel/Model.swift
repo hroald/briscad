@@ -454,7 +454,10 @@ public struct Model: Sendable, Equatable, Codable {
     /// Nearest hit among the entities `include` accepts.
     public func pick(_ ray: Ray, where include: (Entity) -> Bool) -> Hit? {
         var best: Hit? = nil
-        for e in drawableEntities where include(e) && isVisible(e.id) {
+        // Filter first: building each entity's mesh (and its bounds) is the expensive part.
+        var candidates = allEntities.filter { include($0) && isVisible($0.id) }
+        if include(root), !root.geometry.isEmpty { candidates.insert(root, at: 0) }
+        for e in candidates {
             guard let mesh = e.localMesh() else { continue }
             let world = worldTransform(of: e.id)
             guard mesh.bounds.transformed(by: world).intersect(ray) != nil else { continue }

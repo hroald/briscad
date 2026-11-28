@@ -185,7 +185,10 @@ public enum FactsBuilder {
                 let c = tread.polygon.outer.reduce(Vec2.zero, +) / Double(max(1, tread.polygon.outer.count))
                 let p = world.apply(toPoint: Vec3(c.x, c.y, tread.top + 5))
                 let ray = Ray(origin: p, direction: Vec3(0, 0, 1))
-                if let hit = model.pick(ray, where: { $0.id != e.id && $0.content.dimension == nil && $0.content.sketch == nil }) {
+                // Building parts only: furniture, imported models and wiring are not overhead
+                // obstructions (and imported meshes are heavy to test).
+                if let hit = model.pick(ray, where: { $0.id != e.id && $0.content.dimension == nil && $0.content.sketch == nil
+                    && $0.content.furniture == nil && !$0.content.isMesh && $0.content.cable == nil && $0.content.electricalDevice == nil }) {
                     headroom = min(headroom, hit.t + 5)
                 }
             }

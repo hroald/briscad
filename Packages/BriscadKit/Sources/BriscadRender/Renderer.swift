@@ -288,7 +288,10 @@ public final class Renderer: NSObject, MTKViewDelegate {
             var mesh = entity.content.mesh() ?? TriMesh()
             var faces: [SketchMesh.FaceID] = []
             // Cables are thin tubes: no edge lines, so their colour reads at any distance.
-            var segments: [(Vec3, Vec3)] = entity.content.cable != nil ? [] : mesh.featureEdges.map { (mesh.positions[Int($0.0)], mesh.positions[Int($0.1)]) }
+            // Imported models (furniture with photographed materials) are drawn without CAD
+            // edge lines too; their dense meshes would make edges costly and noisy.
+            let noEdges = entity.content.cable != nil || entity.content.isMesh && mesh.triangleCount > 2000
+            var segments: [(Vec3, Vec3)] = noEdges ? [] : mesh.featureEdges.map { (mesh.positions[Int($0.0)], mesh.positions[Int($0.1)]) }
             var edgeIDs: [SketchMesh.EdgeID] = Array(repeating: SketchMesh.EdgeID(0), count: segments.count)
             faces = Array(repeating: SketchMesh.FaceID(0), count: mesh.triangleCount)
             if !entity.geometry.isEmpty {
