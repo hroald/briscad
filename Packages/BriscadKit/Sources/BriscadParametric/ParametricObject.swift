@@ -17,6 +17,9 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
     case text(TextLabelSpec)
     case shelving(ShelvingSpec)
     case sanitary(SanitarySpec)
+    case equipment(EquipmentSpec)
+    case duct(DuctSpec)
+    case airTerminal(AirTerminalSpec)
 
     public var title: String {
         switch self {
@@ -33,6 +36,9 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .text: "Tekst"
         case .shelving: "Hylle"
         case .sanitary(let s): s.kind.title
+        case .equipment(let s): s.kind.title
+        case .duct(let s): "Kanal \(s.system.title.lowercased()) Ø\(Int(s.diameter))"
+        case .airTerminal(let s): s.title
         }
     }
 
@@ -56,6 +62,9 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .text: TriMesh()
         case .shelving(let spec): ShelvingGenerator.mesh(spec)
         case .sanitary(let spec): SanitaryGenerator.mesh(spec)
+        case .equipment(let spec): EquipmentGenerator.mesh(spec)
+        case .duct(let spec): DuctGenerator.mesh(spec)
+        case .airTerminal(let spec): AirTerminalGenerator.mesh(spec)
         }
     }
 
@@ -75,6 +84,9 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .text: SIMD4(0.1, 0.1, 0.1, 1)
         case .shelving: SIMD4(0.42, 0.30, 0.21, 1)
         case .sanitary: SIMD4(0.96, 0.96, 0.95, 1)
+        case .equipment: SIMD4(0.92, 0.92, 0.92, 1)
+        case .duct: SIMD4(0.72, 0.73, 0.74, 1)
+        case .airTerminal: SIMD4(0.96, 0.96, 0.96, 1)
         }
     }
 
@@ -95,6 +107,9 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .text(let spec): [spec.position]
         case .shelving(let spec): ShelvingGenerator.snapPoints(spec)
         case .sanitary(let spec): SanitaryGenerator.snapPoints(spec)
+        case .equipment(let spec): EquipmentGenerator.snapPoints(spec)
+        case .duct(let spec): DuctGenerator.snapPoints(spec)
+        case .airTerminal: [.zero]
         }
     }
 }

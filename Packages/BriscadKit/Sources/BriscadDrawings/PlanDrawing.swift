@@ -212,6 +212,52 @@ public enum PlanDrawing {
                 guard z >= level.elevation - 50, z < level.elevation + 2500 else { continue }
                 ring = [Vec2(0, 0), Vec2(size.x, 0), Vec2(size.x, size.y), Vec2(0, size.y)].map { t.apply(toPoint: Vec3($0.x, $0.y, 0)).xy }
             }
+            if let d = e.content.duct {
+                // Duct runs at this level (between the floor and the next): outlines for
+                // horizontal runs, a circle for a riser; dashed when insulated.
+                let w = model.worldTransform(of: e.id)
+                let pts = d.path.map { w.apply(toPoint: $0) }
+                let r = d.diameter / 2
+                for i in 1..<max(1, pts.count) {
+                    let a = pts[i - 1], b = pts[i]
+                    guard min(a.z, b.z) >= level.elevation - 50, max(a.z, b.z) < level.elevation + 2900 else { continue }
+                    let h = Vec2(b.x - a.x, b.y - a.y)
+                    if h.length < 1 {
+                        let ring = (0..<16).map { k -> Vec2 in let t = 2 * Double.pi * Double(k) / 16; return P(Vec2(a.x + r * cos(t), a.y + r * sin(t))) }
+                        items.append(.polyline(ring, width: 0.13, closed: true, dashed: false))
+                    } else {
+                        let n = h.normalized.perpendicular * r
+                        for s in [-1.0, 1.0] { items.append(.line(P(a.xy + n * s), P(b.xy + n * s), width: 0.13, dashed: d.system.isInsulated)) }
+                    }
+                }
+                continue
+            }
+            if let tm = e.content.airTerminal {
+                let p = model.worldTransform(of: e.id).apply(toPoint: .zero)
+                guard p.z >= level.elevation - 50, p.z < level.elevation + 2900 else { continue }
+                let R = tm.diameter / 2 + 50
+                let ring = (0..<16).map { k -> Vec2 in let t = 2 * Double.pi * Double(k) / 16; return P(Vec2(p.x + R * cos(t), p.y + R * sin(t))) }
+                items.append(.polyline(ring, width: 0.18, closed: true, dashed: false))
+                items.append(.text(tm.airflow > 0 ? "\(tm.role == .supply ? "T" : "A") \(Int(tm.airflow))" : (tm.role == .supply ? "Uteluft" : "Avkast"), at: P(Vec2(p.x, p.y - R - 250)), size: 1.8, angle: 0, align: .center))
+                continue
+            }
+            if let q = e.content.equipment {
+                let t = model.worldTransform(of: e.id)
+                let z = t.apply(toPoint: .zero).z
+                guard z >= level.elevation - 50, z < level.elevation + 2500, q.kind != .roofHood else { continue }
+                let ring: [Vec2]
+                if q.kind.isRound {
+                    let c = Vec2(q.width / 2, q.width / 2)
+                    ring = (0..<16).map { k in let a = 2 * Double.pi * Double(k) / 16; return c + Vec2(cos(a), sin(a)) * (q.width / 2) }
+                } else {
+                    ring = [Vec2(0, 0), Vec2(q.width, 0), Vec2(q.width, q.depth), Vec2(0, q.depth)]
+                }
+                let w = ring.map { t.apply(toPoint: Vec3($0.x, $0.y, 0)).xy }
+                items.append(.polyline(w.map(P), width: 0.18, closed: true, dashed: q.baseZ > 900))
+                let c = w.reduce(Vec2.zero, +) / Double(w.count)
+                items.append(.text(q.label, at: P(c), size: 1.6, angle: 0, align: .center))
+                continue
+            }
             if let s = e.content.sanitary {
                 let z = t.apply(toPoint: .zero).z
                 guard z >= level.elevation - 50, z < level.elevation + 2500 else { continue }

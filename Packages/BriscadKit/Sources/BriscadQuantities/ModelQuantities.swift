@@ -39,6 +39,23 @@ public enum ModelQuantities {
                 b.items.append(Item(name: "Rennekroker", unit: "stk", quantity: (q.gutter / 600).rounded(.up), source: e.name))
                 b.items.append(Item(name: "Nedløpsbend / svanehals", unit: "sett", quantity: Double(q.downpipes), source: e.name))
                 bom.append(b)
+            } else if let s = e.content.equipment {
+                var b = BillOfMaterials()
+                var name = s.kind.title
+                if let f = s.airflow { name += " \(Int(f)) m³/h" }
+                if let v = s.volume { name += " \(Int(v)) L" }
+                b.items.append(Item(name: name, unit: "stk", quantity: 1, source: e.name))
+                bom.append(b)
+            } else if let d = e.content.duct {
+                var b = BillOfMaterials()
+                b.items.append(Item(name: "Spirokanal Ø\(Int(d.diameter))\(d.system.isInsulated ? " isolert" : "")", unit: "m", quantity: (d.length / 100).rounded(.up) / 10,
+                                    notes: d.system.title, source: e.name))
+                if d.bends > 0 { b.items.append(Item(name: "Bend 90° Ø\(Int(d.diameter))", unit: "stk", quantity: Double(d.bends), source: e.name)) }
+                bom.append(b)
+            } else if let t = e.content.airTerminal {
+                var b = BillOfMaterials()
+                b.items.append(Item(name: "\(t.title) Ø\(Int(t.diameter))", unit: "stk", quantity: 1, notes: "\(Int(t.airflow)) m³/h", source: e.name))
+                bom.append(b)
             } else if let s = e.content.sanitary {
                 var b = BillOfMaterials()
                 let name: String

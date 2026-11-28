@@ -1,0 +1,279 @@
+import BriscadCore
+import BriscadGeometry
+import Foundation
+
+// MARK: - Equipment
+
+/// Technical equipment: the ventilation unit, water heater, pressure tank, pipe-in-pipe
+/// manifold, electrical panel, water inlet and roof hoods. Local frame like a cabinet: x
+/// along the wall (0 … width), the front at y = 0, the back at y = depth, z from the floor;
+/// the body starts at `baseZ` (on legs or a bracket below that).
+public struct EquipmentSpec: Codable, Sendable, Equatable, Hashable {
+    public enum Kind: String, Codable, Sendable, CaseIterable, Identifiable {
+        case ventilationUnit, waterHeater, pressureTank, manifold, electricalPanel, waterInlet, roofHood
+        public var id: String { rawValue }
+        public var title: String {
+            switch self {
+            case .ventilationUnit: "Ventilasjonsaggregat"
+            case .waterHeater: "Varmtvannsbereder"
+            case .pressureTank: "Trykktank"
+            case .manifold: "Fordelerskap rør-i-rør"
+            case .electricalPanel: "Sikringsskap"
+            case .waterInlet: "Vanninntak"
+            case .roofHood: "Takhatt"
+            }
+        }
+        /// Round bodies (tanks, hoods, inlet pipe) use `width` as the diameter.
+        public var isRound: Bool { self == .waterHeater || self == .pressureTank || self == .roofHood || self == .waterInlet }
+    }
+
+    public var kind: Kind
+    public var width: Double
+    public var depth: Double
+    public var height: Double
+    public var baseZ: Double
+    /// Ventilation unit: nominal airflow (m³/h), temperature efficiency of the heat
+    /// recovery (0–1) and specific fan power (kW/(m³/s)).
+    public var airflow: Double?
+    public var heatRecovery: Double?
+    public var sfp: Double?
+    /// Tanks: volume (litres).
+    public var volume: Double?
+
+    public init(kind: Kind, width: Double, depth: Double, height: Double, baseZ: Double = 0,
+                airflow: Double? = nil, heatRecovery: Double? = nil, sfp: Double? = nil, volume: Double? = nil) {
+        self.kind = kind
+        self.width = width
+        self.depth = depth
+        self.height = height
+        self.baseZ = baseZ
+        self.airflow = airflow
+        self.heatRecovery = heatRecovery
+        self.sfp = sfp
+        self.volume = volume
+    }
+
+    /// Ventilation unit: duct connections on top, west to east: outdoor air, exhaust air,
+    /// supply, extract (local coordinates).
+    public var ports: [Vec3] {
+        guard kind == .ventilationUnit else { return [] }
+        return [0.125, 0.375, 0.625, 0.875].map { Vec3(width * $0, depth / 2, baseZ + height) }
+    }
+
+    public var label: String {
+        switch kind {
+        case .ventilationUnit: "Aggregat"
+        case .waterHeater: volume.map { "VVB \(Int($0)) L" } ?? "VVB"
+        case .pressureTank: "Trykktank"
+        case .manifold: "Fordelerskap"
+        case .electricalPanel: "Sikringsskap"
+        case .waterInlet: "Vanninntak"
+        case .roofHood: "Takhatt"
+        }
+    }
+}
+
+public enum EquipmentGenerator {
+    /// Slot 0 body, slot 1 steel (connections, legs, pipes), slot 2 front details.
+    public static func mesh(_ s: EquipmentSpec) -> TriMesh {
+        var body = TriMesh(), steel = TriMesh(), detail = TriMesh()
+        let z0 = s.baseZ, z1 = s.baseZ + s.height
+        switch s.kind {
+        case .ventilationUnit:
+            body.append(TriMesh.box(origin: Vec3(0, 0, z0), size: Vec3(s.width, s.depth, s.height)))
+            detail.append(TriMesh.box(origin: Vec3(40, -4, z0 + 40), size: Vec3(s.width - 80, 4, s.height - 80)))   // front panel
+            for p in s.ports { steel.append(Mech.cylinder(centre: Vec2(p.x, p.y), radius: 82, z0: z1, z1: z1 + 60)) }
+            if z0 > 50 {   // stand
+                for (x, y) in [(20.0, 20.0), (s.width - 60, 20), (20, s.depth - 60), (s.width - 60, s.depth - 60)] {
+                    steel.append(TriMesh.box(origin: Vec3(x, y, 0), size: Vec3(40, 40, z0)))
+                }
+            }
+        case .waterHeater, .pressureTank:
+            let c = Vec2(s.width / 2, s.width / 2)
+            body.append(Mech.cylinder(centre: c, radius: s.width / 2, z0: z0, z1: z1))
+            steel.append(Mech.cylinder(centre: c + Vec2(-s.width * 0.2, 0), radius: 14, z0: z1, z1: z1 + 120))
+            steel.append(Mech.cylinder(centre: c + Vec2(s.width * 0.2, 0), radius: 14, z0: z1, z1: z1 + 120))
+        case .manifold, .electricalPanel:
+            body.append(TriMesh.box(origin: Vec3(0, 0, z0), size: Vec3(s.width, s.depth, s.height)))
+            detail.append(TriMesh.box(origin: Vec3(20, -3, z0 + 20), size: Vec3(s.width - 40, 3, s.height - 40)))   // door
+            steel.append(TriMesh.box(origin: Vec3(s.width - 60, -12, z0 + s.height / 2 - 40), size: Vec3(16, 12, 80)))
+        case .waterInlet:
+            let c = Vec2(s.width / 2, s.width / 2)
+            steel.append(Mech.cylinder(centre: c, radius: s.width / 2, z0: z0, z1: z1))
+            body.append(TriMesh.box(origin: Vec3(c.x - 45, c.y - 45, z1 - 220), size: Vec3(90, 90, 110)))   // main valve and meter
+        case .roofHood:
+            let c = Vec2(s.width / 2, s.width / 2)
+            body.append(Mech.cylinder(centre: c, radius: s.width / 2, z0: z0, z1: z1 - 60))
+            body.append(Mech.cylinder(centre: c, radius: s.width / 2 + 80, z0: z1 - 60, z1: z1))
+        }
+        var m = TriMesh()
+        m.append(body, slot: 0)
+        m.append(steel, slot: 1)
+        m.append(detail, slot: 2)
+        return m
+    }
+
+    public static func snapPoints(_ s: EquipmentSpec) -> [Vec3] {
+        s.ports + [Vec3(0, 0, s.baseZ), Vec3(s.width, 0, s.baseZ)]
+    }
+}
+
+// MARK: - Ducts
+
+/// A round ventilation duct along a polyline (world-like local coordinates, usually the
+/// identity transform). Bends sit at the interior points.
+public struct DuctSpec: Codable, Sendable, Equatable, Hashable {
+    public enum System: String, Codable, Sendable, CaseIterable, Identifiable {
+        case supply, extract, outdoor, exhaust, kitchenHood
+        public var id: String { rawValue }
+        public var title: String {
+            switch self {
+            case .supply: "Tilluft"
+            case .extract: "Avtrekk"
+            case .outdoor: "Uteluft"
+            case .exhaust: "Avkast"
+            case .kitchenHood: "Kjøkkenavtrekk"
+            }
+        }
+        /// Outdoor and exhaust air run cold: insulated (and drawn black).
+        public var isInsulated: Bool { self == .outdoor || self == .exhaust || self == .kitchenHood }
+    }
+
+    public var path: [Vec3]
+    public var diameter: Double
+    public var system: System
+    /// Air through this run (m³/h), for the velocity check.
+    public var airflow: Double?
+
+    public init(path: [Vec3], diameter: Double, system: System, airflow: Double? = nil) {
+        self.path = path
+        self.diameter = diameter
+        self.system = system
+        self.airflow = airflow
+    }
+
+    public var length: Double {
+        guard path.count > 1 else { return 0 }
+        return (1..<path.count).reduce(0) { $0 + path[$1].distance(to: path[$1 - 1]) }
+    }
+    public var bends: Int { max(0, path.count - 2) }
+    /// Air velocity (m/s) at `airflow`.
+    public var velocity: Double? {
+        airflow.map { $0 / 3600 / (Double.pi * pow(diameter / 2000, 2)) }
+    }
+
+    /// Standard sizes: the smallest that keeps the air speed at or below `maxVelocity`.
+    public static func size(for airflow: Double, maxVelocity: Double = 3) -> Double {
+        for d in [100.0, 125, 160, 200, 250, 315] where airflow / 3600 / (Double.pi * pow(d / 2000, 2)) <= maxVelocity { return d }
+        return 400
+    }
+}
+
+public enum DuctGenerator {
+    public static func mesh(_ s: DuctSpec) -> TriMesh {
+        var m = TriMesh()
+        let r = s.diameter / 2
+        guard s.path.count >= 2 else { return m }
+        for i in 1..<s.path.count {
+            var a = s.path[i - 1], b = s.path[i]
+            let d = (b - a).normalized
+            guard (b - a).length > 1 else { continue }
+            // Run into the bends by the radius so the corners close.
+            if i > 1 { a = a - d * r }
+            if i < s.path.count - 1 { b = b + d * r }
+            m.append(Mech.tube(from: a, to: b, radius: r))
+        }
+        m.setSlot(0)
+        return m
+    }
+
+    public static func snapPoints(_ s: DuctSpec) -> [Vec3] { s.path }
+}
+
+// MARK: - Air terminals
+
+/// A supply or extract valve. Local frame: the face's centre at the origin; a ceiling valve
+/// faces down (−z), a wall valve faces −y.
+public struct AirTerminalSpec: Codable, Sendable, Equatable, Hashable {
+    public enum Role: String, Codable, Sendable, CaseIterable { case supply, extract }
+    public enum Mount: String, Codable, Sendable, CaseIterable { case ceiling, wall }
+
+    public var role: Role
+    public var airflow: Double
+    public var diameter: Double
+    public var mount: Mount
+
+    public init(role: Role, airflow: Double, diameter: Double = 125, mount: Mount = .ceiling) {
+        self.role = role
+        self.airflow = airflow
+        self.diameter = diameter
+        self.mount = mount
+    }
+
+    public var title: String { role == .supply ? "Tilluftsventil" : "Avtrekksventil" }
+}
+
+public enum AirTerminalGenerator {
+    public static func mesh(_ s: AirTerminalSpec) -> TriMesh {
+        var m = TriMesh(), rim = TriMesh()
+        let R = s.diameter / 2 + 50
+        // A plate with a raised centre cone (supply) or a flat disc (extract).
+        m.append(Mech.cylinder(centre: .zero, radius: R, z0: -12, z1: 0))
+        rim.append(Mech.cylinder(centre: .zero, radius: s.role == .supply ? R * 0.55 : R * 0.7, z0: s.role == .supply ? -45 : -22, z1: -12))
+        m.append(rim)
+        if s.mount == .wall {
+            // Turn the face from −z to −y.
+            m = m.transformed(by: .rotation(angle: -.pi / 2, axis: .unitX))
+        }
+        m.setSlot(0)
+        return m
+    }
+}
+
+// MARK: - Geometry helpers
+
+enum Mech {
+    /// A vertical cylinder (16-gon).
+    static func cylinder(centre c: Vec2, radius r: Double, z0: Double, z1: Double, sides: Int = 16) -> TriMesh {
+        let ring = (0..<sides).map { k -> Vec2 in
+            let a = 2 * Double.pi * Double(k) / Double(sides)
+            return Vec2(c.x + r * cos(a), c.y + r * sin(a))
+        }
+        return TriMesh.extrude(Polygon2(outer: ring).normalized(), on: Plane(origin: Vec3(0, 0, z0), normal: .unitZ), height: z1 - z0)
+    }
+
+    /// A closed tube (12-gon) along a segment.
+    static func tube(from a: Vec3, to b: Vec3, radius r: Double, sides: Int = 12) -> TriMesh {
+        let d = (b - a).normalized
+        let helper = abs(d.z) < 0.9 ? Vec3.unitZ : Vec3.unitX
+        let u = d.cross(helper).normalized, v = d.cross(u).normalized
+        let ring = (0..<sides).map { k -> Vec3 in
+            let t = 2 * Double.pi * Double(k) / Double(sides)
+            return u * (r * cos(t)) + v * (r * sin(t))
+        }
+        var m = TriMesh()
+        for k in 0..<sides {
+            let p0 = a + ring[k], p1 = a + ring[(k + 1) % sides], q0 = b + ring[k], q1 = b + ring[(k + 1) % sides]
+            let mid = (ring[k] + ring[(k + 1) % sides]).normalized
+            let base = UInt32(m.positions.count)
+            // Outward-facing quad: p0, q0, q1, p1 (wound so the normal points along `mid`).
+            var quad = [p0, q0, q1, p1]
+            let n = (quad[1] - quad[0]).cross(quad[2] - quad[0])
+            if n.dot(mid) < 0 { quad.reverse() }
+            m.positions += quad
+            m.normals += Array(repeating: mid, count: 4)
+            m.indices += [base, base + 1, base + 2, base, base + 2, base + 3]
+        }
+        for (centre, normal) in [(a, -d), (b, d)] {
+            let base = UInt32(m.positions.count)
+            m.positions.append(centre); m.normals.append(normal)
+            for k in 0..<sides { m.positions.append(centre + ring[k]); m.normals.append(normal) }
+            for k in 0..<sides {
+                let i1 = base + 1 + UInt32(k), i2 = base + 1 + UInt32((k + 1) % sides)
+                let n = (m.positions[Int(i1)] - centre).cross(m.positions[Int(i2)] - centre)
+                if n.dot(normal) >= 0 { m.indices += [base, i1, i2] } else { m.indices += [base, i2, i1] }
+            }
+        }
+        return m
+    }
+}

@@ -9,7 +9,9 @@ struct CompliancePane: View {
     let env: ToolEnvironment
     let results: [RuleResult]
 
-    private var fails: [RuleResult] { results.filter { $0.status == .fail } }
+    /// Breaches of requirements, and failed recommendations (warnings, not errors).
+    private var fails: [RuleResult] { results.filter { $0.status == .fail && $0.rule.severity != .anbefaling } }
+    private var warnings: [RuleResult] { results.filter { $0.status == .fail && $0.rule.severity == .anbefaling } }
     private var passes: [RuleResult] { results.filter { $0.status == .pass } }
     private var infos: [RuleResult] { results.filter { $0.status == .info || $0.status == .error } }
 
@@ -31,6 +33,16 @@ struct CompliancePane: View {
                 }
                 Text("Tallene i regelsettet er foreløpige og må kontrolleres mot gjeldende TEK17 og veiledning fra DiBK før bruk i søknad.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            if !warnings.isEmpty {
+                Section("Anbefalinger ikke fulgt (\(warnings.count))") {
+                    ForEach(warnings) { r in
+                        ResultRow(result: r)
+                            .contentShape(Rectangle())
+                            .background(env.focusedResultID == r.id ? Color.accentColor.opacity(0.15) : .clear)
+                            .onTapGesture { focus(r) }
+                    }
+                }
             }
             if results.isEmpty {
                 Section { Text("Tegn vegger og sett romtype under Rom for å få kontroll.").foregroundStyle(.secondary) }
@@ -99,7 +111,7 @@ private struct ResultRow: View {
     private var icon: String {
         switch result.status {
         case .pass: "checkmark.circle.fill"
-        case .fail: "xmark.octagon.fill"
+        case .fail: result.rule.severity == .anbefaling ? "exclamationmark.triangle.fill" : "xmark.octagon.fill"
         case .info: "info.circle"
         case .error: "exclamationmark.triangle"
         }
@@ -108,7 +120,7 @@ private struct ResultRow: View {
     private var color: Color {
         switch result.status {
         case .pass: .green
-        case .fail: .red
+        case .fail: result.rule.severity == .anbefaling ? .yellow : .red
         case .info: .blue
         case .error: .orange
         }

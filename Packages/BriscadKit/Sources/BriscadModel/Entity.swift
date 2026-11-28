@@ -74,6 +74,15 @@ public enum EntityContent: Sendable, Equatable, Codable {
         if case .parametric(.wallFinish(let w)) = self { w } else { nil }
     }
 
+    public var equipment: EquipmentSpec? {
+        if case .parametric(.equipment(let s)) = self { s } else { nil }
+    }
+    public var duct: DuctSpec? {
+        if case .parametric(.duct(let s)) = self { s } else { nil }
+    }
+    public var airTerminal: AirTerminalSpec? {
+        if case .parametric(.airTerminal(let s)) = self { s } else { nil }
+    }
     public var sanitary: SanitarySpec? {
         if case .parametric(.sanitary(let s)) = self { s } else { nil }
     }
@@ -227,6 +236,9 @@ extension EntityContent {
             case .text: []
             case .shelving: ["Tre"]
             case .sanitary: ["Porselen", "Armatur", "Glass", "Møbel"]
+            case .equipment: ["Kappe", "Stål og tilkoblinger", "Front"]
+            case .duct: ["Kanal"]
+            case .airTerminal: ["Ventil"]
             }
         case .box: ["Overflate"]
         case .group: []
@@ -275,6 +287,9 @@ extension EntityContent {
             case .text: return "paint-anthracite"
             case .shelving: return "oak"
             case .sanitary: return slot == 3 ? "front-oak" : (slot == 2 ? "glass" : (slot == 1 ? "steel" : "paint-white"))
+            case .equipment(let e): return slot == 1 ? "steel" : (e.kind == .roofHood ? "paint-black" : (e.kind == .electricalPanel || slot == 2 ? "laminate-grey" : "paint-white"))
+            case .duct(let d): return d.system.isInsulated ? "paint-black" : "steel"
+            case .airTerminal: return "paint-white"
             }
         default: return "plaster-white"
         }

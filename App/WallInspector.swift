@@ -345,13 +345,13 @@ struct RuleBadge: View {
         let focused = results.contains { $0.id == env.focusedResultID }
         Button { open.toggle(); env.focusedResultID = results.first?.id } label: {
             HStack(spacing: 3) {
-                Image(systemName: worst == .anbefaling ? "info.circle.fill" : "exclamationmark.triangle.fill")
+                Image(systemName: worst == .anbefaling ? "exclamationmark.triangle.fill" : "xmark.octagon.fill")
                 if results.count > 1 { Text("\(results.count)") }
             }
             .font(.caption2.weight(.semibold))
             .foregroundStyle(.white)
             .padding(.horizontal, 5).padding(.vertical, 2)
-            .background(worst == .anbefaling ? Color.blue : (worst == .krav ? Color.red : Color.orange), in: Capsule())
+            .background(worst == .anbefaling ? Color.yellow.opacity(0.9) : (worst == .krav ? Color.red : Color.orange), in: Capsule())
             .scaleEffect(focused ? 1.3 : 1)
         }
         .buttonStyle(.plain)

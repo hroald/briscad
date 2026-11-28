@@ -59,6 +59,13 @@ public enum FactsBuilder {
         var ceilingSamplers: [UUID: (Vec2) -> Double] = [:]
         let hasRoofs = !model.roofs.isEmpty
 
+        // Air valves (world position, role, airflow) for the airflow per room.
+        struct Valve { var p: Vec3; var supply: Bool; var airflow: Double }
+        let valves: [Valve] = model.allEntities.compactMap { e in
+            guard let t = e.content.airTerminal else { return nil }
+            return Valve(p: model.worldTransform(of: e.id).apply(toPoint: .zero), supply: t.role == .supply, airflow: t.airflow)
+        }
+        let designed = !valves.isEmpty
         var storageArea = 0.0
         var roomNames: [String] = []
         for room in rooms {
@@ -137,6 +144,9 @@ public enum FactsBuilder {
                 "tilgjengelig_boenhet": .bool(settings.compliance.tilgjengeligBoenhet),
                 "required_extract": .number(requiredExtract(usage)),
                 "required_extract_forced": .number(usage == .kjokken ? 108 : requiredExtract(usage)),
+                "has_ventilation": .bool(designed),
+                "supply_airflow": .number(valves.filter { $0.supply && $0.p.z > room.z && $0.p.z < room.z + 3500 && room.polygon.contains($0.p.xy) }.reduce(0) { $0 + $1.airflow }),
+                "extract_airflow": .number(valves.filter { !$0.supply && $0.p.z > room.z && $0.p.z < room.z + 3500 && room.polygon.contains($0.p.xy) }.reduce(0) { $0 + $1.airflow }),
             ]
             let centre = room.polygon.outer.reduce(Vec2.zero, +) / Double(max(1, room.polygon.outer.count))
             subjects.append(RuleSubject(kind: .room, id: "room-\(room.id)", name: name, facts: facts, anchor: Vec3(centre.x, centre.y, room.z + 1200), floorZ: room.z))
@@ -214,6 +224,11 @@ public enum FactsBuilder {
             "net_floor_area": .number(rooms.reduce(0) { $0 + $1.areaSquareMetres }),
             "tilgjengelig_boenhet": .bool(settings.compliance.tilgjengeligBoenhet),
             "rooms": .list(roomNames.map { .string($0) }),
+            "has_ventilation": .bool(designed),
+            "total_supply": .number(valves.filter(\.supply).reduce(0) { $0 + $1.airflow }),
+            "total_extract": .number(valves.filter { !$0.supply }.reduce(0) { $0 + $1.airflow }),
+            "unit_heat_recovery": .number(model.allEntities.compactMap { $0.content.equipment?.heatRecovery }.first ?? 0),
+            "unit_sfp": .number(model.allEntities.compactMap { $0.content.equipment?.sfp }.first ?? 99),
         ]))
         return Snapshot(rooms: rooms, subjects: subjects)
     }

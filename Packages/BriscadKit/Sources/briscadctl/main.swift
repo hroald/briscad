@@ -176,7 +176,7 @@ func houseModel() -> Model {
     ])
     // Front rooms: ytter gang | sov 1 | sov 2 | stue | future bedroom.
     // Owner: an ordinary 100 partition (drawn 250), in line with the entry and WC walls.
-    wall("Vegg ytter gang/sov 1", [Vec2(1875, inL - o), Vec2(1875, 4000 + o)], h: h1, z: L1)
+    wall("Vegg ytter gang/sov 1", [Vec2(1875, inL - o), Vec2(1875, 4000)], h: h1, z: L1)   // ends at the corridor wall's centre: no overlap with the entry wall
     wall("Vegg sov 1/sov 2", [Vec2(4700, inL - o), Vec2(4700, 4000 + o)], h: h1, z: L1)
     wall("Vegg sov 2/stue", [Vec2(7300, inL - o), Vec2(7300, 4000 + o)], h: h1, z: L1)
     // Owner's sketch (2026-11-28): the future bedroom walled off from the living room, with a
@@ -194,8 +194,8 @@ func houseModel() -> Model {
     // Owner (2026-11-28): the entry's wall to the gang sits in line with the WC wall
     // (X 1825–1925), its door moved back towards the WC and the main entrance (Y 4250–5150);
     // the strip east of it is part of the gang.
-    wall("Vegg entré/gang", [Vec2(1875, 4000 - o), Vec2(1875, 5405 + o)], h: h1, z: L1,
-         openings: [WallOpening(kind: .door, segment: 0, offset: 250 + o, width: 900, height: 2100, sill: 0, opensToLeft: false)])   // opens into the gang, clear of the other entry doors
+    wall("Vegg entré/gang", [Vec2(1875, 4000), Vec2(1875, 5405 + o)], h: h1, z: L1,
+         openings: [WallOpening(kind: .door, segment: 0, offset: 250, width: 900, height: 2100, sill: 0, opensToLeft: false)])   // opens into the gang, clear of the other entry doors
     // Owner's sketch: a wall in line with the ytter gang/sov 1 wall's west face (X 1825–1925)
     // from vask/tek's wall to the north wall, closing the WC off from vask/tek (the WC's
     // washbasin goes on it). South of it the entry (where the wardrobe was) runs to the
@@ -597,7 +597,7 @@ func houseModel() -> Model {
     ]
     let kitchenRuns = [
         KitchenRun(name: "Nordvegg", start: Vec2(inL, inT - d), direction: Vec2(1, 0), items: northItems,
-                   wallCabinets: [800, 800, 800, 800, 800, 800, 800, 845]),
+                   wallCabinets: [800, 800, 800, 800, 800, 800, 800]),   // the last 845 is the ventilation shaft (clad like a cabinet)
         // Side runs' wall cabinets reach the north run's wall cabinets (320 deep) in the corners.
         KitchenRun(name: "Vestvegg", start: Vec2(inL + d, inT - d - 2000), direction: Vec2(0, 1), items: westItems,
                    wallCabinets: [800 + d - 320], wallFrom: 1200),
@@ -607,6 +607,124 @@ func houseModel() -> Model {
         KitchenRun(name: "Kjøkkenøy stueside", start: Vec2(islandX - 19, islandFront - 600 - 400), direction: Vec2(1, 0), items: islandLivingItems, splashBack: false, endPanels: false, worktop: false),   // in line with the kitchen side between its end panels
     ]
     KitchenBuilder.build(name: "Kjøkken", runs: kitchenRuns, style: .scandinavianOak, z: L2, into: &b)
+
+    // ---- Ventilation (balanced, heat recovery) ----
+    // The unit stands in vask/teknisk in front of a shaft in its north-east corner (X 5850–6695,
+    // Y 7430–7750) that rises through the kitchen's blind corner (the last wall cabinet gives
+    // way to it) and the loft to the roof. Ground floor: supply and extract trunks under a
+    // ceiling lowered 200 in the gang (owner's go-ahead), branches in the floor joists (2370–
+    // 2670) to ceiling valves. Upper floors: a duct boxing along the loft's eaves feeds ceiling
+    // valves in the second floor and wall valves in the loft. The hob's downdraft extractor
+    // has its own duct: straight down through the floor into vask/teknisk, along its ceiling
+    // to the shaft and up to its own roof hood. Airflows (m³/h) per TEK17 § 13-2: supply
+    // 1.2 per m² overall and 26 per bed, extract at least the minimum per wet room, balanced.
+    func mep(_ name: String, _ object: ParametricObject, at t: Transform = .identity) {
+        b.insert(Entity(name: name, transform: t, content: .parametric(object)))
+    }
+    func duct(_ name: String, _ system: DuctSpec.System, _ airflow: Double, _ pts: [Vec3], diameter: Double? = nil, maxVelocity: Double = 3) {
+        mep(name, .duct(DuctSpec(path: pts, diameter: diameter ?? DuctSpec.size(for: airflow, maxVelocity: maxVelocity), system: system, airflow: airflow)))
+    }
+    func valve(_ name: String, _ role: AirTerminalSpec.Role, _ airflow: Double, at p: Vec3, wall: Bool = false, facing: Double = 0) {
+        let spec = AirTerminalSpec(role: role, airflow: airflow, diameter: DuctSpec.size(for: airflow), mount: wall ? .wall : .ceiling)
+        mep(name, .airTerminal(spec), at: .translation(p) * .rotation(angle: facing, axis: .unitZ))
+    }
+    let ceil1 = L2 - 300, joist = ceil1 + 100, gangDuct = ceil1 - 100, techDuct = 2050.0, hobDuct = 2290.0
+    let ceil2 = L3 - 150, kasseLow = L3 + 100, kasseHigh = L3 + 270
+    func roofUnderside(_ y: Double) -> Double { L3 + eave + min(y, D - y) * slope }
+    // Equipment in vask/teknisk (X 1925–6695, Y 5455–7750).
+    let unitSpec = EquipmentSpec(kind: .ventilationUnit, width: 660, depth: 500, height: 1000, baseZ: 900, airflow: 360, heatRecovery: 0.85, sfp: 1.2)
+    let unitX = 6100 - 660 * 0.125, unitY = 6930.0
+    mep("Ventilasjonsaggregat", .equipment(unitSpec), at: .translation(Vec3(unitX, unitY, L1)))
+    let portY = unitY + 250, portZ = 1900.0
+    let xOut = 6100.0, xExh = 6265.0, xSup = 6430.0, xExt = 6595.0, xHob = 5935.0, yShaft = 7590.0
+    mep("Varmtvannsbereder 200 L", .equipment(EquipmentSpec(kind: .waterHeater, width: 600, depth: 600, height: 1550, volume: 200)), at: .translation(Vec3(2000, 7100, L1)))
+    mep("Trykktank", .equipment(EquipmentSpec(kind: .pressureTank, width: 400, depth: 400, height: 750, volume: 60)), at: .translation(Vec3(2700, 7300, L1)))
+    mep("Vanninntak", .equipment(EquipmentSpec(kind: .waterInlet, width: 50, depth: 50, height: 1000)), at: .translation(Vec3(3275, 7675, L1)))
+    mep("Fordelerskap rør-i-rør", .equipment(EquipmentSpec(kind: .manifold, width: 600, depth: 110, height: 600, baseZ: 1000)), at: .translation(Vec3(3400, 7640, L1)))
+    mep("Sikringsskap", .equipment(EquipmentSpec(kind: .electricalPanel, width: 600, depth: 150, height: 900, baseZ: 1100)),
+        at: .translation(Vec3(2700, 5605, L1)) * .rotation(angle: .pi, axis: .unitZ))
+    // The shaft: boxed on each floor (on the second floor above the worktop, clad like the
+    // wall cabinets beside it), and in the loft up to the roof.
+    for (name, z0, z1) in [("Teknisk sjakt 1. etg", L1, ceil1), ("Teknisk sjakt 2. etg", L2 + 900, ceil2), ("Teknisk sjakt hems", kasseHigh + 80, roofUnderside(7430))] {
+        var shaft = Entity(name: name, transform: .translation(Vec3(5850, 7430, z0)), content: .box(size: Vec3(6695 - 5850, 7750 - 7430, z1 - z0)))
+        shaft.materials = [0: name.hasSuffix("2. etg") ? "front-oak" : "plaster-white"]
+        b.insert(shaft)
+    }
+    // Ceiling lowered 200 in the ground-floor gang for the trunks.
+    var gangCeiling = Entity(name: "Nedforet himling gang", transform: .translation(Vec3(1925, 4050, ceil1 - 220)), content: .box(size: Vec3(10800 - 1925, 5355 - 4050, 20)))
+    gangCeiling.materials = [0: "plaster-white"]
+    b.insert(gangCeiling)
+    // Duct boxing along the loft's eaves (north, east gable, south over the bath).
+    for (name, x0, y0, x1, y1) in [("Kanalkasse hems nord", 250.0, 6800.0, 13550.0, 7750.0), ("Kanalkasse hems øst", 13050, 1150, 13550, 6800), ("Kanalkasse hems sør", 9900, 250, 13550, 1150)] {
+        var k = Entity(name: name, transform: .translation(Vec3(x0, y0, L3)), content: .box(size: Vec3(x1 - x0, y1 - y0, 350)))
+        k.materials = [0: "spilepanel-eik"]
+        b.insert(k)
+    }
+
+    // Unit connections (owner: through a side wall via the boxed hallway, not the roof):
+    // outdoor air and exhaust run under the lowered gang and entry ceilings to grilles on the
+    // west gable, about 1 m apart (exhaust to the south of the intake); both insulated.
+    let roofTop = roofUnderside(yShaft) + 300
+    duct("Uteluft", .outdoor, 360, [Vec3(xOut, portY, portZ), Vec3(xOut, portY, techDuct), Vec3(xOut, 5560, techDuct), Vec3(xOut, 5560, gangDuct),
+                                     Vec3(xOut, 5260, gangDuct), Vec3(-50, 5260, gangDuct)], diameter: 160)
+    duct("Avkast", .exhaust, 360, [Vec3(xExh, portY, portZ), Vec3(xExh, portY, techDuct), Vec3(xExh, 5560, techDuct), Vec3(xExh, 5560, gangDuct),
+                                    Vec3(xExh, 5080, gangDuct), Vec3(600, 5080, gangDuct), Vec3(600, 4200, gangDuct), Vec3(-50, 4200, gangDuct)], diameter: 160)
+    for (name, y) in [("Rist uteluft", 5260.0), ("Rist avkast", 4200)] {
+        mep(name, .airTerminal(AirTerminalSpec(role: name.hasSuffix("uteluft") ? .supply : .extract, airflow: 0, diameter: 160, mount: .wall)),
+            at: .translation(Vec3(-50, y, gangDuct)) * .rotation(angle: -.pi / 2, axis: .unitZ))
+    }
+    var entryCeiling = Entity(name: "Nedforet himling entré", transform: .translation(Vec3(inL, 4050, ceil1 - 220)), content: .box(size: Vec3(1825 - inL, 5355 - 4050, 20)))
+    entryCeiling.materials = [0: "plaster-white"]
+    b.insert(entryCeiling)
+    duct("Kjøkkenavtrekk platetopp", .kitchenHood, 400, [Vec3(3470, 5650, L2 + 200), Vec3(3470, 5650, hobDuct), Vec3(3470, 7300, hobDuct), Vec3(xHob, 7300, hobDuct), Vec3(xHob, yShaft, hobDuct), Vec3(xHob, yShaft, roofTop + 100)], diameter: 150)
+    for (name, x) in [("Takhatt kjøkkenavtrekk", xHob)] {
+        mep(name, .equipment(EquipmentSpec(kind: .roofHood, width: 200, depth: 200, height: 500)), at: .translation(Vec3(x - 100, yShaft - 100, roofTop - 100)))
+    }
+
+    // Ground floor (owner: valves in the side walls, no lowered ceilings in the rooms). The
+    // gang box carries four lines: supply (Y 4300), extract (4650), exhaust (5080) and outdoor
+    // air (5260). Bedrooms and the living room get supply valves high in the corridor wall;
+    // the future bedroom and the bath are served through the storeroom (ducts exposed there);
+    // vask/teknisk has a valve on the extract main; only the WC's extract runs in the joists.
+    duct("Tilluft hovedkanal 1. etg", .supply, 175, [Vec3(xSup, portY, portZ), Vec3(xSup, portY, techDuct), Vec3(xSup, 5560, techDuct), Vec3(xSup, 5560, joist),
+                                                     Vec3(xSup, 4300, joist), Vec3(xSup, 4300, gangDuct)])
+    duct("Avtrekk hovedkanal 1. etg", .extract, 205, [Vec3(xExt, portY, portZ), Vec3(xExt, portY, techDuct), Vec3(xExt, 5560, techDuct), Vec3(xExt, 5560, gangDuct), Vec3(xExt, 4650, gangDuct)])
+    valve("Avtrekksventil vask / teknisk", .extract, 50, at: Vec3(xExt, 6200, techDuct - 80))
+    duct("Tilluft gang vest", .supply, 80, [Vec3(xSup, 4300, gangDuct), Vec3(3300, 4300, gangDuct)])
+    duct("Tilluft gang øst", .supply, 95, [Vec3(xSup, 4300, gangDuct), Vec3(10500, 4300, gangDuct), Vec3(11800, 4300, gangDuct), Vec3(11800, 3950, gangDuct)])
+    duct("Avtrekk gang vest", .extract, 60, [Vec3(xExt, 4650, gangDuct), Vec3(2200, 4650, gangDuct)])
+    duct("Avtrekk gang øst", .extract, 95, [Vec3(xExt, 4650, gangDuct), Vec3(12200, 4650, gangDuct), Vec3(12200, 5750, gangDuct)])
+    func wallSupply(_ name: String, x: Double, _ q: Double) {
+        if x != 11800 { duct("Tilluft \(name)", .supply, q, [Vec3(x, 4300, gangDuct), Vec3(x, 3950, gangDuct)]) }
+        valve("Tilluftsventil \(name)", .supply, q, at: Vec3(x, 3945, gangDuct), wall: true)   // on the room side of the wall face
+    }
+    wallSupply("sov 1", x: 3300, 40)
+    wallSupply("sov 2", x: 5700, 40)
+    wallSupply("stue", x: 7700, 55)
+    wallSupply("fremt. sov", x: 11800, 40)
+    valve("Avtrekksventil bad", .extract, 75, at: Vec3(12200, 5755, gangDuct), wall: true, facing: .pi)
+    valve("Avtrekksventil bod", .extract, 20, at: Vec3(11500, 4650, gangDuct - 80))
+    duct("Avtrekk dusj / WC", .extract, 60, [Vec3(2200, 4650, gangDuct), Vec3(2200, 4650, joist), Vec3(1000, 4650, joist), Vec3(1000, 7300, joist), Vec3(1000, 7300, ceil1)])
+    valve("Avtrekksventil dusj / WC", .extract, 60, at: Vec3(1000, 7300, ceil1))
+
+    // Second floor and loft: risers in the shaft, the kitchen's extract on the shaft's face,
+    // and the eaves boxing.
+    duct("Tilluft stigekanal", .supply, 185, [Vec3(xSup, portY, techDuct), Vec3(xSup, yShaft, techDuct), Vec3(xSup, yShaft, kasseHigh), Vec3(xSup, 7300, kasseHigh)])
+    duct("Avtrekk stigekanal", .extract, 155, [Vec3(xExt, portY, techDuct), Vec3(xExt, yShaft, techDuct), Vec3(xExt, yShaft, kasseLow), Vec3(xExt, 7050, kasseLow)])
+    duct("Avtrekk kjøkken", .extract, 60, [Vec3(xExt, yShaft, ceil2 - 170), Vec3(xExt, 7430, ceil2 - 170)])
+    valve("Avtrekksventil kjøkken", .extract, 60, at: Vec3(xExt, 7430, ceil2 - 170), wall: true)
+    duct("Tilluft hems vest", .supply, 90, [Vec3(xSup, 7300, kasseHigh), Vec3(2000, 7300, kasseHigh)])
+    duct("Tilluft hems øst", .supply, 95, [Vec3(xSup, 7300, kasseHigh), Vec3(11500, 7300, kasseHigh)])
+    for (name, x, q) in [("kjøkken / stue vest", 2000.0, 45.0), ("kjøkken / stue øst", 4500, 45), ("sov 2. etg", 11500, 55)] {
+        duct("Tilluft \(name)", .supply, q, [Vec3(x, 7300, kasseHigh), Vec3(x, 6900, kasseHigh), Vec3(x, 6900, ceil2)])
+        valve("Tilluftsventil \(name)", .supply, q, at: Vec3(x, 6900, ceil2))
+    }
+    duct("Tilluft TV-stue", .supply, 40, [Vec3(8000, 7300, kasseHigh), Vec3(8000, 6800, kasseHigh)])
+    valve("Tilluftsventil TV-stue", .supply, 40, at: Vec3(8000, 6800, kasseHigh), wall: true)
+    duct("Avtrekk hems", .extract, 95, [Vec3(xExt, 7050, kasseLow), Vec3(13300, 7050, kasseLow), Vec3(13300, 700, kasseLow), Vec3(10900, 700, kasseLow), Vec3(10900, 700, ceil2)])
+    valve("Avtrekksventil bad 2. etg", .extract, 70, at: Vec3(10900, 700, ceil2))
+    duct("Avtrekk TV-stue", .extract, 25, [Vec3(11000, 7050, kasseLow), Vec3(11000, 6800, kasseLow)])
+    valve("Avtrekksventil TV-stue", .extract, 25, at: Vec3(11000, 6800, kasseLow), wall: true)
 
     b.modifySettings { s in
         s.levels = [
