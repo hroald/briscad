@@ -888,7 +888,9 @@ func houseModel() -> Model {
     // A reading corner in the south-west glass: an armchair turned to the room and the stove,
     // a floor lamp beside it. (No plant by the island: it stood in the way into the kitchen, owner.)
     furnish("Lenestol stue 2. etg", .armchair, back: Vec2(800, 800), facing: Vec2(0.7, 0.7), z: L2, materials: [1: "leather-cognac"])
-    light("Gulvlampe stue 2. etg", LightSpec(kind: .floorLamp, diameter: 420), at: Vec3(450, 1500, L2))
+    // The reading lamp is the Tripod lamp (Lombok), imported by the build script; this is its
+    // light, from the shade 1.5 m up, with no fitting of its own.
+    light("Gulvlampe stue 2. etg", LightSpec(kind: .floorLamp, diameter: 420, drop: 1499, fixtureHidden: true), at: Vec3(560, 1600, L2))
     // Three opal globes over the island (its middle at X 3470, Y 5430), 1650 above the floor.
     for (i, x) in [2700.0, 3470, 4240].enumerated() {
         let ceiling = loftCeiling(5430)

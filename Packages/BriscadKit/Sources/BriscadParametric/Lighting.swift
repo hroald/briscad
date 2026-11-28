@@ -61,9 +61,12 @@ public struct LightSpec: Codable, Sendable, Equatable, Hashable {
     public var beamAngle: Double
     /// LED strip mounted on top of a unit, lighting the ceiling.
     public var facesUp: Bool?
+    /// Only the light source, no fitting drawn: the visible lamp is an imported model (a
+    /// designer lamp from a model library) standing in the same place.
+    public var fixtureHidden: Bool?
 
     public init(kind: Kind, diameter: Double? = nil, drop: Double? = nil, length: Double = 1000,
-                lumens: Double? = nil, kelvin: Double = 2700, beamAngle: Double? = nil, facesUp: Bool? = nil) {
+                lumens: Double? = nil, kelvin: Double = 2700, beamAngle: Double? = nil, facesUp: Bool? = nil, fixtureHidden: Bool? = nil) {
         let d = kind.defaults
         self.kind = kind
         self.diameter = diameter ?? d.diameter
@@ -73,6 +76,7 @@ public struct LightSpec: Codable, Sendable, Equatable, Hashable {
         self.kelvin = kelvin
         self.beamAngle = beamAngle ?? d.beam
         self.facesUp = facesUp
+        self.fixtureHidden = fixtureHidden
     }
 
     public var title: String { kind.title }
@@ -122,6 +126,7 @@ public struct LightSpec: Codable, Sendable, Equatable, Hashable {
 
 public enum LightGenerator {
     public static func mesh(_ s: LightSpec) -> TriMesh {
+        if s.fixtureHidden == true { return TriMesh() }
         var housing = TriMesh(), diffuser = TriMesh(), metal = TriMesh(), shade = TriMesh()
         let r = s.diameter / 2, o = Vec2.zero
         switch s.kind {
