@@ -161,7 +161,7 @@ func houseModel() -> Model {
         door(0, at: 252, w: 1000),                          // inngangsdør, ytter gang
         win(0, at: 2401, w: 800, h: 1400, sill: 870),       // sov 1
         win(0, at: 6131, w: 800, h: 1400, sill: 870),       // sov 2
-        win(0, at: 8031, w: 800, h: 1400, sill: 870),       // stue
+        win(0, at: 7750, w: 1100, h: 1400, sill: 870),      // stue; 1100 wide (drawn 800) for daylight ≥ 10 % once the future bedroom is walled off (TEK17 § 13-7)
         door(0, at: 9081, w: 1000, glazed: true),           // terrassedør stue, glazed (photo)
         win(0, at: 11281, w: 900, h: 1400, sill: 870),      // fremtidig sov; 900 wide (drawn 800) for daylight ≥ 10 % (TEK17 § 13-7)
         win(3, at: 5650, w: 1200, h: 1400, sill: 870, mullions: [600]),   // ytter gang, vestvegg (5650–6850 from north); built as two casements
@@ -174,30 +174,47 @@ func houseModel() -> Model {
         .door(segment: 0, offset: 6151 - inL + o, width: 900),    // sov 2
         .door(segment: 0, offset: 8151 - inL + o, width: 2000),   // stue, dobbel
     ])
-    // Front rooms: ytter gang (250-thick wall to sov 1) | sov 1 | sov 2 | stue + future bedroom (no wall drawn).
+    // Front rooms: ytter gang (250-thick wall to sov 1) | sov 1 | sov 2 | stue | future bedroom.
     wall("Vegg ytter gang/sov 1", [Vec2(1925, inL - o), Vec2(1925, 4000 + o)], t: 250, h: h1, z: L1)
     wall("Vegg sov 1/sov 2", [Vec2(4700, inL - o), Vec2(4700, 4000 + o)], h: h1, z: L1)
     wall("Vegg sov 2/stue", [Vec2(7300, inL - o), Vec2(7300, 4000 + o)], h: h1, z: L1)
+    // Owner's sketch (2026-11-28): the future bedroom walled off from the living room, with a
+    // door at the north end (Y 2900–3700).
+    wall("Vegg stue/fremt. sov", [Vec2(11030, inL - o), Vec2(11030, 4000 + o)], h: h1, z: L1,
+         openings: [.door(segment: 0, offset: 2900 - (inL - o), width: 800)])
     // Vask/tek south wall (Y 2545–2645) from the west wall to the stair, doors from the hall and the gang.
+    // Owner's sketch: the WC (X 250–1825) gets its door from the entry; vask/tek's door from
+    // the hall is 700 to fit between the new WC wall and the hall/gang wall.
     wall("Innervegg vask/tek", [Vec2(inL - o, 5405), Vec2(6745, 5405)], h: h1, z: L1, openings: [
-        .door(segment: 0, offset: 1711 - inL + o, width: 900),
+        .door(segment: 0, offset: 650 - (inL - o), width: 800),       // WC, from the entry
+        .door(segment: 0, offset: 1950 - (inL - o), width: 700),      // vask/tek, from the hall
         .door(segment: 0, offset: 5101 - inL + o, width: 900),
     ])
     wall("Trappevegg vest 1. etg", [Vec2(6745, 5405 - o), Vec2(6745, inT + o)], h: h1, z: L1)
     // Inner hall (X 250–2660) divided from the gang by a wall with a door (Y 2850–3750).
     wall("Vegg hall/gang", [Vec2(2710, 4000 - o), Vec2(2710, 5405 + o)], h: h1, z: L1,
          openings: [.door(segment: 0, offset: 250 + o, width: 900)])
-    // WC niche in the north-west corner of vask/tek (X 250–1150, Y 250–1175), open to the room.
-    wall("Nisjevegg vask/tek", [Vec2(1200, inT + o), Vec2(1200, inT - 925)], h: h1, z: L1)
+    // Owner's sketch: a wall in line with the ytter gang/sov 1 wall's west face (X 1825–1925)
+    // from the corridor to the north wall. North of vask/tek's wall it closes the WC off from
+    // vask/tek (the WC's washbasin goes on it); south of it it divides the entry (where the
+    // wardrobe was) from the hall, with a door between them (Y 4430–5230).
+    wall("Vegg WC/vask", [Vec2(1875, 5405 - o), Vec2(1875, inT + o)], h: h1, z: L1)
+    wall("Vegg entré/hall", [Vec2(1875, 4000 + o), Vec2(1875, 5405 - o)], h: h1, z: L1,
+         openings: [.door(segment: 0, offset: 4430 - (4000 + o), width: 800)])
     // Stair east wall (X 9800–9900, Y 250–1350) and the shower nook south wall (Y 1250–1350).
     wall("Trappevegg øst 1. etg", [Vec2(9850, inT + o), Vec2(9850, 6700 - o)], h: h1, z: L1)
     wall("Nisjevegg dusj", [Vec2(9850 - o, 6700), Vec2(10850 + o, 6700)], h: h1, z: L1)   // the niche's south side
     // Bath west wall (X 10800–10900) from the corridor wall up to the shower niche, with the
     // bath door (Y 2201–3101). The niche (X 9900–10800, Y 250–1250) is open to the bath; the
     // drawing's dashed line there is a shower screen, not a wall.
+    // Owner's sketch: the bath split in two by a wall at Y 5700 (X 10900–13550): the north
+    // bath keeps the tub and the shower niche and gets its own door (Y 5800–6600); the south
+    // one (WC and basin) keeps a door from the gang (Y 4850–5650).
     wall("Badvegg 1. etg", [Vec2(10850, 4000 - o), Vec2(10850, 6700 + o)], h: h1, z: L1, openings: [
-        .door(segment: 0, offset: 899 + o, width: 900),
+        .door(segment: 0, offset: 4850 - (4000 - o), width: 800),
+        .door(segment: 0, offset: 5800 - (4000 - o), width: 800),
     ])
+    wall("Vegg bad/bad", [Vec2(10850 + o, 5700), Vec2(inR + o, 5700)], h: h1, z: L1)
 
     // ---- 2. etasje (wall height 2300, slab 150 above) ----
     let h2 = L3 - L2 - 150
@@ -563,11 +580,15 @@ func houseModel() -> Model {
             RoomAnnotation(anchor: Vec2(1000, 2000), z: L1, name: "Ytter gang", usage: .gang),
             RoomAnnotation(anchor: Vec2(3300, 2000), z: L1, name: "Sov 1", usage: .soverom, beds: 1),
             RoomAnnotation(anchor: Vec2(6000, 2000), z: L1, name: "Sov 2", usage: .soverom, beds: 1),
-            RoomAnnotation(anchor: Vec2(9000, 2000), z: L1, name: "Stue / fremt. sov", usage: .oppholdsrom),
-            RoomAnnotation(anchor: Vec2(1400, 4700), z: L1, name: "Hall", usage: .gang),
+            RoomAnnotation(anchor: Vec2(9000, 2000), z: L1, name: "Stue", usage: .oppholdsrom),
+            RoomAnnotation(anchor: Vec2(12300, 2000), z: L1, name: "Fremt. sov", usage: .soverom, beds: 1),
+            RoomAnnotation(anchor: Vec2(1000, 4700), z: L1, name: "Entré", usage: .gang),
+            RoomAnnotation(anchor: Vec2(2300, 4700), z: L1, name: "Hall", usage: .gang),
+            RoomAnnotation(anchor: Vec2(1000, 6600), z: L1, name: "WC", usage: .wc),
             RoomAnnotation(anchor: Vec2(5000, 4700), z: L1, name: "Gang", usage: .gang),
             RoomAnnotation(anchor: Vec2(3500, 6500), z: L1, name: "Vask / teknisk", usage: .vaskerom),
-            RoomAnnotation(anchor: Vec2(12200, 6000), z: L1, name: "Bad", usage: .bad),
+            RoomAnnotation(anchor: Vec2(12200, 6800), z: L1, name: "Bad", usage: .bad),
+            RoomAnnotation(anchor: Vec2(12200, 4800), z: L1, name: "Bad 2", usage: .bad),
             RoomAnnotation(anchor: Vec2(4000, 4000), z: L2, name: "Kjøkken / stue", usage: .kjokken),
             RoomAnnotation(anchor: Vec2(11700, 6000), z: L2, name: "Sov", usage: .soverom, beds: 2),
             RoomAnnotation(anchor: Vec2(10800, 2000), z: L2, name: "Bad", usage: .bad),
