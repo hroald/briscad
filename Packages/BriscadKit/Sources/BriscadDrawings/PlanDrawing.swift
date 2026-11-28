@@ -263,6 +263,17 @@ public enum PlanDrawing {
                 guard z >= level.elevation - 50, z < level.elevation + 2500 else { continue }
                 for r in s.planRings { items.append(.polyline(r.map { P(t.apply(toPoint: Vec3($0.x, $0.y, 0)).xy) }, width: 0.18, closed: true, dashed: false)) }
             }
+            if let f = e.content.fireplace {
+                let z = t.apply(toPoint: .zero).z
+                guard z >= level.elevation - 50, z < level.elevation + 2000 else { continue }
+                for r in f.planRings { items.append(.polyline(r.map { P(t.apply(toPoint: Vec3($0.x, $0.y, 0)).xy) }, width: 0.18, closed: true, dashed: false)) }
+            }
+            // Furniture (when its tag is shown): thin outlines like the architect's plans.
+            if let f = e.content.furniture, model.isVisible(e.id), f.kind != .tv {
+                let z = t.apply(toPoint: .zero).z
+                guard z >= level.elevation - 50, z < level.elevation + 2000 else { continue }
+                for r in f.planRings { items.append(.polyline(r.map { P(t.apply(toPoint: Vec3($0.x, $0.y, 0)).xy) }, width: 0.13, closed: true, dashed: false)) }
+            }
             if let ring { items.append(.polyline(ring.map(P), width: 0.18, closed: true, dashed: dashed)) }
         }
 

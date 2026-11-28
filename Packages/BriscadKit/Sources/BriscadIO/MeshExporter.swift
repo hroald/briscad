@@ -16,7 +16,7 @@ public enum MeshExporter {
     public static func asset(for model: Model, yUp: Bool = true) -> MDLAsset {
         let allocator = MDLMeshBufferDataAllocator()
         let asset = MDLAsset(bufferAllocator: allocator)
-        for e in model.drawableEntities {
+        for e in model.drawableEntities where model.isVisible(e.id) {
             guard let mesh = e.localMesh(), !mesh.isEmpty else { continue }
             let world = model.worldTransform(of: e.id)
             let color = e.displayColor ?? SIMD4<Float>(0.9, 0.9, 0.88, 1)

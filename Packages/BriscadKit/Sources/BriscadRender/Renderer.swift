@@ -278,7 +278,8 @@ public final class Renderer: NSObject, MTKViewDelegate {
             guard let vb = device.makeBuffer(bytes: verts, length: verts.count * MemoryLayout<TexVertex>.stride) else { continue }
             underlays.append(Underlay(texture: tex, vertices: vb, model: world.float, opacity: Float(img.opacity), z: world.apply(toPoint: .zero).z))
         }
-        for entity in model.drawableEntities {
+        // Entities on hidden tags (layers) are not drawn.
+        for entity in model.drawableEntities where model.isVisible(entity.id) {
             let world = model.worldTransform(of: entity.id)
             var mesh = entity.content.mesh() ?? TriMesh()
             var faces: [SketchMesh.FaceID] = []
@@ -572,10 +573,13 @@ public final class Renderer: NSObject, MTKViewDelegate {
             default: break
             }
             }
+            // Lamp diffusers glow: drawn at their own colour, unshaded (not in X-ray or mono).
+            let glowing = (part.material?.isEmissive ?? false) && !selected && (mode == .shaded || mode == .shadedWithEdges)
+            let unlit = mode == .hiddenLine || glowing
             let front = selected ? style.selectedFace : base
             let back = selected ? style.selectedFace : (mode == .hiddenLine ? base : SIMD4(base.x * 0.8, base.y * 0.82, base.z * 0.88, base.w))
             var obj = ObjectUniforms(model: m.model, normalMatrix: m.normalMatrix, color: front, backColor: back,
-                                     texture: SIMD4(Float(part.material?.scale ?? 1000), textured ? 1 : 0, mode == .hiddenLine ? 1 : 0, (part.material?.mirrorTiling ?? false) ? 1 : 0))
+                                     texture: SIMD4(Float(part.material?.scale ?? 1000), textured ? 1 : 0, unlit ? 1 : 0, (part.material?.mirrorTiling ?? false) ? 1 : 0))
             enc.setVertexBuffer(vb, offset: 0, index: 0)
             enc.setVertexBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
             enc.setFragmentBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)

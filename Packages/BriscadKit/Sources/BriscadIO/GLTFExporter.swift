@@ -39,6 +39,7 @@ public enum GLTFExporter {
         var bufferViews: [[String: Any]] = [], accessors: [[String: Any]] = []
         var materials: [[String: Any]] = [], materialIndex: [String: Int] = [:]
         var meshes: [[String: Any]] = [], nodes: [[String: Any]] = []
+        var lights: [[String: Any]] = [], usesEmissiveStrength = false
         func align() { while bin.count % 4 != 0 { bin.append(0) } }
         func addView(_ data: Data, target: Int) -> Int {
             align()
@@ -56,15 +57,21 @@ public enum GLTFExporter {
             var mat: [String: Any] = [
                 "name": m?.name ?? id,
                 "pbrMetallicRoughness": ["baseColorFactor": [Double(c.x), Double(c.y), Double(c.z), Double(c.w)],
-                                         "metallicFactor": id == "steel" ? 0.8 : 0.0, "roughnessFactor": id.contains("glass") ? 0.1 : 0.7],
+                                         "metallicFactor": Double(m?.pbrMetallic ?? 0), "roughnessFactor": Double(m?.pbrRoughness ?? 0.8)],
                 "doubleSided": true,
             ]
             if c.w < 0.999 { mat["alphaMode"] = "BLEND" }
+            if let m, m.isEmissive {
+                // Lamp diffusers glow; the fittings' light comes from the punctual lights below.
+                mat["emissiveFactor"] = [Double(c.x), Double(c.y), Double(c.z)]
+                mat["extensions"] = ["KHR_materials_emissive_strength": ["emissiveStrength": Double(m.emission ?? 1) * 4]]
+                usesEmissiveStrength = true
+            }
             materials.append(mat)
             materialIndex[key] = materials.count - 1
             return materials.count - 1
         }
-        for e in model.drawableEntities {
+        for e in model.drawableEntities where model.isVisible(e.id) {
             guard let mesh = e.localMesh(), !mesh.isEmpty else { continue }
             let world = model.worldTransform(of: e.id)
             var pos: [Float] = [], nrm: [Float] = []
@@ -98,7 +105,38 @@ public enum GLTFExporter {
             meshes.append(["name": e.name, "primitives": prims])
             nodes.append(["name": e.name, "mesh": meshes.count - 1])
         }
-        let json: [String: Any] = [
+        // Light fittings as KHR_lights_punctual: spots for directed sources, points otherwise;
+        // intensity in candela from the fitting's flux and beam.
+        for e in model.allEntities where model.isVisible(e.id) {
+            guard let spec = e.content.light else { continue }
+            let world = model.worldTransform(of: e.id)
+            let rgb = spec.colorRGB
+            for em in spec.emitters {
+                let p = world.apply(toPoint: em.position) / 1000
+                var light: [String: Any] = ["color": [rgb.x, rgb.y, rgb.z]]
+                var node: [String: Any] = ["name": e.name + " (lys)", "translation": [p.x, p.z, -p.y]]
+                if let dir = em.direction, spec.beamAngle < 180 {
+                    let d = world.apply(toNormal: dir)
+                    let g = simd_normalize(SIMD3<Double>(d.x, d.z, -d.y))
+                    let q = simd_quatd(from: SIMD3<Double>(0, 0, -1), to: g)
+                    let outer = min(Double.pi / 2, spec.beamAngle * Double.pi / 360)
+                    light["type"] = "spot"
+                    light["spot"] = ["outerConeAngle": outer, "innerConeAngle": outer * 0.6]
+                    light["intensity"] = em.lumens / (2 * Double.pi * (1 - cos(outer)))
+                    node["rotation"] = [q.imag.x, q.imag.y, q.imag.z, q.real]
+                } else {
+                    light["type"] = "point"
+                    light["intensity"] = em.lumens / (4 * Double.pi)
+                }
+                lights.append(light)
+                node["extensions"] = ["KHR_lights_punctual": ["light": lights.count - 1]]
+                nodes.append(node)
+            }
+        }
+        var used: [String] = []
+        if !lights.isEmpty { used.append("KHR_lights_punctual") }
+        if usesEmissiveStrength { used.append("KHR_materials_emissive_strength") }
+        var json: [String: Any] = [
             "asset": ["version": "2.0", "generator": "Briscad"],
             "scene": 0,
             "scenes": [["name": "Briscad", "nodes": Array(nodes.indices)]],
@@ -106,6 +144,8 @@ public enum GLTFExporter {
             "accessors": accessors, "bufferViews": bufferViews,
             "buffers": [["byteLength": bin.count]],
         ]
+        if !used.isEmpty { json["extensionsUsed"] = used }
+        if !lights.isEmpty { json["extensions"] = ["KHR_lights_punctual": ["lights": lights]] }
         return (json, bin)
     }
 }

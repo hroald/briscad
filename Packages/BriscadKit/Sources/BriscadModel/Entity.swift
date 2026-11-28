@@ -86,6 +86,15 @@ public enum EntityContent: Sendable, Equatable, Codable {
     public var sanitary: SanitarySpec? {
         if case .parametric(.sanitary(let s)) = self { s } else { nil }
     }
+    public var furniture: FurnitureSpec? {
+        if case .parametric(.furniture(let s)) = self { s } else { nil }
+    }
+    public var light: LightSpec? {
+        if case .parametric(.light(let s)) = self { s } else { nil }
+    }
+    public var fireplace: FireplaceSpec? {
+        if case .parametric(.fireplace(let s)) = self { s } else { nil }
+    }
     public var shelving: ShelvingSpec? {
         if case .parametric(.shelving(let s)) = self { s } else { nil }
     }
@@ -239,6 +248,9 @@ extension EntityContent {
             case .equipment: ["Kappe", "Stål og tilkoblinger", "Front"]
             case .duct: ["Kanal"]
             case .airTerminal: ["Ventil", "Spalte"]
+            case .furniture: ["Tre", "Trekk", "Metall", "Tekstil", "Detalj"]
+            case .light: ["Armatur", "Lysflate", "Metall", "Skjerm"]
+            case .fireplace: ["Stål", "Glass", "Flamme", "Gulvplate"]
             }
         case .box: ["Overflate"]
         case .group: []
@@ -290,6 +302,28 @@ extension EntityContent {
             case .equipment(let e): return slot == 1 ? "steel" : (e.kind == .roofHood ? "paint-black" : (e.kind == .electricalPanel || slot == 2 ? "laminate-grey" : "paint-white"))
             case .duct(let d): return d.system.isInsulated ? "paint-black" : "steel"
             case .airTerminal(let t): return slot == 1 ? "paint-anthracite" : (t.exterior == true ? "paint-black" : "paint-white")
+            case .furniture(let f):
+                switch slot {
+                case 0: return f.kind == .plant ? "soil" : "oak"
+                case 1: return "textile-offwhite"
+                case 2: return f.kind == .tv ? "black-glass" : (f.kind == .plant ? "foliage" : "paint-black")
+                case 3: return f.kind == .rug ? "wool-rug" : (f.kind == .plant ? "foliage" : "linen-white")
+                default: return f.kind == .plant ? "ceramic-white" : (f.kind == .bookcase ? "textile-sand" : "textile-sand")
+                }
+            case .fireplace:
+                switch slot {
+                case 1: return "stove-glass"
+                case 2: return "fire-glow"
+                case 3: return "stone-dark"
+                default: return "steel-black"
+                }
+            case .light(let l):
+                switch slot {
+                case 1: return l.kind.isPortable ? "lamp-shade-linen" : "lamp-opal"
+                case 2: return l.kind.isPortable ? "brass" : "paint-white"
+                case 3: return "paint-black"
+                default: return "paint-white"
+                }
             }
         default: return "plaster-white"
         }

@@ -20,7 +20,7 @@ public enum USDExporter {
 
         """
         var used = Set<String>()
-        for e in model.drawableEntities {
+        for e in model.drawableEntities where model.isVisible(e.id) {
             guard let mesh = e.localMesh(), !mesh.isEmpty else { continue }
             let world = model.worldTransform(of: e.id)
             var name = e.name.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : "_" }.reduce(into: "") { $0.append($1) }

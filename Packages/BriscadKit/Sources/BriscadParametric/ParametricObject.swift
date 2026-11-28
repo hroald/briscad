@@ -20,6 +20,9 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
     case equipment(EquipmentSpec)
     case duct(DuctSpec)
     case airTerminal(AirTerminalSpec)
+    case furniture(FurnitureSpec)
+    case light(LightSpec)
+    case fireplace(FireplaceSpec)
 
     public var title: String {
         switch self {
@@ -39,6 +42,9 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .equipment(let s): s.kind.title
         case .duct(let s): "Kanal \(s.system.title.lowercased()) Ø\(Int(s.diameter))"
         case .airTerminal(let s): s.title
+        case .furniture(let s): s.kind.title
+        case .light(let s): s.title
+        case .fireplace(let s): s.title
         }
     }
 
@@ -65,6 +71,9 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .equipment(let spec): EquipmentGenerator.mesh(spec)
         case .duct(let spec): DuctGenerator.mesh(spec)
         case .airTerminal(let spec): AirTerminalGenerator.mesh(spec)
+        case .furniture(let spec): FurnitureGenerator.mesh(spec)
+        case .light(let spec): LightGenerator.mesh(spec)
+        case .fireplace(let spec): FireplaceGenerator.mesh(spec)
         }
     }
 
@@ -87,6 +96,9 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .equipment: SIMD4(0.92, 0.92, 0.92, 1)
         case .duct: SIMD4(0.72, 0.73, 0.74, 1)
         case .airTerminal: SIMD4(0.96, 0.96, 0.96, 1)
+        case .furniture: SIMD4(0.78, 0.74, 0.68, 1)
+        case .light: SIMD4(0.96, 0.96, 0.95, 1)
+        case .fireplace: SIMD4(0.08, 0.08, 0.08, 1)
         }
     }
 
@@ -110,6 +122,9 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .equipment(let spec): EquipmentGenerator.snapPoints(spec)
         case .duct(let spec): DuctGenerator.snapPoints(spec)
         case .airTerminal: [.zero]
+        case .furniture(let spec): FurnitureGenerator.snapPoints(spec)
+        case .light(let spec): LightGenerator.snapPoints(spec)
+        case .fireplace(let spec): FireplaceGenerator.snapPoints(spec)
         }
     }
 }

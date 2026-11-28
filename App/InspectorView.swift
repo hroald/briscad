@@ -288,6 +288,49 @@ private struct EntityProperties: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
+            // Outer dimensions of any object, in its own frame (a rotated sofa still reads
+            // width × depth × height).
+            if let mesh = e.localMesh(), !mesh.isEmpty, e.content.dimension == nil {
+                let b = mesh.bounds
+                Section("Ytre mål") {
+                    LabeledContent("Bredde", value: LengthFormatter.string(b.max.x - b.min.x))
+                    LabeledContent("Dybde", value: LengthFormatter.string(b.max.y - b.min.y))
+                    LabeledContent("Høyde", value: LengthFormatter.string(b.max.z - b.min.z))
+                }
+            }
+            if let f = e.content.furniture {
+                Section(f.kind.title) {
+                    LengthField("Bredde", value: f.width) { v in var g = f; g.width = v; setParametric(.furniture(g)) }
+                    LengthField("Dybde", value: f.depth) { v in var g = f; g.depth = v; setParametric(.furniture(g)) }
+                    LengthField("Høyde", value: f.height) { v in var g = f; g.height = v; setParametric(.furniture(g)) }
+                }
+            }
+            if let l = e.content.light {
+                Section(l.title) {
+                    LengthField(l.kind == .ledStrip ? "Profilbredde" : "Diameter", value: l.diameter) { v in var g = l; g.diameter = v; setParametric(.light(g)) }
+                    if l.kind == .pendant || l.kind == .globe {
+                        LengthField("Pendellengde (tak–underkant)", value: l.drop) { v in var g = l; g.drop = v; setParametric(.light(g)) }
+                    }
+                    if l.kind == .floorLamp || l.kind == .tableLamp {
+                        LengthField("Høyde", value: l.drop) { v in var g = l; g.drop = v; setParametric(.light(g)) }
+                    }
+                    if l.kind == .ledStrip {
+                        LengthField("Lengde", value: l.length) { v in var g = l; g.length = v; setParametric(.light(g)) }
+                    }
+                    TextField("Lysstrøm (lm)", value: Binding(get: { l.lumens }, set: { v in var g = l; g.lumens = max(0, v); setParametric(.light(g)) }), format: .number)
+                    TextField("Fargetemperatur (K)", value: Binding(get: { l.kelvin }, set: { v in var g = l; g.kelvin = min(6500, max(1800, v)); setParametric(.light(g)) }), format: .number)
+                }
+            }
+            if let p = e.content.fireplace {
+                Section(p.title) {
+                    LengthField("Diameter", value: p.diameter) { v in var g = p; g.diameter = v; setParametric(.fireplace(g)) }
+                    LengthField("Høyde ovn", value: p.height) { v in var g = p; g.height = v; setParametric(.fireplace(g)) }
+                    LengthField("Pipe, topp over gulv", value: p.flueTop) { v in var g = p; g.flueTop = v; setParametric(.fireplace(g)) }
+                    LengthField("Gulvplate foran", value: p.hearthFront) { v in var g = p; g.hearthFront = v; setParametric(.fireplace(g)) }
+                    LengthField("Gulvplate til sidene", value: p.hearthSide) { v in var g = p; g.hearthSide = v; setParametric(.fireplace(g)) }
+                    LabeledContent("Røykrør / stålpipe", value: "Ø\(Int(p.flueDiameter)) / Ø\(Int(p.chimneyDiameter))")
+                }
+            }
             if let dim = e.content.dimension {
                 Section("Mål") {
                     LabeledContent("Lengde", value: LengthFormatter.string(dim.length))
@@ -315,6 +358,10 @@ private struct EntityProperties: View {
         p[axis] = value
         t.translation = p
         document.perform("Move") { tx in tx.setTransform(entity.id, t) }
+    }
+
+    private func setParametric(_ object: ParametricObject) {
+        document.perform("Endre \(object.title.lowercased())") { tx in tx.setContent(entity.id, .parametric(object)) }
     }
 
     private func setSize(_ size: Vec3, axis: Int, _ value: Double) {

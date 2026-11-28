@@ -247,6 +247,20 @@ public final class ToolEnvironment {
     public var showDoors = true
     /// Ventilation ducts, valves and grilles coloured by system.
     public var showSystemColors = true
+
+    /// The tag furniture, soft furnishings and portable lamps go on.
+    public static let furnishingTagName = "Møblering"
+    /// Whether the furnishing tag is shown (true when the model has none).
+    public var showFurnishing: Bool {
+        document.model.settings.tags.first { $0.name == Self.furnishingTagName }?.visible ?? true
+    }
+    /// Shows or hides all furnishing at once (an undoable change to the tag).
+    public func setFurnishing(_ visible: Bool) {
+        guard let tag = document.model.settings.tags.first(where: { $0.name == Self.furnishingTagName }), tag.visible != visible else { return }
+        document.perform(visible ? "Vis møblering" : "Skjul møblering") { tx in
+            tx.modifySettings { s in if let i = s.tags.firstIndex(where: { $0.id == tag.id }) { s.tags[i].visible = visible } }
+        }
+    }
     /// Direction of the last edge the cursor passed over: the reference for parallel and
     /// perpendicular inference.
     public var referenceDirection: Vec3?

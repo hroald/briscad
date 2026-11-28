@@ -780,7 +780,155 @@ func houseModel() -> Model {
     duct("Avtrekk TV-stue", .extract, 25, [Vec3(11000, 7050, kasseLow), Vec3(11000, 6900, kasseLow), Vec3(11000, 6900, kasseHigh - 70), Vec3(11000, 6830, kasseHigh - 70)])
     valve("Avtrekksventil TV-stue", .extract, 25, at: Vec3(11000, 6800, kasseHigh - 70), wall: true, linear: true)
 
+    // ---- Furnishing and lighting ----
+    // Furniture, soft furnishings and portable lamps sit on the "Møblering" tag so they can be
+    // hidden together. Ground floor beds and the stue's sofa group follow the architect's plan
+    // 1; elsewhere a plain Scandinavian layout. Fixed fittings (downlights, pendants, ceiling
+    // lights) belong to the building and stay untagged.
+    let furnTag = Tag(name: "Møblering")
+    /// Places an object by a point on its local frame (`anchor`, e.g. the middle of its back)
+    /// with its front (local −y) turned towards `facing`.
+    func place(_ name: String, _ object: ParametricObject, anchor: Vec2, at c: Vec2, facing f: Vec2, z: Double,
+               tagged: Bool = true, materials: [Int: String] = [:]) {
+        let angle = atan2(f.x, -f.y)
+        let ra = Vec2(anchor.x * cos(angle) - anchor.y * sin(angle), anchor.x * sin(angle) + anchor.y * cos(angle))
+        let o = c - ra
+        var e = Entity(name: name, transform: .translation(Vec3(o.x, o.y, z)) * .rotation(angle: angle, axis: .unitZ), content: .parametric(object))
+        if tagged { e.tag = furnTag.id }
+        e.materials = materials
+        b.insert(e)
+    }
+    /// Against a wall: `back` is the middle of the piece's back on the wall face.
+    func furnish(_ name: String, _ kind: FurnitureSpec.Kind, back: Vec2, facing f: Vec2, z: Double,
+                 width: Double? = nil, depth: Double? = nil, height: Double? = nil, materials: [Int: String] = [:]) {
+        let s = FurnitureSpec(kind: kind, width: width, depth: depth, height: height)
+        place(name, .furniture(s), anchor: Vec2(s.width / 2, s.depth), at: back, facing: f, z: z, materials: materials)
+    }
+    /// Free-standing: `centre` is the middle of its footprint.
+    func furnishAt(_ name: String, _ kind: FurnitureSpec.Kind, centre: Vec2, facing f: Vec2, z: Double,
+                   width: Double? = nil, depth: Double? = nil, height: Double? = nil, materials: [Int: String] = [:]) {
+        let s = FurnitureSpec(kind: kind, width: width, depth: depth, height: height)
+        place(name, .furniture(s), anchor: Vec2(s.width / 2, s.depth / 2), at: centre, facing: f, z: z, materials: materials)
+    }
+    /// A curtain on a window: `centre` on the wall face, hung from a track at `top`.
+    func curtain(_ name: String, centre: Vec2, facing f: Vec2, width: Double, z: Double, top: Double) {
+        furnish(name, .curtain, back: centre, facing: f, z: z, width: width, height: top - z)
+    }
+    /// A light: ceiling fittings at the ceiling point, lamps on the floor or a table top.
+    func light(_ name: String, _ spec: LightSpec, at p: Vec3, materials: [Int: String] = [:]) {
+        place(name, .light(spec), anchor: .zero, at: p.xy, facing: Vec2(0, -1), z: p.z, tagged: spec.kind.isPortable, materials: materials)
+    }
+    func downlights(_ name: String, _ pts: [Vec2], z: Double, lumens: Double = 600) {
+        for (i, p) in pts.enumerated() { light("\(name) \(i + 1)", LightSpec(kind: .downlight, lumens: lumens), at: Vec3(p.x, p.y, z)) }
+    }
+    /// Roof underside above the loft floor at `y` (the slat ceiling hangs 40 below it).
+    func loftCeiling(_ y: Double) -> Double { L3 + roofZ(y) - 40 }
+    let c2 = L3 - 150                                   // second-floor ceiling under the loft floor
+    let south = Vec2(0, -1), north = Vec2(0, 1), east = Vec2(1, 0), west = Vec2(-1, 0)
+
+    // 1. etasje. Sov 1 (X 1925–4650): bed on the west wall, head north (plan 1); desk east of
+    // the window.
+    furnish("Seng sov 1", .bed, back: Vec2(2375, 3950), facing: south, z: L1, width: 900, depth: 2000, materials: [1: "textile-sand"])
+    furnish("Nattbord sov 1", .nightstand, back: Vec2(3075, 3950), facing: south, z: L1)
+    furnish("Skrivebord sov 1", .desk, back: Vec2(3900, 250), facing: north, z: L1, width: 1200, depth: 600)
+    furnish("Stol sov 1", .diningChair, back: Vec2(3900, 1220), facing: south, z: L1, materials: [1: "textile-grey"])
+    furnishAt("Teppe sov 1", .rug, centre: Vec2(3350, 1900), facing: south, z: L1, width: 1700, depth: 1200)
+    curtain("Gardin sov 1", centre: Vec2(2801, 250), facing: north, width: 1300, z: L1 + 10, top: ceil1)
+    light("Taklampe sov 1", LightSpec(kind: .ceiling, diameter: 350), at: Vec3(3290, 2100, ceil1))
+    // Sov 2 (X 4750–7250): bed on the west wall, head south, nightstand by the head (plan 1).
+    furnish("Seng sov 2", .bed, back: Vec2(5200, 250), facing: north, z: L1, width: 900, depth: 2000, materials: [1: "textile-sand"])
+    furnish("Nattbord sov 2", .nightstand, back: Vec2(5855, 250), facing: north, z: L1, width: 400)
+    furnishAt("Teppe sov 2", .rug, centre: Vec2(6250, 2500), facing: south, z: L1, width: 1600, depth: 1100)
+    curtain("Gardin sov 2", centre: Vec2(6531, 250), facing: north, width: 940, z: L1 + 10, top: ceil1)
+    light("Taklampe sov 2", LightSpec(kind: .ceiling, diameter: 350), at: Vec3(6000, 2100, ceil1))
+    // Stue (X 7350–10980): sofa on the west wall facing east, coffee table, TV on the east wall
+    // (plan 1); a reading lamp at the sofa's north end, a side table and lamp at its south end.
+    furnish("Sofa stue 1. etg", .sofa, back: Vec2(7350, 2100), facing: east, z: L1, materials: [1: "textile-grey", 4: "textile-rust"])
+    furnishAt("Sofabord stue 1. etg", .coffeeTable, centre: Vec2(8950, 2100), facing: east, z: L1)
+    furnishAt("Teppe stue 1. etg", .rug, centre: Vec2(8900, 2100), facing: east, z: L1, width: 2400, depth: 1700)
+    furnish("TV-benk stue 1. etg", .tvBench, back: Vec2(10980, 2100), facing: west, z: L1)
+    furnish("TV stue 1. etg", .tv, back: Vec2(10980, 2100), facing: west, z: L1 + 800)
+    furnishAt("Sidebord stue 1. etg", .sideTable, centre: Vec2(7650, 700), facing: east, z: L1)
+    light("Bordlampe stue 1. etg", LightSpec(kind: .tableLamp, diameter: 280, drop: 480), at: Vec3(7650, 700, L1 + 500))
+    light("Gulvlampe stue 1. etg", LightSpec(kind: .floorLamp, diameter: 420), at: Vec3(7650, 3500, L1))
+    curtain("Gardin stue 1. etg", centre: Vec2(8300, 250), facing: north, width: 1400, z: L1 + 10, top: ceil1)
+    downlights("Downlight stue 1. etg", [Vec2(8400, 1200), Vec2(10000, 1200), Vec2(8400, 3000), Vec2(10000, 3000)], z: ceil1)
+    // Framtidig sov: a ceiling light and a curtain until it is walled off.
+    curtain("Gardin fremt. sov", centre: Vec2(11731, 250), facing: north, width: 1300, z: L1 + 10, top: ceil1)
+    light("Taklampe fremt. sov", LightSpec(kind: .ceiling, diameter: 350), at: Vec3(12300, 2100, ceil1))
+    // Halls and wet rooms.
+    light("Taklampe ytter gang", LightSpec(kind: .ceiling, diameter: 300), at: Vec3(1050, 2100, ceil1))
+    light("Taklampe entré", LightSpec(kind: .ceiling, diameter: 300), at: Vec3(1050, 4700, ceil1))
+    downlights("Downlight gang", [Vec2(2800, 4700), Vec2(4400, 4700), Vec2(6000, 4700), Vec2(7600, 4700), Vec2(9200, 4700), Vec2(10400, 4700)], z: ceil1 - 220)
+    downlights("Downlight vask/tek", [Vec2(3000, 6600), Vec2(5000, 6600)], z: ceil1)
+    downlights("Downlight dusj/WC", [Vec2(1040, 6100), Vec2(1040, 7300)], z: ceil1)
+    downlights("Downlight bad 1. etg", [Vec2(12200, 6300), Vec2(12200, 7250)], z: ceil1)
+
+    // 2. etasje. A round wood stove west of the column under the ridge beam, in the open void
+    // so its black flue rises straight to the roof. Clear of the column (pine, combustible)
+    // by 500 and of the ridge beam (Y 3930–4070) by 115 to the insulated chimney; the outlet
+    // 1 m above the roof surface. (Clearances follow common practice; the chosen stove's
+    // installation manual governs.)
+    let stove = Vec2(6650 - 500 - 240, 3700)
+    let roofTopAtStove = L3 + roofZ(stove.y) + 250 / cos(atan(slope))
+    place("Peisovn", .fireplace(FireplaceSpec(insulatedFrom: loftCeiling(stove.y) - 600 - L2, flueTop: roofTopAtStove + 1000 - L2)),
+          anchor: .zero, at: stove, facing: Vec2(-0.8, -0.6), z: L2, tagged: false)
+    // The living room faces the stove: sofa with its back to the west, coffee table, rug, an
+    // armchair by the terrace door, reading and table lamps, a plant by the island.
+    furnish("Sofa stue 2. etg", .sofa, back: Vec2(3000, 2500), facing: east, z: L2, width: 2600, materials: [4: "textile-olive"])
+    furnishAt("Sofabord stue 2. etg", .coffeeTable, centre: Vec2(4600, 2500), facing: east, z: L2, width: 1200, depth: 650)
+    furnishAt("Teppe stue 2. etg", .rug, centre: Vec2(4500, 2500), facing: east, z: L2, width: 3000, depth: 2000)
+    furnish("Lenestol stue 2. etg", .armchair, back: Vec2(5500, 900), facing: Vec2(-0.5, 1), z: L2, materials: [1: "leather-cognac"])
+    furnishAt("Sidebord stue 2. etg", .sideTable, centre: Vec2(3450, 950), facing: south, z: L2)
+    light("Bordlampe stue 2. etg", LightSpec(kind: .tableLamp, diameter: 280, drop: 480), at: Vec3(3450, 950, L2 + 500))
+    light("Gulvlampe stue 2. etg", LightSpec(kind: .floorLamp, diameter: 420), at: Vec3(3450, 4100, L2))
+    furnishAt("Plante stue 2. etg", .plant, centre: Vec2(5300, 4450), facing: south, z: L2, width: 550, depth: 550, height: 1600)
+    // Dining table in the south-west glass corner, near the kitchen, under the loft floor's
+    // edge, with two pendants 750 above the table.
+    let dine = Vec2(1550, 1550)
+    furnishAt("Spisebord", .diningTable, centre: dine, facing: south, z: L2, width: 1800, depth: 900)
+    for (i, x) in [-600.0, 0, 600].enumerated() {
+        furnish("Spisestol sør \(i + 1)", .diningChair, back: Vec2(dine.x + x, dine.y - 450 + 80 - 520), facing: north, z: L2, materials: [1: "textile-grey"])
+        furnish("Spisestol nord \(i + 1)", .diningChair, back: Vec2(dine.x + x, dine.y + 450 - 80 + 520), facing: south, z: L2, materials: [1: "textile-grey"])
+    }
+    for (i, x) in [-400.0, 400].enumerated() {
+        light("Pendel spisebord \(i + 1)", LightSpec(kind: .pendant, diameter: 400, drop: c2 - (L2 + 1500), lumens: 1200),
+              at: Vec3(dine.x + x, dine.y, c2), materials: [3: "paint-black"])
+    }
+    // Three opal globes over the island (its middle at X 3470, Y 5430), 1650 above the floor.
+    for (i, x) in [2700.0, 3470, 4240].enumerated() {
+        let ceiling = loftCeiling(5430)
+        light("Pendel kjøkkenøy \(i + 1)", LightSpec(kind: .globe, diameter: 250, drop: ceiling - (L2 + 1650), lumens: 800), at: Vec3(x, 5430, ceiling))
+    }
+    downlights("Downlight kjøkken", [Vec2(800, 7000), Vec2(2000, 7000), Vec2(3200, 7000), Vec2(4400, 7000), Vec2(5600, 7000), Vec2(550, 6400)], z: c2)
+    downlights("Downlight trapperom 2. etg", [Vec2(8300, 5000), Vec2(7400, 4400)], z: c2)
+    // Sov (X 9900–13550, Y 4055–7750): double bed against the north wall (plan 2), nightstands
+    // with lamps, a rug at the foot, a curtain on the east window.
+    furnish("Seng sov 2. etg", .bed, back: Vec2(12150, 7750), facing: south, z: L2, width: 1800, depth: 2100, materials: [1: "textile-grey"])
+    furnish("Nattbord sov 2. etg vest", .nightstand, back: Vec2(11005, 7750), facing: south, z: L2)
+    furnish("Nattbord sov 2. etg øst", .nightstand, back: Vec2(13295, 7750), facing: south, z: L2)
+    light("Nattbordlampe vest", LightSpec(kind: .tableLamp, diameter: 260, drop: 420, lumens: 400), at: Vec3(11005, 7550, L2 + 450))
+    light("Nattbordlampe øst", LightSpec(kind: .tableLamp, diameter: 260, drop: 420, lumens: 400), at: Vec3(13295, 7550, L2 + 450))
+    furnishAt("Teppe sov 2. etg", .rug, centre: Vec2(12150, 5250), facing: south, z: L2, width: 2400, depth: 1600)
+    curtain("Gardin sov 2. etg", centre: Vec2(inR, 4550), facing: west, width: 1300, z: L2 + 10, top: c2)
+    light("Taklampe sov 2. etg", LightSpec(kind: .ceiling, diameter: 400), at: Vec3(11700, 5900, c2))
+    downlights("Downlight bad 2. etg", [Vec2(10700, 1100), Vec2(10700, 2900), Vec2(12750, 850)], z: c2)
+    downlights("Downlight garderobe", [Vec2(12750, 2750)], z: c2)
+
+    // 3. etasje (TV-stue): sofa under the ridge facing a TV bench to the south, coffee table,
+    // rug, an armchair by the stair rail, a reading lamp and a globe over the sitting area.
+    furnish("Sofa TV-stue", .sofa, back: Vec2(11700, 6300), facing: south, z: L3, width: 2600, materials: [1: "textile-olive", 4: "textile-sand"])
+    furnishAt("Sofabord TV-stue", .coffeeTable, centre: Vec2(11700, 4700), facing: south, z: L3)
+    furnishAt("Teppe TV-stue", .rug, centre: Vec2(11700, 4600), facing: south, z: L3, width: 3000, depth: 2000)
+    furnish("TV-benk TV-stue", .tvBench, back: Vec2(11700, 2700), facing: north, z: L3)
+    furnish("TV TV-stue", .tv, back: Vec2(11700, 2780), facing: north, z: L3 + 470)
+    furnish("Lenestol TV-stue", .armchair, back: Vec2(9950, 4700), facing: east, z: L3, materials: [1: "textile-sand"])
+    light("Gulvlampe TV-stue", LightSpec(kind: .floorLamp, diameter: 420), at: Vec3(10300, 6200, L3))
+    furnishAt("Plante TV-stue", .plant, centre: Vec2(13150, 6100), facing: south, z: L3, width: 500, depth: 500, height: 1300)
+    light("Pendel TV-stue", LightSpec(kind: .globe, diameter: 400, drop: loftCeiling(4300) - (L3 + 2100), lumens: 1500), at: Vec3(11700, 4300, loftCeiling(4300)))
+
     b.modifySettings { s in
+        s.tags = [furnTag]
         s.levels = [
             Level(name: "1. etasje", elevation: L1, height: L2 - L1),
             Level(name: "2. etasje", elevation: L2, height: L3 - L2),
@@ -1008,7 +1156,10 @@ case "texture":
             let prefixes = target[0].split(separator: ",").map(String.init)
             let slots = target.count > 1 ? target[1].split(separator: ",").compactMap { Int($0) } : [0]
             // "@kjøkken" targets every cabinet.
-            for e in b.model.allEntities where prefixes.contains(where: { e.name.hasPrefix($0) }) || (prefixes.contains("@kjøkken") && e.content.cabinet != nil) {
+            // "@møbler" targets every piece of furniture with wood (not rugs, curtains or plants).
+            let isWoodFurniture = { (e: Entity) -> Bool in e.content.furniture.map { ![.rug, .curtain, .plant].contains($0.kind) } ?? false }
+            for e in b.model.allEntities where prefixes.contains(where: { e.name.hasPrefix($0) }) || (prefixes.contains("@kjøkken") && e.content.cabinet != nil)
+                || (prefixes.contains("@møbler") && isWoodFurniture(e)) {
                 for slot in slots { b.setMaterial(e.id, slot: slot, r.material.id) }
                 painted += 1
             }
