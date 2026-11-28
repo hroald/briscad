@@ -269,11 +269,32 @@ public enum StairGenerator {
             var left: Vec2 { dir.perpendicular }
             func point(_ u: Double, _ v: Double) -> Vec2 { origin + dir * u + left * v }
         }
-        func box(_ frame: Frame, u0: Double, u1: Double, v0: Double, v1: Double, z0: Double, z1: Double) {
+        func box(_ frame: Frame, u0: Double, u1: Double, v0: Double, v1: Double, z0: Double, z1: Double, part: String? = nil, stock: String = "",
+                 into target: UnsafeMutablePointer<TriMesh>? = nil) {
             let corners = [frame.point(u0, v0), frame.point(u1, v0), frame.point(u1, v1), frame.point(u0, v1)]
             let poly = Polygon2(outer: corners).normalized()
-            mesh.append(TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, z0), normal: .unitZ), height: z1 - z0))
+            let piece = TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, z0), normal: .unitZ), height: z1 - z0)
+            if let target { target.pointee.append(piece); return }
+            if let part {
+                let dims = [u1 - u0, v1 - v0, z1 - z0].sorted(by: >)
+                mesh.appendPart(piece, name: part, length: dims[0], width: dims[1], thickness: dims[2], material: stock)
+            } else {
+                mesh.append(piece)
+            }
         }
+        /// A polygon piece (winder tread) as a part: its size along its longest edge.
+        func appendPolygonPart(_ piece: TriMesh, _ ring: [Vec2], name: String, thickness: Double, stock: String) {
+            var best = (0.0, Vec2(1, 0))
+            for i in ring.indices {
+                let d = ring[(i + 1) % ring.count] - ring[i]
+                if d.length > best.0 { best = (d.length, d / d.length) }
+            }
+            let u = best.1, v = u.perpendicular
+            let us = ring.map { $0.dot(u) }, vs = ring.map { $0.dot(v) }
+            let a = (us.max()! - us.min()!), b = (vs.max()! - vs.min()!)
+            mesh.appendPart(piece, name: name, length: max(a, b), width: min(a, b), thickness: thickness, material: stock)
+        }
+        var treadNo = 0, riserNo = 0
 
         var railMesh = TriMesh()   // handrails and posts, material slot 2
         func railBox(_ frame: Frame, u0: Double, u1: Double, v0: Double, v1: Double, z0: Double, z1: Double) {
@@ -305,8 +326,9 @@ public enum StairGenerator {
                 let hu: Vec2 = dir * (bw / 2), hv: Vec2 = n * (bw / 2)
                 let p0: Vec2 = c - hu - hv, p1: Vec2 = c + hu - hv, p2: Vec2 = c + hu + hv, p3: Vec2 = c - hu + hv
                 let ring: [Vec2] = [p0, p1, p2, p3]
-                railMesh.append(TriMesh.extrude(Polygon2(outer: ring).normalized(), on: Plane(origin: Vec3(0, 0, z0), normal: .unitZ), height: z1 - z0))
                 balusterCount += 1
+                railMesh.appendPart(TriMesh.extrude(Polygon2(outer: ring).normalized(), on: Plane(origin: Vec3(0, 0, z0), normal: .unitZ), height: z1 - z0),
+                                    name: "Spile \(balusterCount)", length: z1 - z0, width: bw, thickness: bw, material: "Spiler \(Int(bw))×\(Int(bw))")
             }
         }
         /// Handrail polylines per side (seen climbing): plan point, tread top below it.
@@ -334,9 +356,12 @@ public enum StairGenerator {
             for i in 0..<steps {
                 let u0 = Double(i) * g, u1 = u0 + g + spec.nosing
                 let top = z + Double(i + 1) * r
-                box(frame, u0: u0 - spec.nosing, u1: u1 - spec.nosing, v0: 0, v1: w, z0: top - t, z1: top)
+                treadNo += 1
+                box(frame, u0: u0 - spec.nosing, u1: u1 - spec.nosing, v0: 0, v1: w, z0: top - t, z1: top,
+                    part: "Inntrinn \(treadNo)", stock: "Eik limt \(Int(t)) mm")
                 if spec.closedRisers {
-                    box(frame, u0: u0, u1: u0 + 20, v0: 0, v1: w, z0: top - r, z1: top - t)
+                    riserNo += 1
+                    box(frame, u0: u0, u1: u0 + 20, v0: 0, v1: w, z0: top - r, z1: top - t, part: "Opptrinn \(riserNo)", stock: "Opptrinn 20 mm")
                 }
                 treads.append(Tread(polygon: Polygon2(outer: [frame.point(u0 - spec.nosing, 0), frame.point(u1 - spec.nosing, 0), frame.point(u1 - spec.nosing, w), frame.point(u0 - spec.nosing, w)]).normalized(), top: top))
                 snaps.append(Vec3(frame.point(u0, 0).x, frame.point(u0, 0).y, top))
@@ -347,12 +372,19 @@ public enum StairGenerator {
             if spec.stringerStyle == .cut || spec.stringerStyle == .centre {
                 let sides: [Double] = spec.stringerStyle == .cut ? [0, w - spec.stringerThickness] : [w / 2 - 40]
                 let beam = spec.stringerStyle == .cut ? spec.stringerThickness : 80.0
-                for side in sides {
+                for (k, side) in sides.enumerated() {
+                    var beamMesh = TriMesh()
                     for i in 0..<steps {
                         let u0 = Double(i) * g, top = z + Double(i + 1) * r
                         let below = spec.stringerStyle == .cut ? r + 120 : r + 160
-                        box(frame, u0: u0, u1: u0 + g, v0: side, v1: side + beam, z0: top - t - below, z1: top - t)
+                        box(frame, u0: u0, u1: u0 + g, v0: side, v1: side + beam, z0: top - t - below, z1: top - t, into: &beamMesh)
                     }
+                    // One stringer per side, cut from a board along the pitch.
+                    let run = Double(steps) * g, rise = Double(steps) * r
+                    let below = spec.stringerStyle == .cut ? r + 120 : r + 160
+                    let name = spec.stringerStyle == .centre ? "Midtvange" : (k == 0 ? "Vange høyre" : "Vange venstre")
+                    mesh.appendPart(beamMesh, name: name, length: (run * run + rise * rise).squareRoot() + g, width: below * g / (g * g + r * r).squareRoot() + r,
+                                    thickness: beam, material: "Vange limtre/LVL \(Int(beam)) mm")
                 }
             }
             for side in spec.stringerStyle == .closed ? [0.0, w - spec.stringerThickness] : [] {
@@ -362,7 +394,9 @@ public enum StairGenerator {
                 let sidePoly = [Vec3(p0.x, p0.y, zb0), Vec3(p1.x, p1.y, zb1), Vec3(p1.x, p1.y, zt1), Vec3(p0.x, p0.y, zt0)]
                 let plane = Plane(origin: sidePoly[0], normal: Vec3(frame.left.x, frame.left.y, 0))
                 let poly2 = Polygon2(outer: sidePoly.map { plane.to2D($0) }).normalized()
-                mesh.append(TriMesh.extrude(poly2, on: plane, height: spec.stringerThickness))
+                mesh.appendPart(TriMesh.extrude(poly2, on: plane, height: spec.stringerThickness), name: side == 0 ? "Vange høyre" : "Vange venstre",
+                                length: (length * length + Double(steps * steps) * r * r).squareRoot(), width: spec.stringerDepth,
+                                thickness: spec.stringerThickness, material: "Vange limtre/LVL \(Int(spec.stringerThickness)) mm")
             }
             // Handrail points: one per tread front, 40 mm in from each edge; the next part of
             // the stair carries on from where this flight ends (the last flight closes it).
@@ -509,14 +543,18 @@ public enum StairGenerator {
                 for q in poly.outer where !unique.contains(where: { $0.isApproximately(q) }) { unique.append(q) }
                 poly = Polygon2(outer: unique).normalized()
                 guard poly.outer.count >= 3, poly.area > 1 else { continue }
-                mesh.append(TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, top - t), normal: .unitZ), height: t))
+                treadNo += 1
+                appendPolygonPart(TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, top - t), normal: .unitZ), height: t), poly.outer,
+                                  name: "Svingtrinn \(treadNo)", thickness: t, stock: "Eik limt \(Int(t)) mm")
                 if spec.closedRisers {
                     let p0 = real(a.inner), p1 = real(a.outer)
                     let n2 = (p1 - p0).perpendicular
                     guard n2.length > 1e-9 else { continue }
                     let plane = Plane(origin: Vec3(p0.x, p0.y, top - r), normal: Vec3(n2.normalized.x, n2.normalized.y, 0))
                     let quad = [Vec3(p0.x, p0.y, top - r), Vec3(p1.x, p1.y, top - r), Vec3(p1.x, p1.y, top - t), Vec3(p0.x, p0.y, top - t)]
-                    mesh.append(TriMesh.extrude(Polygon2(outer: quad.map { plane.to2D($0) }).normalized(), on: plane, height: 20))
+                    riserNo += 1
+                    mesh.appendPart(TriMesh.extrude(Polygon2(outer: quad.map { plane.to2D($0) }).normalized(), on: plane, height: 20),
+                                    name: "Opptrinn \(riserNo)", length: p0.distance(to: p1), width: r - t, thickness: 20, material: "Opptrinn 20 mm")
                 }
                 footprint.append(poly)
                 treads.append(Tread(polygon: poly, top: top))
@@ -562,7 +600,9 @@ public enum StairGenerator {
                         let plane = Plane(origin: side[0], normal: Vec3(n.x, n.y, 0))
                         let poly2 = Polygon2(outer: side.map { plane.to2D($0) }).normalized()
                         guard poly2.area > 1 else { continue }
-                        mesh.append(TriMesh.extrude(poly2, on: plane, height: spec.stringerThickness))
+                        mesh.appendPart(TriMesh.extrude(poly2, on: plane, height: spec.stringerThickness), name: "Vange i sving",
+                                        length: (pb - pa).length, width: abs(zb1 - zb0) + abs(za1 - za0) / 2 + 200,
+                                        thickness: spec.stringerThickness, material: "Vange limtre/LVL \(Int(spec.stringerThickness)) mm")
                     }
                 }
             }
@@ -617,7 +657,9 @@ public enum StairGenerator {
                 for k in 0...segs { ring.append(at(outerR, a0 + (a1 - a0) * Double(k) / Double(segs))) }
                 ring.append(at(rc, a1)); ring.append(at(rc, a0))
                 let poly = Polygon2(outer: ring).normalized()
-                mesh.append(TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, top - t), normal: .unitZ), height: t))
+                treadNo += 1
+                appendPolygonPart(TriMesh.extrude(poly, on: Plane(origin: Vec3(0, 0, top - t), normal: .unitZ), height: t), poly.outer,
+                                  name: "Trinn \(treadNo)", thickness: t, stock: "Eik limt \(Int(t)) mm")
                 footprint.append(poly)
                 treads.append(Tread(polygon: poly, top: top))
                 snaps.append(Vec3(at(outerR, a1).x, at(outerR, a1).y, top))
@@ -709,8 +751,9 @@ public enum StairGenerator {
             for (p, low, high) in newels where !wall && !guarded(p) {
                 let hp = 35.0
                 let ring = [p + Vec2(-hp, -hp), p + Vec2(hp, -hp), p + Vec2(hp, hp), p + Vec2(-hp, hp)]
-                railMesh.append(TriMesh.extrude(Polygon2(outer: ring).normalized(), on: Plane(origin: Vec3(0, 0, low - t), normal: .unitZ), height: high - low + t + hh + 40))
                 postCount += 1
+                railMesh.appendPart(TriMesh.extrude(Polygon2(outer: ring).normalized(), on: Plane(origin: Vec3(0, 0, low - t), normal: .unitZ), height: high - low + t + hh + 40),
+                                    name: "Stolpe \(postCount)", length: high - low + t + hh + 40, width: 2 * hp, thickness: 2 * hp, material: "Stolpe \(Int(2 * hp))×\(Int(2 * hp))")
             }
             // Where no newel stands at an inner corner (a wall or a guard there) the rail cuts
             // across the corner instead of dropping into it.
@@ -761,7 +804,8 @@ public enum StairGenerator {
                 let n2 = d.perpendicular.normalized
                 let quad = [Vec3(a.x, a.y, a.z - 50), Vec3(b.x, b.y, b.z - 50), b, a]
                 let plane = Plane(origin: quad[0] - Vec3(n2.x, n2.y, 0) * 20, normal: Vec3(n2.x, n2.y, 0))
-                railMesh.append(TriMesh.extrude(Polygon2(outer: quad.map { plane.to2D($0 - Vec3(n2.x, n2.y, 0) * 20) }).normalized(), on: plane, height: 40))
+                railMesh.appendPart(TriMesh.extrude(Polygon2(outer: quad.map { plane.to2D($0 - Vec3(n2.x, n2.y, 0) * 20) }).normalized(), on: plane, height: 40),
+                                    name: "Håndløper", length: (b - a).length, width: 50, thickness: 40, material: "Håndløper 40×50 eik")
                 handrail += (b - a).length
             }
             for i in 0..<(pts.count - 1) {

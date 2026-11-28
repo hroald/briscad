@@ -138,6 +138,14 @@ public enum Picker {
         return Int(mesh.slot(ofTriangle: hit.triangle))
     }
 
+    /// The physical part (index into the mesh's parts) a ray hits on an entity's own mesh.
+    public static func hitPart(_ id: EntityID, model: Model, ray: Ray) -> Int? {
+        guard let e = model[id], let mesh = e.localMesh(), !mesh.parts.isEmpty else { return nil }
+        let local = model.worldTransform(of: id).inverse.apply(to: ray)
+        guard let hit = mesh.intersect(local) else { return nil }
+        return mesh.part(ofTriangle: hit.triangle)
+    }
+
     static func pickSubtree(_ id: EntityID, model: Model, ray: Ray) -> (t: Double, point: Vec3)? {
         var best: (Double, Vec3)? = nil
         func visit(_ eid: EntityID) {

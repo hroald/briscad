@@ -23,6 +23,13 @@ struct ContentView: View {
         if let v = environment["BRISCAD_LABELS"] { env.showRoomLabels = v != "0" }
         if let v = environment["BRISCAD_SYSTEMCOLORS"] { env.showSystemColors = v != "0" }
         if let v = environment["BRISCAD_FURNITURE"] { env.setFurnishing(v != "0") }
+        // BRISCAD_SELECT="<entity name>" [BRISCAD_PART=<index>] selects an object (and one of its
+        // pieces) for scripted screenshots of the inspector.
+        if let name = environment["BRISCAD_SELECT"], let e = document.document.model.allEntities.first(where: { $0.name == name }) {
+            env.selection = [.entity(e.id)]
+            if let p = environment["BRISCAD_PART"].flatMap(Int.init) { env.selectedPart = (e.id, p) }
+            SelectTool.drawSelection(env)
+        }
         if let v = environment["BRISCAD_STYLE"], let m = RenderStyle.Mode(rawValue: v) { env.style.mode = m }
         if environment["BRISCAD_SHADOWS"] == "1" { env.style.shadows = true }
         // BRISCAD_CAMERA="ex,ey,ez,tx,ty,tz" stands the camera at a point looking at a target.

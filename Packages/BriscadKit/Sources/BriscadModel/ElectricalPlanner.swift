@@ -23,9 +23,13 @@ public enum ElectricalPlanner {
         /// zone height; nil carries on from the previous group.
         public var via: [Vec2]
         public var dimmer: Bool
+        /// The door the switch goes beside (a wall entity and the index of its door opening):
+        /// when set, the switch is placed on the handle (latch) side of it, on the wall face of
+        /// the room the group's fittings are in, overriding `switchAt`.
+        public var door: (wall: EntityID, opening: Int)?
 
         public init(name: String, lights: [EntityID], switchAt: Vec3, switchFacing: Vec2, zone: @escaping (Vec2) -> Double,
-                    via: [Vec2] = [], dimmer: Bool = false) {
+                    via: [Vec2] = [], dimmer: Bool = false, door: (wall: EntityID, opening: Int)? = nil) {
             self.name = name
             self.lights = lights
             self.switchAt = switchAt
@@ -33,6 +37,7 @@ public enum ElectricalPlanner {
             self.zone = zone
             self.via = via
             self.dimmer = dimmer
+            self.door = door
         }
     }
 
@@ -46,6 +51,57 @@ public enum ElectricalPlanner {
             self.riser = riser
             self.groups = groups
         }
+    }
+
+    /// Where a light switch goes beside a door: on the latch side (away from the hinges),
+    /// `offset` beyond the opening's edge, at `height` above the wall's base, on the face
+    /// towards `room` (a plan point in the room the switch serves). Returns the point on the wall
+    /// face and the direction the switch faces.
+    public static func switchBesideDoor(_ model: Model, wall: EntityID, opening: Int, room: Vec2,
+                                        offset: Double = 150, height: Double = 1050) -> (at: Vec3, facing: Vec2)? {
+        guard let e = model[wall], let w = e.content.wall, w.openings.indices.contains(opening) else { return nil }
+        let o = w.openings[opening]
+        guard w.points.indices.contains(o.segment) else { return nil }
+        let a = w.points[o.segment], b = w.points[(o.segment + 1) % w.points.count]
+        let len = a.distance(to: b)
+        guard len > 1 else { return nil }
+        let dir = (b - a) / len, n = dir.perpendicular
+        // Latch jamb: the end away from the hinge.
+        let latchS = o.hinge == .left ? o.offset + o.width + offset : o.offset - offset
+        let world = model.worldTransform(of: wall)
+        let centre = world.apply(toPoint: Vec3(a.x + dir.x * (o.offset + o.width / 2), a.y + dir.y * (o.offset + o.width / 2), 0)).xy
+        // The face towards the room.
+        let nw3 = world.apply(toNormal: Vec3(n.x, n.y, 0))
+        let nw = Vec2(nw3.x, nw3.y).normalized
+        let side: Double = (room - centre).dot(nw) >= 0 ? 1 : -1
+        // A wall meeting this face near the latch jamb (a room corner) limits the offset: the
+        // plate (80 wide) keeps 10 off it.
+        let latchDir: Vec2 = o.hinge == .left ? dir : -dir
+        let jamb = a + dir * (o.hinge == .left ? o.offset + o.width : o.offset) + n * (side * w.thickness / 2)
+        var space = Double.infinity
+        for other in model.allEntities where other.id != wall {
+            guard let ow = other.content.wall, abs(ow.baseZ - w.baseZ) < 500 else { continue }
+            let t = model.worldTransform(of: other.id), inv = world.inverse
+            let pts = ow.points.map { inv.apply(toPoint: t.apply(toPoint: Vec3($0.x, $0.y, 0))).xy }
+            let segs = ow.closed ? pts.count : pts.count - 1
+            for i in 0..<max(0, segs) {
+                let q0 = pts[i], q1 = pts[(i + 1) % pts.count]
+                // Where the cross wall's centreline crosses the face line beyond the jamb.
+                let e = q1 - q0, den = latchDir.x * e.y - latchDir.y * e.x
+                guard abs(den) > 1e-9 else { continue }
+                let d0 = q0 - jamb
+                let s1 = (d0.x * e.y - d0.y * e.x) / den, u = (d0.x * latchDir.y - d0.y * latchDir.x) / den
+                guard u >= -0.01, u <= 1.01, s1 > 0, s1 < 400 else { continue }
+                let sinA = abs(den) / e.length
+                space = min(space, s1 - ow.thickness / 2 / max(sinA, 0.2))
+            }
+        }
+        let off = min(offset, max(45, space - 50))
+        let latchAt = o.hinge == .left ? o.offset + o.width + off : o.offset - off
+        _ = latchS
+        let p = a + dir * latchAt + n * (side * w.thickness / 2)
+        let pw = world.apply(toPoint: Vec3(p.x, p.y, w.baseZ + height))
+        return (pw, nw * side)
     }
 
     /// Inserts the cable runs and switches of `circuits`. Returns the cable entities' total
@@ -64,6 +120,14 @@ public enum ElectricalPlanner {
                     return (id, b.model.worldTransform(of: id).apply(toPoint: .zero))
                 }
                 guard !points.isEmpty else { continue }
+                var group = group
+                if let d = group.door {
+                    let room = points.map { $0.1.xy }.reduce(Vec2.zero, +) / Double(points.count)
+                    if let sw = switchBesideDoor(b.model, wall: d.wall, opening: d.opening, room: room) {
+                        group.switchAt = sw.at
+                        group.switchFacing = sw.facing
+                    }
+                }
                 // Into the group: through its via points, then to the nearest fitting.
                 var at2 = current.xy
                 for v in group.via {
@@ -90,9 +154,11 @@ public enum ElectricalPlanner {
                 // Switch leg: from the first fitting through the zone to above the switch and
                 // straight down the wall to it.
                 let sw = group.switchAt
+                // The leg drops inside the wall, 30 behind the face the switch is on.
+                let inWall = sw.xy - group.switchFacing.normalized * 30
                 var leg = [first.1]
-                leg += route(from: first.1.xy, to: sw.xy, zone: group.zone, startZ: group.zone(first.1.xy))
-                leg.append(Vec3(sw.x, sw.y, sw.z + 45))
+                leg += route(from: first.1.xy, to: inWall, zone: group.zone, startZ: group.zone(first.1.xy))
+                leg.append(Vec3(inWall.x, inWall.y, sw.z + 45))
                 insert(leg, .switchLeg, circuit.name, into: &b, lengths: &lengths)
                 let key = "\(Int(sw.x.rounded()))|\(Int(sw.y.rounded()))|\(Int(sw.z.rounded()))"
                 if switches[key] == nil { switches[key] = (sw, group.switchFacing, [], false); switchOrder.append(key) }

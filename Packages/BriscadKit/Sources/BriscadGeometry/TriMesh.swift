@@ -9,6 +9,9 @@ public struct TriMesh: Sendable, Equatable, Codable {
     /// Material slot per triangle (which part of the object it belongs to); empty means
     /// every triangle is in slot 0.
     public var slots: [UInt8]
+    /// Physical pieces the mesh is made of (a slat, a tread), each a run of consecutive
+    /// triangles with its cut size: for picking one piece and for cut lists.
+    public var parts: [MeshPart] = []
 
     public init(positions: [Vec3] = [], normals: [Vec3] = [], indices: [UInt32] = [], slots: [UInt8] = []) {
         self.positions = positions
@@ -17,7 +20,7 @@ public struct TriMesh: Sendable, Equatable, Codable {
         self.slots = slots
     }
 
-    private enum CodingKeys: String, CodingKey { case positions, normals, indices, slots }
+    private enum CodingKeys: String, CodingKey { case positions, normals, indices, slots, parts }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -25,6 +28,7 @@ public struct TriMesh: Sendable, Equatable, Codable {
         normals = try c.decode([Vec3].self, forKey: .normals)
         indices = try c.decode([UInt32].self, forKey: .indices)
         slots = try c.decodeIfPresent([UInt8].self, forKey: .slots) ?? []
+        parts = try c.decodeIfPresent([MeshPart].self, forKey: .parts) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -33,6 +37,29 @@ public struct TriMesh: Sendable, Equatable, Codable {
         try c.encode(normals, forKey: .normals)
         try c.encode(indices, forKey: .indices)
         if !slots.isEmpty { try c.encode(slots, forKey: .slots) }
+        if !parts.isEmpty { try c.encode(parts, forKey: .parts) }
+    }
+
+    /// Appends `piece` as one named physical part with its cut size.
+    public mutating func appendPart(_ piece: TriMesh, name: String, length: Double, width: Double, thickness: Double,
+                                    chamfer: Double = 0, material: String = "", note: String = "") {
+        let first = triangleCount
+        append(piece)
+        parts.append(MeshPart(name: name, firstTriangle: first, triangleCount: triangleCount - first,
+                              length: length, width: width, thickness: thickness, chamfer: chamfer, material: material, note: note))
+    }
+
+    /// Index into `parts` of the piece a triangle belongs to.
+    public func part(ofTriangle t: Int) -> Int? {
+        parts.firstIndex { t >= $0.firstTriangle && t < $0.firstTriangle + $0.triangleCount }
+    }
+
+    /// The triangles of one part, as their own mesh (for highlighting).
+    public func partMesh(_ index: Int) -> TriMesh {
+        guard parts.indices.contains(index) else { return TriMesh() }
+        let p = parts[index]
+        let idx = Array(indices[(p.firstTriangle * 3)..<((p.firstTriangle + p.triangleCount) * 3)])
+        return TriMesh(positions: positions, normals: normals, indices: idx)
     }
 
     /// Slot of a triangle (0 when none were assigned).
@@ -55,6 +82,7 @@ public struct TriMesh: Sendable, Equatable, Codable {
     /// The triangles whose slot passes `keep` (positions are kept as they are).
     public func filteringSlots(_ keep: (UInt8) -> Bool) -> TriMesh {
         var out = TriMesh(positions: positions, normals: normals)
+        // Parts are dropped: their triangle runs no longer hold.
         for t in 0..<triangleCount where keep(slot(ofTriangle: t)) {
             out.indices += [indices[t * 3], indices[t * 3 + 1], indices[t * 3 + 2]]
             out.slots.append(slot(ofTriangle: t))
@@ -81,6 +109,7 @@ public struct TriMesh: Sendable, Equatable, Codable {
         positions.append(contentsOf: other.positions)
         normals.append(contentsOf: other.normals)
         indices.append(contentsOf: other.indices.map { $0 + offset })
+        parts += other.parts.map { var p = $0; p.firstTriangle += mine; return p }
         if !slots.isEmpty || !other.slots.isEmpty {
             if slots.count < mine { slots += Array(repeating: 0, count: mine - slots.count) }
             slots += other.slots
@@ -89,12 +118,14 @@ public struct TriMesh: Sendable, Equatable, Codable {
     }
 
     public func transformed(by t: Transform) -> TriMesh {
-        TriMesh(
+        var m = TriMesh(
             positions: positions.map { t.apply(toPoint: $0) },
             normals: normals.map { t.apply(toNormal: $0) },
             indices: indices,
             slots: slots
         )
+        m.parts = parts
+        return m
     }
 
     /// Adds a planar face with flat normals (positions duplicated per face, so edges stay sharp).

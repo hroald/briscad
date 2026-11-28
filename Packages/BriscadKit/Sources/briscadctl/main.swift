@@ -944,25 +944,30 @@ func houseModel() -> Model {
     let sw1 = L1 + 1050, sw2 = L2 + 1050, sw3 = L3 + 1050
     let landing = Vec3(6795, 5450, sw2)                 // kitchen end wall, facing the stair landing
     typealias G = ElectricalPlanner.Group
+    /// A wall's door opening, by the wall's name and the door's index among its openings: the
+    /// switch goes on its handle side.
+    func door(_ wall: String, _ index: Int) -> (wall: EntityID, opening: Int)? {
+        b.model.allEntities.first { $0.name == wall && $0.content.wall != nil }.map { ($0.id, index) }
+    }
     let circuits: [ElectricalPlanner.Circuit] = [
         .init(name: "Kurs 1 Lys 1. etg", riser: [panelTop, Vec3(panelTop.x, panelTop.y, z1)], groups: [
-            G(name: "Vask/teknisk", lights: fittings("Downlight vask/tek"), switchAt: Vec3(4951, 5455, sw1), switchFacing: north, zone: zone1),
-            G(name: "Dusj/WC", lights: fittings("Downlight dusj/WC"), switchAt: Vec3(725, 5455, sw1), switchFacing: north, zone: zone1),
-            G(name: "Entré", lights: fittings("Taklampe entré"), switchAt: Vec3(1825, 4200, sw1), switchFacing: west, zone: zone1),
-            G(name: "Ytter gang", lights: fittings("Taklampe ytter gang"), switchAt: Vec3(725, 3950, sw1), switchFacing: south, zone: zone1),
-            G(name: "Gang", lights: fittings("Downlight gang"), switchAt: Vec3(1925, 5300, sw1), switchFacing: east, zone: zone1),
-            G(name: "Sov 1", lights: fittings("Taklampe sov 1"), switchAt: Vec3(3458, 3950, sw1), switchFacing: south, zone: zone1),
-            G(name: "Sov 2", lights: fittings("Taklampe sov 2"), switchAt: Vec3(6001, 3950, sw1), switchFacing: south, zone: zone1),
-            G(name: "Stue", lights: fittings("Downlight stue 1. etg"), switchAt: Vec3(8001, 3950, sw1), switchFacing: south, zone: zone1, dimmer: true),
-            G(name: "Fremt. sov", lights: fittings("Taklampe fremt. sov"), switchAt: Vec3(11080, 2750, sw1), switchFacing: east, zone: zone1),
-            G(name: "Bad 1. etg", lights: fittings("Downlight bad 1. etg"), switchAt: Vec3(10900, 6750, sw1), switchFacing: east, zone: zone1),
+            G(name: "Vask/teknisk", lights: fittings("Downlight vask/tek"), switchAt: .zero, switchFacing: north, zone: zone1, door: door("Innervegg vask/tek", 1)),
+            G(name: "Dusj/WC", lights: fittings("Downlight dusj/WC"), switchAt: .zero, switchFacing: north, zone: zone1, door: door("Innervegg vask/tek", 0)),
+            G(name: "Entré", lights: fittings("Taklampe entré"), switchAt: .zero, switchFacing: west, zone: zone1, door: door("Innervegg gang 1. etg", 0)),
+            G(name: "Ytter gang", lights: fittings("Taklampe ytter gang"), switchAt: .zero, switchFacing: south, zone: zone1, door: door("Innervegg gang 1. etg", 0)),
+            G(name: "Gang", lights: fittings("Downlight gang"), switchAt: .zero, switchFacing: east, zone: zone1, door: door("Vegg entré/gang", 0)),
+            G(name: "Sov 1", lights: fittings("Taklampe sov 1"), switchAt: .zero, switchFacing: south, zone: zone1, door: door("Innervegg gang 1. etg", 1)),
+            G(name: "Sov 2", lights: fittings("Taklampe sov 2"), switchAt: .zero, switchFacing: south, zone: zone1, door: door("Innervegg gang 1. etg", 2)),
+            G(name: "Stue", lights: fittings("Downlight stue 1. etg"), switchAt: .zero, switchFacing: south, zone: zone1, dimmer: true, door: door("Innervegg gang 1. etg", 3)),
+            G(name: "Fremt. sov", lights: fittings("Taklampe fremt. sov"), switchAt: .zero, switchFacing: east, zone: zone1, door: door("Vegg stue/fremt. sov", 0)),
+            G(name: "Bad 1. etg", lights: fittings("Downlight bad 1. etg"), switchAt: .zero, switchFacing: east, zone: zone1, door: door("Badvegg 1. etg", 1)),
         ]),
         .init(name: "Kurs 2 Lys 2. etg", riser: [panelTop, Vec3(panelTop.x, panelTop.y, z1), Vec3(shaft.x, panelTop.y, z1), Vec3(shaft.x, shaft.y, z1), Vec3(shaft.x, shaft.y, z2)], groups: [
             G(name: "Kjøkken", lights: fittings("Downlight kjøkken"), switchAt: landing, switchFacing: east, zone: zone2),
             G(name: "Trapperom", lights: fittings("Downlight trapperom"), switchAt: landing, switchFacing: east, zone: zone2),
-            G(name: "Sov 2. etg", lights: fittings("Taklampe sov 2. etg"), switchAt: Vec3(9900, 6049, sw2), switchFacing: east, zone: zone2),
-            G(name: "Bad 2. etg", lights: fittings("Downlight bad 2. etg"), switchAt: Vec3(10600, 3955, sw2), switchFacing: south, zone: zone2),
-            G(name: "Garderobe", lights: fittings("Downlight garderobe"), switchAt: Vec3(12200, 3955, sw2), switchFacing: south, zone: zone2),
+            G(name: "Sov 2. etg", lights: fittings("Taklampe sov 2. etg"), switchAt: .zero, switchFacing: east, zone: zone2, door: door("Innervegg trapp/sov 2. etg", 0)),
+            G(name: "Bad 2. etg", lights: fittings("Downlight bad 2. etg"), switchAt: .zero, switchFacing: south, zone: zone2, door: door("Innervegg sov 2. etg", 0)),
+            G(name: "Garderobe", lights: fittings("Downlight garderobe"), switchAt: .zero, switchFacing: south, zone: zone2, door: door("Innervegg sov 2. etg", 1)),
         ]),
         .init(name: "Kurs 3 Lys tak og hems", riser: [panelTop, Vec3(panelTop.x, panelTop.y, z1), Vec3(shaft.x, panelTop.y, z1), Vec3(shaft.x, shaft.y, z1), Vec3(shaft.x, shaft.y, roofZone(shaft))], groups: [
             G(name: "Spisebord", lights: fittings("Pendel spisebord"), switchAt: landing, switchFacing: east, zone: roofZone, via: [Vec2(shaft.x, 3850)], dimmer: true),

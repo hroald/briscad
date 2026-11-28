@@ -2,6 +2,7 @@ import BriscadCore
 import BriscadGeometry
 import BriscadModel
 import BriscadParametric
+import BriscadQuantities
 import BriscadRules
 import BriscadTools
 import SwiftUI
@@ -191,6 +192,9 @@ private struct PropertiesPane: View {
                 case .entity(let id):
                     if let e = document.model[id] {
                         VStack(spacing: 0) {
+                            if let part = env.selectedPartInfo {
+                                SelectedPartSection(part: part)
+                            }
                             if let wall = e.content.wall {
                                 WallProperties(env: env, entity: e, spec: wall)
                             } else if let stair = e.content.stair {
@@ -208,6 +212,9 @@ private struct PropertiesPane: View {
                             }
                             if !e.content.materialSlotNames.isEmpty {
                                 MaterialsSection(env: env, entity: e)
+                            }
+                            if let mesh = e.localMesh(), !mesh.parts.isEmpty {
+                                CutListSection(entity: e, mesh: mesh)
                             }
                         }
                     }
@@ -418,5 +425,50 @@ struct MaterialsSection: View {
         }
         .formStyle(.grouped)
         .frame(maxHeight: 260)
+    }
+}
+
+
+/// The one piece clicked on (a slat, a tread): its name and cut size.
+private struct SelectedPartSection: View {
+    let part: MeshPart
+    var body: some View {
+        Form {
+            Section("Valgt del: \(part.name)") {
+                LabeledContent("Lengde", value: LengthFormatter.string(part.length))
+                LabeledContent("Bredde", value: LengthFormatter.string(part.width))
+                LabeledContent("Tykkelse", value: LengthFormatter.string(part.thickness))
+                LabeledContent("Fas", value: part.chamfer > 0 ? "\(String(format: "%g", part.chamfer)) mm på langkanter" : "Ingen (rette kanter)")
+                if !part.material.isEmpty { LabeledContent("Materiale", value: part.material) }
+                if !part.note.isEmpty { Text(part.note).font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The object's pieces as a cut list: identical pieces counted together.
+private struct CutListSection: View {
+    let entity: Entity
+    let mesh: TriMesh
+    var body: some View {
+        let parts = MeshPartsCutList.parts(of: mesh, source: entity.name)
+        Form {
+            Section("Kappliste (\(mesh.parts.count) deler)") {
+                ForEach(Array(parts.enumerated()), id: \.offset) { _, p in
+                    LabeledContent {
+                        Text("\(p.quantity) stk").monospacedDigit()
+                    } label: {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("\(p.name)  \(Int(p.length)) × \(Int(p.width)) × \(Int(p.thickness))").monospacedDigit()
+                            Text(p.notes.isEmpty ? p.material : "\(p.material), \(p.notes)").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
     }
 }

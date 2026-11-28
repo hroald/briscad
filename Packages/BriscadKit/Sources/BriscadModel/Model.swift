@@ -444,6 +444,8 @@ public struct Model: Sendable, Equatable, Codable {
         public var entity: EntityID
         public var t: Double
         public var point: Vec3
+        /// The physical part hit (index into the entity's mesh parts), when it has parts.
+        public var part: Int? = nil
     }
 
     /// Nearest entity hit by a world-space ray, ignoring the root and groups themselves.
@@ -462,7 +464,7 @@ public struct Model: Sendable, Equatable, Codable {
                 let p = world.apply(toPoint: local.point(at: hit.t))
                 let t = ray.closestParameter(to: p)
                 if t >= 0, best == nil || t < best!.t {
-                    best = Hit(entity: e.id, t: t, point: p)
+                    best = Hit(entity: e.id, t: t, point: p, part: mesh.part(ofTriangle: hit.triangle))
                 }
             }
         }

@@ -248,6 +248,17 @@ public final class ToolEnvironment {
     /// Ventilation ducts, valves and grilles coloured by system.
     public var showSystemColors = true
 
+    /// The physical piece (a slat, a tread) clicked on when an object was selected: the
+    /// object and the index of the part in its mesh.
+    public var selectedPart: (entity: EntityID, index: Int)?
+
+    /// The selected part's record, when one is selected and still exists.
+    public var selectedPartInfo: MeshPart? {
+        guard let sp = selectedPart, selection.contains(.entity(sp.entity)), let mesh = document.model[sp.entity]?.localMesh(),
+              mesh.parts.indices.contains(sp.index) else { return nil }
+        return mesh.parts[sp.index]
+    }
+
     /// The tag furniture, soft furnishings and portable lamps go on.
     public static let furnishingTagName = "Møblering"
     /// Whether the furnishing tag is shown (true when the model has none).

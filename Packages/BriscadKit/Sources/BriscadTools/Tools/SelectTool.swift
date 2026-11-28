@@ -82,6 +82,13 @@ public final class SelectTool: Tool {
             } else {
                 env.selection = item.map { [$0] } ?? []
             }
+            // The piece under the cursor (a slat in a slat wall), for its own dimensions.
+            if let hit, hit.kind == .entity {
+                let ray = env.clipZ.map { Picker.ray(input.ray, below: $0) } ?? input.ray
+                env.selectedPart = Picker.hitPart(hit.entity, model: env.model, ray: ray).map { (hit.entity, $0) }
+            } else {
+                env.selectedPart = nil
+            }
             SelectTool.drawSelection(env)
         case .doubleClick(let input):
             let hit = Picker.pick(input, in: env)
@@ -94,6 +101,7 @@ public final class SelectTool: Tool {
             SelectTool.deleteSelection(env)
         case .key(.escape, _):
             env.selection.removeAll()
+            env.selectedPart = nil
             SelectTool.drawSelection(env)
         default:
             break
@@ -156,7 +164,7 @@ public final class SelectTool: Tool {
         }
     }
 
-    static func drawSelection(_ env: ToolEnvironment) {
+    public static func drawSelection(_ env: ToolEnvironment) {
         let sel = SIMD4<Float>(0.0, 0.45, 1.0, 0.35)
         let selEdge = SIMD4<Float>(0.0, 0.45, 1.0, 1)
         let hov = SIMD4<Float>(0.0, 0.65, 1.0, 0.2)
@@ -167,6 +175,16 @@ public final class SelectTool: Tool {
                 case .face(let e, let f): o.faceHighlights.append(.init(entity: e, face: f, color: sel))
                 case .edge(let e, let ed): o.edgeHighlights.append(.init(entity: e, edge: ed, color: selEdge, width: 3))
                 case .entity: break
+                }
+            }
+            // The selected piece outlined in orange, drawn over everything.
+            if let sp = env.selectedPart, env.selection.contains(.entity(sp.entity)), let mesh = env.model[sp.entity]?.localMesh(),
+               mesh.parts.indices.contains(sp.index) {
+                let world = env.model.worldTransform(of: sp.entity)
+                let part = mesh.partMesh(sp.index)
+                for (i, j) in part.featureEdges {
+                    o.lines.append(.init(world.apply(toPoint: part.positions[Int(i)]), world.apply(toPoint: part.positions[Int(j)]),
+                                         color: SIMD4(1.0, 0.45, 0.0, 1), width: 3))
                 }
             }
             Gizmo.draw(env, into: &o)

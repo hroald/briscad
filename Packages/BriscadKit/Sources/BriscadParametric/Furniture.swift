@@ -113,6 +113,25 @@ enum Shapes {
         return pts
     }
 
+    /// A centred w × h rectangle with its corners chamfered by `c` (an octagon; a plain
+    /// rectangle when c is 0).
+    static func chamferRect(_ w: Double, _ h: Double, _ c0: Double) -> [Vec2] {
+        let a = w / 2, b = h / 2, c = max(0, min(c0, a - 0.1, b - 0.1))
+        guard c > 0.05 else { return [Vec2(-a, -b), Vec2(a, -b), Vec2(a, b), Vec2(-a, b)] }
+        return [Vec2(-a + c, -b), Vec2(a - c, -b), Vec2(a, -b + c), Vec2(a, b - c), Vec2(a - c, b), Vec2(-a + c, b), Vec2(-a, b - c), Vec2(-a, -b + c)]
+    }
+
+    /// A straight member from `a` to `b` whose cross-section `section` is given in
+    /// (`across`, `up`) coordinates about the axis: a slat, a post, a rail.
+    static func member(from a: Vec3, to b: Vec3, section: [Vec2], across: Vec3, up: Vec3) -> TriMesh {
+        let len = a.distance(to: b)
+        guard len > 1e-6 else { return TriMesh() }
+        let d = (b - a) / len
+        let plane = Plane(origin: a, normal: d)
+        let ring = section.map { plane.to2D(a + across * $0.x + up * $0.y) }
+        return TriMesh.extrude(Polygon2(outer: ring).normalized(), on: plane, height: len)
+    }
+
     static func prism(_ ring: [Vec2], _ z0: Double, _ z1: Double) -> TriMesh {
         TriMesh.extrude(Polygon2(outer: ring).normalized(), on: Plane(origin: Vec3(0, 0, z0), normal: .unitZ), height: z1 - z0)
     }

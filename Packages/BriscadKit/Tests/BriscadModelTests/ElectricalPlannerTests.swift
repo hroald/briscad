@@ -22,6 +22,7 @@ import Testing
         #expect(feed.path.last == Vec3(1000, 1000, 2400))
         let leg = cables.first { $0.role == .switchLeg }!
         #expect(leg.path.last!.z == 1095)
+        #expect(abs(leg.path.last!.y - 20) < 0.01)   // inside the wall, 30 behind the face at y 50
         #expect(b.model.allEntities.contains { $0.content.electricalDevice != nil })
         #expect((lengths["Kurs 1"] ?? 0) > 4000)
     }

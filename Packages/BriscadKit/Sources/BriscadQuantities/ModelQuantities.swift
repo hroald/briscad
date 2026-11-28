@@ -12,13 +12,25 @@ public enum ModelQuantities {
             if let wall = e.content.wall {
                 bom.append(WallQuantities.bill(for: wall, name: e.name))
             } else if let stair = e.content.stair {
-                bom.append(StairQuantities.bill(for: stair, name: e.name))
+                // The pieces the stair is built of, each at its own size; landing framing and
+                // the like (not in the mesh) from the stair's own bill.
+                var b = StairQuantities.bill(for: stair, name: e.name)
+                let pieces = MeshPartsCutList.parts(of: e.content.mesh() ?? TriMesh(), source: e.name)
+                if !pieces.isEmpty {
+                    let modelled = Set(pieces.map(\.name))
+                    b.parts = b.parts.filter { p in !modelled.contains(p.name) && !["Inntrinn", "Opptrinn", "Svingtrinn", "Håndløper", "Stolpe", "Hovedstolpe", "Spiler", "Spile"].contains(p.name) && !p.name.hasPrefix("Vange") } + pieces
+                }
+                bom.append(b)
             } else if let slab = e.content.slab {
                 bom.append(SlabQuantities.bill(for: slab, name: e.name))
             } else if let cabinet = e.content.cabinet {
                 bom.append(CabinetQuantities.bill(for: cabinet, name: e.name))
             } else if let railing = e.content.railing {
-                bom.append(RailingQuantities.bill(for: railing, name: e.name))
+                var b = RailingQuantities.bill(for: railing, name: e.name)
+                let pieces = MeshPartsCutList.parts(of: e.content.mesh() ?? TriMesh(), source: e.name)
+                // Hidden battens and the like (not in the mesh) stay from the railing's own bill.
+                if !pieces.isEmpty { b.parts = b.parts.filter { !["Spile", "Håndlist", "Rekkverksstolpe", "Bunnlist", "Liggende stag"].contains($0.name) } + pieces }
+                bom.append(b)
             } else if let skirting = e.content.skirting {
                 bom.append(SkirtingQuantities.bill(for: skirting, name: e.name))
             } else if let roof = e.content.roof, e.materialID(slot: 1).hasPrefix("spilepanel") {

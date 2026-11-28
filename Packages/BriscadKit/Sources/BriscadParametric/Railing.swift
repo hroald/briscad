@@ -182,11 +182,34 @@ public enum RailingGenerator {
         var panels: [(Double, Double)] = []
         var snaps: [Vec3] = []
         let z0 = spec.baseZ, h = spec.height
-        func column(_ c: Vec2, _ dir: Vec2, _ a: Double, _ b: Double, _ zLow: Double, _ zHigh: Double, into m: inout TriMesh) {
+        /// A block `a` along `dir` by `b` across it, from zLow to zHigh. Vertical members
+        /// get `chamfer` on their four long edges; a named `part` is recorded with its cut size
+        /// for picking and the cut list.
+        func column(_ c: Vec2, _ dir: Vec2, _ a: Double, _ b: Double, _ zLow: Double, _ zHigh: Double,
+                    chamfer: Double = 0, part: String? = nil, stock: String = "", into m: inout TriMesh) {
             let n = dir.perpendicular
-            let hu: Vec2 = dir * (a / 2), hv: Vec2 = n * (b / 2)
-            let p0: Vec2 = c - hu - hv, p1: Vec2 = c + hu - hv, p2: Vec2 = c + hu + hv, p3: Vec2 = c - hu + hv
-            m.append(TriMesh.extrude(Polygon2(outer: [p0, p1, p2, p3]).normalized(), on: Plane(origin: Vec3(0, 0, zLow), normal: .unitZ), height: zHigh - zLow))
+            let piece: TriMesh
+            let vertical = zHigh - zLow >= max(a, b)
+            if chamfer > 0, vertical {
+                piece = Shapes.member(from: Vec3(c.x, c.y, zLow), to: Vec3(c.x, c.y, zHigh), section: Shapes.chamferRect(a, b, chamfer),
+                                      across: Vec3(dir.x, dir.y, 0), up: Vec3(n.x, n.y, 0))
+            } else if chamfer > 0, a >= b {
+                // A horizontal rail along dir: chamfer its long edges.
+                let mid = (zLow + zHigh) / 2
+                let s = c - dir * (a / 2), e = c + dir * (a / 2)
+                piece = Shapes.member(from: Vec3(s.x, s.y, mid), to: Vec3(e.x, e.y, mid), section: Shapes.chamferRect(b, zHigh - zLow, chamfer),
+                                      across: Vec3(n.x, n.y, 0), up: .unitZ)
+            } else {
+                let hu: Vec2 = dir * (a / 2), hv: Vec2 = n * (b / 2)
+                let p0: Vec2 = c - hu - hv, p1: Vec2 = c + hu - hv, p2: Vec2 = c + hu + hv, p3: Vec2 = c - hu + hv
+                piece = TriMesh.extrude(Polygon2(outer: [p0, p1, p2, p3]).normalized(), on: Plane(origin: Vec3(0, 0, zLow), normal: .unitZ), height: zHigh - zLow)
+            }
+            if let part {
+                let dims = [a, b, zHigh - zLow].sorted(by: >)
+                m.appendPart(piece, name: part, length: dims[0], width: dims[1], thickness: dims[2], chamfer: chamfer, material: stock)
+            } else {
+                m.append(piece)
+            }
         }
         guard spec.path.count >= 2 else { return Output(mesh: TriMesh(), posts: 0, balusters: 0, glassPanels: [], snapPoints: []) }
         if spec.infill == .slatWall {
@@ -205,14 +228,27 @@ public enum RailingGenerator {
                     let s = step * (Double(k) + 0.5)
                     let top = spec.rakeHeight(at: d0 + s)
                     let cut = top < h - 1 || h < 1800   // a low slat railing always has a cap
-                    column(a + dir * s, dir, 32, 64, z0, z0 + (cut ? top - cap + 10 : h), into: &wood)
                     balusters += 1
+                    column(a + dir * s, dir, 32, 64, z0, z0 + (cut ? top - cap + 10 : h), chamfer: 2,
+                           part: "Spile \(balusters)", stock: "Eik heltre 32×64, fas 2 mm", into: &wood)
                 }
                 snaps.append(Vec3(a.x, a.y, z0 + spec.rakeHeight(at: d0)))
                 snaps.append(Vec3(b.x, b.y, z0 + spec.rakeHeight(at: d0 + len)))
                 d0 += len
             }
-            if spec.rake != nil || h < 1800 { capRail(spec, width: capW, depth: cap, into: &wood) }
+            if spec.rake != nil || h < 1800 {
+                var capMesh = TriMesh()
+                capRail(spec, width: capW, depth: cap, into: &capMesh)
+                // Its length along the sloping top (each run's 3D length).
+                var len3 = 0.0, d = 0.0
+                for i in 0..<(spec.path.count - 1) {
+                    let l = spec.path[i].distance(to: spec.path[i + 1])
+                    let dz = spec.rakeHeight(at: d + l) - spec.rakeHeight(at: d)
+                    if min(spec.rakeHeight(at: d), spec.rakeHeight(at: d + l)) < h - 1 { len3 += (l * l + dz * dz).squareRoot() }
+                    d += l
+                }
+                wood.appendPart(capMesh, name: "Avdekningslist", length: len3, width: capW, thickness: cap, material: "Eik heltre \(Int(cap))×\(Int(capW))")
+            }
             var mesh = TriMesh()
             mesh.append(wood, slot: 0)
             return Output(mesh: mesh, posts: 0, balusters: balusters, glassPanels: [], snapPoints: snaps)
@@ -246,13 +282,15 @@ public enum RailingGenerator {
             guard len > 1 else { continue }
             let dir = (b - a) / len
             // Top rail.
-            column((a + b) * 0.5, dir, len + spec.postSize, spec.railWidth, z0 + h - spec.railDepth, z0 + h, into: &wood)
+            column((a + b) * 0.5, dir, len + spec.postSize, spec.railWidth, z0 + h - spec.railDepth, z0 + h, chamfer: 3,
+                   part: "Håndlist", stock: "Håndlist \(Int(spec.railDepth))×\(Int(spec.railWidth))", into: &wood)
             // Posts at both ends and at most postSpacing apart.
             let bays = max(1, Int((len / spec.postSpacing).rounded(.up)))
             let bay = len / Double(bays)
             for k in 0...bays where !(k == 0 && i > 0) {
-                column(a + dir * (Double(k) * bay), dir, spec.postSize, spec.postSize, z0, z0 + h - spec.railDepth, into: &wood)
                 posts += 1
+                column(a + dir * (Double(k) * bay), dir, spec.postSize, spec.postSize, z0, z0 + h - spec.railDepth, chamfer: 3,
+                       part: "Stolpe \(posts)", stock: "Stolpe \(Int(spec.postSize))×\(Int(spec.postSize))", into: &wood)
             }
             for k in 0..<bays {
                 let s0 = Double(k) * bay + spec.postSize / 2, s1 = Double(k + 1) * bay - spec.postSize / 2
@@ -261,23 +299,26 @@ public enum RailingGenerator {
                 switch spec.infill {
                 case .balusters:
                     // Bottom rail 50 above the floor, balusters between the rails.
-                    column(a + dir * ((s0 + s1) / 2), dir, clear, spec.balusterWidth, z0 + 50, z0 + 95, into: &wood)
+                    column(a + dir * ((s0 + s1) / 2), dir, clear, spec.balusterWidth, z0 + 50, z0 + 95,
+                           part: "Bunnlist", stock: "Bunnlist 45×\(Int(spec.balusterWidth))", into: &wood)
                     let pitch = spec.balusterWidth + spec.balusterGap
                     let count = max(0, Int(((clear - spec.balusterGap) / pitch).rounded(.up)))
                     if count > 0 {
                         let gap = (clear - Double(count) * spec.balusterWidth) / Double(count + 1)
                         for j in 0..<count {
                             let s = s0 + gap * Double(j + 1) + spec.balusterWidth * (Double(j) + 0.5)
-                            column(a + dir * s, dir, spec.balusterWidth, spec.balusterWidth, z0 + 95, z0 + h - spec.railDepth, into: &wood)
                             balusters += 1
+                            column(a + dir * s, dir, spec.balusterWidth, spec.balusterWidth, z0 + 95, z0 + h - spec.railDepth, chamfer: 1,
+                                   part: "Spile \(balusters)", stock: "Spiler \(Int(spec.balusterWidth))×\(Int(spec.balusterWidth))", into: &wood)
                         }
                     }
                 case .horizontalBars:
                     let pitch = spec.balusterWidth + spec.balusterGap
                     var zz = z0 + 50 + spec.balusterGap
                     while zz + spec.balusterWidth < z0 + h - spec.railDepth {
-                        column(a + dir * ((s0 + s1) / 2), dir, clear, spec.balusterWidth, zz, zz + spec.balusterWidth, into: &wood)
                         balusters += 1
+                        column(a + dir * ((s0 + s1) / 2), dir, clear, spec.balusterWidth, zz, zz + spec.balusterWidth,
+                               part: "Stag \(balusters)", stock: "Stag \(Int(spec.balusterWidth))×\(Int(spec.balusterWidth))", into: &wood)
                         zz += pitch
                     }
                 case .framelessGlass, .slatWall:
