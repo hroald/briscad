@@ -485,8 +485,8 @@ func houseModel() -> Model {
     // wall: the only place the second floor borders the open core and the first flight. The
     // stair's own balustrade guards the flights and winders round the core.
     b.insert(Entity(name: "Rekkverk trappeåpning", content: .parametric(.railing(RailingSpec(
-        path: [Vec2(9770, 6080), Vec2(7990, 6080)],
-        baseZ: L2, height: 1000, infill: .balusters, location: .gallery, fallHeight: L2 - L1)))))
+        path: [Vec2(9770, 6060), Vec2(7990, 6060)],   // on the floor, 40 back from the edge
+        baseZ: L2, height: 1000, infill: .slatWall, location: .gallery, fallHeight: L2 - L1)))))   // oak slats with a cap, like the loft
     rail("Rekkverk opent nord", from: Vec2(250, 6100), to: Vec2(6735, 6100), z: L3, infill: .framelessGlass)   // frameless glass on the loft
     rail("Rekkverk opent øst", from: Vec2(6715, 6100), to: Vec2(6715, 1800), z: L3, infill: .framelessGlass)   // frameless glass on the loft
     rail("Rekkverk opent sør", from: Vec2(250, 1760), to: Vec2(6735, 1760), z: L3, infill: .framelessGlass)   // frameless glass on the loft
