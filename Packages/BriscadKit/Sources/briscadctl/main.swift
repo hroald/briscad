@@ -183,10 +183,10 @@ func houseModel() -> Model {
     wall("Vegg stue/fremt. sov", [Vec2(11030, inL - o), Vec2(11030, 4000 + o)], h: h1, z: L1,
          openings: [.door(segment: 0, offset: 2900 - (inL - o), width: 800)])
     // Vask/tek south wall (Y 2545–2645) from the west wall to the stair, doors from the hall and the gang.
-    // Owner's sketch: the bod (X 250–1825) gets its door from the entry; vask/tek's door from
+    // Owner's sketch: the WC (X 250–1825) gets its door from the entry; vask/tek's door from
     // the hall is 700 to fit between the new WC wall and the hall/gang wall.
     wall("Innervegg vask/tek", [Vec2(inL - o, 5405), Vec2(6745, 5405)], h: h1, z: L1, openings: [
-        .door(segment: 0, offset: 650 - (inL - o), width: 800),       // bod, from the entry
+        .door(segment: 0, offset: 650 - (inL - o), width: 800),       // WC, from the entry
         .door(segment: 0, offset: 1950 - (inL - o), width: 700),      // vask/tek, from the hall
         .door(segment: 0, offset: 5101 - inL + o, width: 900),
     ])
@@ -195,8 +195,8 @@ func houseModel() -> Model {
     wall("Vegg hall/gang", [Vec2(2710, 4000 - o), Vec2(2710, 5405 + o)], h: h1, z: L1,
          openings: [.door(segment: 0, offset: 250 + o, width: 900)])
     // Owner's sketch: a wall in line with the ytter gang/sov 1 wall's west face (X 1825–1925)
-    // from the corridor to the north wall. North of vask/tek's wall it closes a bod off from
-    // vask/tek (the owner's choice: storage, not a WC); south of it it divides the entry (where the
+    // from the corridor to the north wall. North of vask/tek's wall it closes the WC off from
+    // vask/tek (the WC's washbasin goes on it); south of it it divides the entry (where the
     // wardrobe was) from the hall, with a door between them (Y 4430–5230).
     wall("Vegg WC/vask", [Vec2(1875, 5405 - o), Vec2(1875, inT + o)], h: h1, z: L1)
     wall("Vegg entré/hall", [Vec2(1875, 4000 + o), Vec2(1875, 5405 - o)], h: h1, z: L1,
@@ -209,7 +209,7 @@ func houseModel() -> Model {
     // drawing's dashed line there is a shower screen, not a wall.
     // Owner's sketch: the bath split in two by a wall at Y 5700 (X 10900–13550): the north
     // bath keeps the tub and the shower niche and gets its own door (Y 5800–6600); the south
-    // one (WC and basin) keeps a door from the gang (Y 4850–5650).
+    // part is a bod with a door from the gang (Y 4850–5650).
     wall("Badvegg 1. etg", [Vec2(10850, 4000 - o), Vec2(10850, 6700 + o)], h: h1, z: L1, openings: [
         .door(segment: 0, offset: 4850 - (4000 - o), width: 800),
         .door(segment: 0, offset: 5800 - (4000 - o), width: 800),
@@ -227,16 +227,16 @@ func houseModel() -> Model {
         b.insert(Entity(name: name, transform: .translation(Vec3(o.x, o.y, z)) * .rotation(angle: angle, axis: .unitZ),
                         content: .parametric(.sanitary(spec))))
     }
+    // WC (X 250–1825, Y 5455–7700): toilet on the west wall, basin on the new wall opposite.
+    fixture("Toalett WC", .toilet, at: Vec2(inL, 6950), facing: Vec2(1, 0))     // north of the door swing
+    fixture("Servant WC", .washbasin, at: Vec2(1825, 6950), facing: Vec2(-1, 0), width: 450, depth: 350)
     // North bath: tub along the north wall in the east corner, toilet on the east wall, basin
     // on the new dividing wall, shower in the niche.
     fixture("Badekar", .bathtub, at: Vec2(inR - 850, inT), facing: Vec2(0, -1))
     fixture("Toalett bad", .toilet, at: Vec2(inR, 6400), facing: Vec2(-1, 0))
     fixture("Servant bad", .washbasin, at: Vec2(11800, 5750), facing: Vec2(0, 1))
     fixture("Dusj bad", .shower, at: Vec2(10350, inT), facing: Vec2(0, -1))
-    // Bath 2 (X 10900–13550, Y 4050–5650): basin and toilet on the corridor wall, east of
-    // the door's swing.
-    fixture("Servant bad 2", .washbasin, at: Vec2(12050, 4050), facing: Vec2(0, 1))
-    fixture("Toalett bad 2", .toilet, at: Vec2(13050, 4050), facing: Vec2(0, 1))
+    // The room south of the bath (X 10900–13550, Y 4050–5650) is a bod: no fittings.
 
     // ---- 2. etasje (wall height 2300, slab 150 above) ----
     let h2 = L3 - L2 - 150
@@ -606,11 +606,11 @@ func houseModel() -> Model {
             RoomAnnotation(anchor: Vec2(12300, 2000), z: L1, name: "Fremt. sov", usage: .soverom, beds: 1),
             RoomAnnotation(anchor: Vec2(1000, 4700), z: L1, name: "Entré", usage: .gang),
             RoomAnnotation(anchor: Vec2(2300, 4700), z: L1, name: "Hall", usage: .gang),
-            RoomAnnotation(anchor: Vec2(1000, 6600), z: L1, name: "Bod", usage: .bod),
+            RoomAnnotation(anchor: Vec2(1000, 6600), z: L1, name: "WC", usage: .wc),
             RoomAnnotation(anchor: Vec2(5000, 4700), z: L1, name: "Gang", usage: .gang),
             RoomAnnotation(anchor: Vec2(3500, 6500), z: L1, name: "Vask / teknisk", usage: .vaskerom),
             RoomAnnotation(anchor: Vec2(12200, 6800), z: L1, name: "Bad", usage: .bad),
-            RoomAnnotation(anchor: Vec2(12200, 4800), z: L1, name: "Bad 2", usage: .bad),
+            RoomAnnotation(anchor: Vec2(12200, 4800), z: L1, name: "Bod", usage: .bod),
             RoomAnnotation(anchor: Vec2(4000, 4000), z: L2, name: "Kjøkken / stue", usage: .kjokken),
             RoomAnnotation(anchor: Vec2(11700, 6000), z: L2, name: "Sov", usage: .soverom, beds: 2),
             RoomAnnotation(anchor: Vec2(10800, 2000), z: L2, name: "Bad", usage: .bad),
