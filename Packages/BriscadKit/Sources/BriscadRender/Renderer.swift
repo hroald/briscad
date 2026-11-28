@@ -169,6 +169,8 @@ public final class Renderer: NSObject, MTKViewDelegate {
         meshVD.attributes[0].offset = 0
         meshVD.attributes[1].format = .float3
         meshVD.attributes[1].offset = MemoryLayout<MeshVertex>.offset(of: \.normal)!
+        meshVD.attributes[2].format = .float2
+        meshVD.attributes[2].offset = MemoryLayout<MeshVertex>.offset(of: \.uv)!
         meshVD.layouts[0].stride = MemoryLayout<MeshVertex>.stride
 
         let lineVD = MTLVertexDescriptor()
@@ -423,8 +425,10 @@ public final class Renderer: NSObject, MTKViewDelegate {
                         edgeIDs: [SketchMesh.EdgeID], world: Transform) -> GPUMesh? {
         var verts: [MeshVertex] = []
         verts.reserveCapacity(mesh.positions.count)
+        let hasUV = mesh.uvs.count == mesh.positions.count
         for i in mesh.positions.indices {
-            verts.append(MeshVertex(position: mesh.positions[i].float, normal: mesh.normals[i].float))
+            let uv: SIMD2<Float> = hasUV ? SIMD2(Float(mesh.uvs[i].x), Float(mesh.uvs[i].y)) : .zero
+            verts.append(MeshVertex(position: mesh.positions[i].float, normal: mesh.normals[i].float, uv: uv))
         }
         var edgeVerts: [MeshVertex] = []
         edgeVerts.reserveCapacity(segments.count * 2)
@@ -582,7 +586,8 @@ public final class Renderer: NSObject, MTKViewDelegate {
             let front = selected ? style.selectedFace : base
             let back = selected ? style.selectedFace : (mode == .hiddenLine ? base : SIMD4(base.x * 0.8, base.y * 0.82, base.z * 0.88, base.w))
             var obj = ObjectUniforms(model: m.model, normalMatrix: m.normalMatrix, color: front, backColor: back,
-                                     texture: SIMD4(Float(part.material?.scale ?? 1000), textured ? 1 : 0, unlit ? 1 : 0, (part.material?.mirrorTiling ?? false) ? 1 : 0))
+                                     texture: SIMD4(Float(part.material?.scale ?? 1000), textured ? 1 : 0, unlit ? 1 : 0,
+                                                     (part.material?.uvMapped ?? false) ? 2 : ((part.material?.mirrorTiling ?? false) ? 1 : 0)))
             enc.setVertexBuffer(vb, offset: 0, index: 0)
             enc.setVertexBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)
             enc.setFragmentBytes(&obj, length: MemoryLayout<ObjectUniforms>.stride, index: 2)

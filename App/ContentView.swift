@@ -231,7 +231,7 @@ private struct SideToolbar: View {
                     Button("Fjern snittplan") { env.sectionPlane = nil }
                 }
             } label: {
-                Image(systemName: "cube.transparent").font(.system(size: 15)).frame(width: 32, height: 28)
+                Image(systemName: "cube.transparent").font(.system(size: 15)).frame(width: 32, height: 28).contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -256,6 +256,8 @@ private struct SideToolbar: View {
                 .frame(width: 32, height: 28)
                 .background(active ? Color.accentColor.opacity(0.9) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
                 .foregroundStyle(active ? Color.white : Color.primary)
+                // The whole square takes the click, not just the symbol's drawn strokes.
+                .contentShape(RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
         .help(help)

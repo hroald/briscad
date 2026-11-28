@@ -32,7 +32,12 @@ struct ViewportView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> ViewportMetalView {
         let view = ViewportMetalView(frame: .zero)
-        if let renderer = try? Renderer() {
+        let made: Renderer?
+        do { made = try Renderer() } catch {
+            FileHandle.standardError.write(Data("Briscad: renderer failed: \(error)\n".utf8))
+            made = nil
+        }
+        if let renderer = made {
             renderer.configure(view)
             context.coordinator.renderer = renderer
             view.renderer = renderer

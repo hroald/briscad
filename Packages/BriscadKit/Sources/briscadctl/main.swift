@@ -1185,6 +1185,38 @@ case "report":
     let pages = MainActor.assumeIsolated { Reports.compliancePages(model: model, projectName: path.deletingPathExtension().lastPathComponent) }
     try PDFExporter.write(pages, to: URL(fileURLWithPath: out))
     print("wrote \(out) (\(pages.count) sider)")
+case "import-model":
+    // briscadctl import-model <in.briscad> <out.briscad> <model.(zip|blend|fbx|obj|glb|gltf)> --name <name> --at x,y,z [--facing deg] [--no-tag]
+    // Converts with Blender when needed, then places the model standing at `at`, its front
+    // turned to `facing` degrees (0: as modelled), on the furnishing tag unless --no-tag.
+    let rest = Array(args.dropFirst(2))
+    guard let path, rest.count >= 2 else {
+        print("usage: briscadctl import-model <in.briscad> <out.briscad> <model> --name <name> --at x,y,z [--facing deg] [--no-tag]"); exit(2)
+    }
+    func opt(_ k: String) -> String? { rest.firstIndex(of: k).flatMap { rest.indices.contains($0 + 1) ? rest[$0 + 1] : nil } }
+    let src = URL(fileURLWithPath: rest[1])
+    let name = opt("--name") ?? src.deletingPathExtension().lastPathComponent
+    let at = (opt("--at") ?? "0,0,0").split(separator: ",").compactMap { Double($0) }
+    let facing = (opt("--facing").flatMap(Double.init) ?? 0) * .pi / 180
+    let work = FileManager.default.temporaryDirectory.appendingPathComponent("briscad-import-\(UUID().uuidString)")
+    let glb = try BlenderConverter.glb(for: src, workDir: work)
+    let r = try GLTFImporter.read(glb)
+    var b = TransactionBuilder.standalone(try ModelFile.read(FileWrapper(url: path)))
+    var tagID: UUID? = nil
+    if !rest.contains("--no-tag") {
+        if let t = b.model.settings.tags.first(where: { $0.name == "Møblering" }) { tagID = t.id } else {
+            let t = Tag(name: "Møblering"); tagID = t.id
+            b.modifySettings { $0.tags.append(t) }
+        }
+    }
+    // Replace an earlier import of the same name (re-running a build script).
+    for e in b.model.allEntities where e.name == name && e.content.isMesh { b.remove(e.id) }
+    ModelImporter.insert(r, name: name, at: Vec3(at.count > 0 ? at[0] : 0, at.count > 1 ? at[1] : 0, at.count > 2 ? at[2] : 0),
+                         facing: facing, tag: tagID, into: &b)
+    let out = URL(fileURLWithPath: rest[0])
+    try ModelFile.write(b.model).write(to: out, options: .atomic, originalContentsURL: nil)
+    print("«\(name)»: \(r.mesh.triangleCount) trekanter, \(r.materials.count) materialer, \(Int(r.size.x)) × \(Int(r.size.y)) × \(Int(r.size.z)) mm → \(out.path)")
+    try? FileManager.default.removeItem(at: work)
 case "texture":
     // briscadctl texture <in.briscad> <out.briscad> <image-or-folder>=<name-prefix>[,prefix…]:<slot>[,slot…] …
     // A bare <image-or-folder> only imports the material.

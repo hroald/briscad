@@ -34,6 +34,8 @@ public enum EntityContent: Sendable, Equatable, Codable {
     case image(ImageUnderlay)
 
     public var isGroup: Bool { if case .group = self { true } else { false } }
+    /// A plain mesh (an imported model).
+    public var isMesh: Bool { if case .mesh = self { true } else { false } }
     public var isBox: Bool { if case .box = self { true } else { false } }
 
     public var image: ImageUnderlay? { if case .image(let i) = self { i } else { nil } }

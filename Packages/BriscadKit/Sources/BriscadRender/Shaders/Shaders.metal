@@ -34,12 +34,14 @@ struct ObjectUniforms {
 struct MeshVertexIn {
     float3 position [[attribute(0)]];
     float3 normal   [[attribute(1)]];
+    float2 uv       [[attribute(2)]];
 };
 
 struct MeshVertexOut {
     float4 position [[position]];
     float3 worldPosition;
     float3 worldNormal;
+    float2 uv;
 };
 
 vertex MeshVertexOut mesh_vertex(MeshVertexIn in [[stage_in]],
@@ -50,6 +52,7 @@ vertex MeshVertexOut mesh_vertex(MeshVertexIn in [[stage_in]],
     out.position = frame.viewProjection * world;
     out.worldPosition = world.xyz;
     out.worldNormal = normalize((object.normalMatrix * float4(in.normal, 0.0)).xyz);
+    out.uv = in.uv;
     return out;
 }
 
@@ -97,6 +100,12 @@ fragment float4 mesh_fragment(MeshVertexOut in [[stage_in]],
         float3 an = abs(in.worldNormal);
         float3 w = pow(an, 4.0);
         w /= max(w.x + w.y + w.z, 1e-5);
+        if (object.texture.w > 1.5) {
+            // Mapped by the mesh's own texture coordinates (imported models).
+            float3 c = tex.sample(s, in.uv).rgb;
+            float back = isFront ? 1.0 : 0.85;
+            return float4(c * base.rgb * shade * back, base.a);
+        }
         bool mirrored = object.texture.w > 0.5;
         float3 cx = mirrored ? tex.sample(sm, p.yz).rgb : tex.sample(s, p.yz).rgb;
         float3 cy = mirrored ? tex.sample(sm, p.xz).rgb : tex.sample(s, p.xz).rgb;

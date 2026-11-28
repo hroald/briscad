@@ -29,6 +29,8 @@ struct ObjectUniforms {
 struct MeshVertex {
     var position: SIMD3<Float>
     var normal: SIMD3<Float>
+    /// Texture coordinates (imported models); zero otherwise.
+    var uv: SIMD2<Float> = .zero
 }
 
 struct LineVertex {

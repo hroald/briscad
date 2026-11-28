@@ -30,6 +30,9 @@ public struct Material: Codable, Sendable, Equatable, Hashable, Identifiable {
     /// roughness map, for renderers that use them.
     public var normalAsset: String?
     public var roughnessAsset: String?
+    /// The image is mapped by the mesh's own texture coordinates (imported models) rather than
+    /// projected at `scale`.
+    public var uvMapped: Bool?
 
     public init(id: String, name: String, color: SIMD4<Float>, pattern: Pattern = .plain, scale: Double = 1000, imageAsset: String? = nil) {
         self.id = id

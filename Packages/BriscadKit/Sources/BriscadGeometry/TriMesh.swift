@@ -1,4 +1,5 @@
 import BriscadCore
+import Foundation
 
 /// Flat triangle mesh for rendering, picking, booleans and export.
 /// Positions are in the mesh's local space, millimetres.
@@ -12,6 +13,9 @@ public struct TriMesh: Sendable, Equatable, Codable {
     /// Physical pieces the mesh is made of (a slat, a tread), each a run of consecutive
     /// triangles with its cut size: for picking one piece and for cut lists.
     public var parts: [MeshPart] = []
+    /// Texture coordinates per vertex (imported models); empty when the mesh is textured by
+    /// projection. Origin at the image's bottom-left.
+    public var uvs: [Vec2] = []
 
     public init(positions: [Vec3] = [], normals: [Vec3] = [], indices: [UInt32] = [], slots: [UInt8] = []) {
         self.positions = positions
@@ -20,22 +24,50 @@ public struct TriMesh: Sendable, Equatable, Codable {
         self.slots = slots
     }
 
-    private enum CodingKeys: String, CodingKey { case positions, normals, indices, slots, parts }
+    private enum CodingKeys: String, CodingKey { case positions, normals, indices, slots, parts, uvs, packed }
+
+    /// Large meshes (imported models) are stored as packed little-endian Float32/UInt32
+    /// arrays: positions, normals, uvs, indices.
+    static let packThreshold = 4000
+    struct Packed: Codable {
+        var positions: Data, normals: Data, uvs: Data?, indices: Data
+    }
+    static func pack(_ v: [Double]) -> Data { var f = v.map { Float($0) }; return Data(bytes: &f, count: f.count * 4) }
+    static func unpack(_ d: Data) -> [Double] {
+        d.withUnsafeBytes { raw in raw.bindMemory(to: Float.self).map { Double($0) } }
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        positions = try c.decode([Vec3].self, forKey: .positions)
-        normals = try c.decode([Vec3].self, forKey: .normals)
-        indices = try c.decode([UInt32].self, forKey: .indices)
+        if let p = try c.decodeIfPresent(Packed.self, forKey: .packed) {
+            func v3(_ d: Data) -> [Vec3] { let f = TriMesh.unpack(d); return stride(from: 0, to: f.count - 2, by: 3).map { Vec3(f[$0], f[$0 + 1], f[$0 + 2]) } }
+            positions = v3(p.positions)
+            normals = v3(p.normals)
+            if let u = p.uvs { let f = TriMesh.unpack(u); uvs = stride(from: 0, to: f.count - 1, by: 2).map { Vec2(f[$0], f[$0 + 1]) } }
+            indices = p.indices.withUnsafeBytes { Array($0.bindMemory(to: UInt32.self)) }
+        } else {
+            positions = try c.decode([Vec3].self, forKey: .positions)
+            normals = try c.decode([Vec3].self, forKey: .normals)
+            indices = try c.decode([UInt32].self, forKey: .indices)
+            uvs = try c.decodeIfPresent([Vec2].self, forKey: .uvs) ?? []
+        }
         slots = try c.decodeIfPresent([UInt8].self, forKey: .slots) ?? []
         parts = try c.decodeIfPresent([MeshPart].self, forKey: .parts) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(positions, forKey: .positions)
-        try c.encode(normals, forKey: .normals)
-        try c.encode(indices, forKey: .indices)
+        if positions.count >= TriMesh.packThreshold {
+            var idx = indices
+            let p = Packed(positions: TriMesh.pack(positions.flatMap { [$0.x, $0.y, $0.z] }), normals: TriMesh.pack(normals.flatMap { [$0.x, $0.y, $0.z] }),
+                           uvs: uvs.isEmpty ? nil : TriMesh.pack(uvs.flatMap { [$0.x, $0.y] }), indices: Data(bytes: &idx, count: idx.count * 4))
+            try c.encode(p, forKey: .packed)
+        } else {
+            try c.encode(positions, forKey: .positions)
+            try c.encode(normals, forKey: .normals)
+            try c.encode(indices, forKey: .indices)
+            if !uvs.isEmpty { try c.encode(uvs, forKey: .uvs) }
+        }
         if !slots.isEmpty { try c.encode(slots, forKey: .slots) }
         if !parts.isEmpty { try c.encode(parts, forKey: .parts) }
     }
@@ -47,6 +79,19 @@ public struct TriMesh: Sendable, Equatable, Codable {
         append(piece)
         parts.append(MeshPart(name: name, firstTriangle: first, triangleCount: triangleCount - first,
                               length: length, width: width, thickness: thickness, chamfer: chamfer, material: material, note: note))
+    }
+
+    /// Normals from the triangles, averaged at shared vertices (for meshes that come without).
+    public mutating func computeFlatNormals() {
+        var acc = Array(repeating: Vec3.zero, count: positions.count)
+        var i = 0
+        while i + 2 < indices.count {
+            let a = Int(indices[i]), b = Int(indices[i + 1]), c = Int(indices[i + 2])
+            let n = (positions[b] - positions[a]).cross(positions[c] - positions[a])
+            acc[a] = acc[a] + n; acc[b] = acc[b] + n; acc[c] = acc[c] + n
+            i += 3
+        }
+        normals = acc.map { $0.isZeroLength ? Vec3.unitZ : $0.normalized }
     }
 
     /// Index into `parts` of the piece a triangle belongs to.
@@ -82,6 +127,7 @@ public struct TriMesh: Sendable, Equatable, Codable {
     /// The triangles whose slot passes `keep` (positions are kept as they are).
     public func filteringSlots(_ keep: (UInt8) -> Bool) -> TriMesh {
         var out = TriMesh(positions: positions, normals: normals)
+        out.uvs = uvs
         // Parts are dropped: their triangle runs no longer hold.
         for t in 0..<triangleCount where keep(slot(ofTriangle: t)) {
             out.indices += [indices[t * 3], indices[t * 3 + 1], indices[t * 3 + 2]]
@@ -106,6 +152,11 @@ public struct TriMesh: Sendable, Equatable, Codable {
     public mutating func append(_ other: TriMesh) {
         let offset = UInt32(positions.count)
         let mine = triangleCount
+        // Texture coordinates: kept when either side has them (zeros for the other).
+        if !uvs.isEmpty || !other.uvs.isEmpty {
+            if uvs.count < positions.count { uvs += Array(repeating: .zero, count: positions.count - uvs.count) }
+            uvs += other.uvs.isEmpty ? Array(repeating: .zero, count: other.positions.count) : other.uvs
+        }
         positions.append(contentsOf: other.positions)
         normals.append(contentsOf: other.normals)
         indices.append(contentsOf: other.indices.map { $0 + offset })
@@ -125,6 +176,7 @@ public struct TriMesh: Sendable, Equatable, Codable {
             slots: slots
         )
         m.parts = parts
+        m.uvs = uvs
         return m
     }
 
