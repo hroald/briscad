@@ -281,7 +281,7 @@ public enum StairGenerator {
         let post = spec.newelPosts ? 90.0 : 40.0
         let guardPolys = spec.guards.filter { $0.count >= 3 }.map { Polygon2(outer: $0).normalized() }
         /// True where a wall or tall fitting stands right beside this plan point.
-        func guarded(_ p: Vec2) -> Bool { guardPolys.contains { $0.contains(p) || $0.distanceToBoundary(p) <= 150 } }
+        func guarded(_ p: Vec2) -> Bool { guardPolys.contains { $0.contains(p) || $0.distanceToBoundary(p) <= 200 } }
         /// Balusters between two plan points; heights interpolate along the run (0…1).
         func balusterRow(_ a: Vec2, _ b: Vec2, base: (Double) -> Double, rail: (Double) -> Double) {
             guard spec.balusters else { return }
@@ -631,7 +631,7 @@ public enum StairGenerator {
                 }
                 pts.append(p)
             }
-            for (p, low, high) in newels where !wall {
+            for (p, low, high) in newels where !wall && !guarded(p) {
                 let hp = 35.0
                 let ring = [p + Vec2(-hp, -hp), p + Vec2(hp, -hp), p + Vec2(hp, hp), p + Vec2(-hp, hp)]
                 railMesh.append(TriMesh.extrude(Polygon2(outer: ring).normalized(), on: Plane(origin: Vec3(0, 0, low - t), normal: .unitZ), height: high - low + t + hh + 40))

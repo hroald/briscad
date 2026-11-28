@@ -270,7 +270,7 @@ func houseModel() -> Model {
     let uSq23 = 1.5 * g23 - wl23 * .pi / 4
     let stair23 = StairSpec(kind: .lShapedWinder, origin: Vec2(9800 - w23 - uSq23 - g23, inL), direction: 0, turnsLeft: true, baseZ: L2, totalRise: L3 - L2,
                             width: w23, riserCount: 14, going: g23, firstFlightSteps: 1, handrailLeft: true, handrailRight: true,
-                            winderCount: 3, walkingLineOffset: wl23, balusters: true, wallRight: true, stringerStyle: .cut, slatScreen: true)
+                            winderCount: 3, walkingLineOffset: wl23, balusters: true, wallRight: true, stringerStyle: .cut)
     // The loft opening runs to where the last riser meets the loft floor.
     let stairEnd23 = StairGenerator.generate(stair23).treads.flatMap(\.polygon.outer).map(\.y).max() ?? 3500
     b.insert(Entity(name: "Dekke 3. etg", content: .parametric(.slab(SlabSpec(outline: footprint, holes: [
@@ -290,48 +290,24 @@ func houseModel() -> Model {
         winderCount: 12, walkingLineOffset: 450, flightGap: 850, balusters: true, wallRight: true,
         secondFlightWidth: 1150)))))   // TEK17: going 283.5 gives 2R + G = 639.5; the arriving flight reaches the wall (X 6800)
     b.insert(Entity(name: "Trapp 2.–3. etg", content: .parametric(.stair(stair23))))
-    // Oak sitting step at the foot of the loft stair: a platform one riser high (level with the
-    // first tread) filling the entrance from the south wall to the storage wall, 900 deep so it
-    // reads as a landing; on its north half, beside the walking route, a seat one riser higher
-    // (350 above the floor, under the 0.5 m guard limit).
-    let rise23 = (L3 - L2) / 14.0
-    let front23 = 9800 - w23 - uSq23 - g23 - 25           // the first tread's nosing
-    let platX0 = front23 + 314 - 1400                      // 1.4 m deep including the first tread
-    // A recessed shadow gap at the floor makes it read as joinery.
-    // A deep shadow gap under it: the slab seems to float (as in the reference photo).
-    var plinth = Entity(name: "Sittetrinn sokkel", transform: .translation(Vec3(platX0 + 150, inL, L2)), content: .box(size: Vec3(1250, 1700 - inL - 150, 60)))
-    plinth.materials = [0: "paint-anthracite"]
-    b.insert(plinth)
-    var platform = Entity(name: "Sittetrinn plattform", transform: .translation(Vec3(platX0, inL, L2 + 60)),
-                          content: .box(size: Vec3(1400, 1700 - inL, rise23 - 60)))
-    platform.materials = [0: "oak"]
-    b.insert(platform)
-    var seat = Entity(name: "Sittetrinn sete", transform: .translation(Vec3(platX0, inL + w23 + 30, L2 + rise23)),
-                      content: .box(size: Vec3(1100, 1700 - inL - w23 - 30, rise23)))
-    seat.materials = [0: "oak"]
-    b.insert(seat)
-    var cushion = Entity(name: "Sittetrinn pute", transform: .translation(Vec3(platX0 + 60, inL + w23 + 120, L2 + 2 * rise23)),
-                         content: .box(size: Vec3(980, 1700 - inL - w23 - 180, 50)))
-    cushion.materials = [0: "plaster-grey"]
-    b.insert(cushion)
     // Oak shelving on the storage wall facing the living room: uprights 1.9 m high, five
     // shelves running past the end uprights. Fronts face west.
-    let bodStart = inL + w23 + 550
-    let shelfDepth = 260.0
-    b.insert(Entity(name: "Hyller 2. etg (eik)", transform: .translation(Vec3(9800 - w23 - 100 - shelfDepth, 4005 - 50, L2)) * .rotation(angle: -.pi / 2, axis: .unitZ),
-                    content: .parametric(.shelving(ShelvingSpec(length: 4005 - 50 - bodStart, height: 1900, depth: shelfDepth, shelves: 5, firstShelf: 400, material: "Eik heltre")))))
-    // Storage under the loft stair: a wall along the stair's open side (the shelves stand
-    // against it), a wall with a 700 door at the tall north end, and a low wall under the
-    // turning treads closing the low end.
-    let bodX = 9800 - w23 - 50                    // wall centre: its face is the stair's side
-    // The storage wall starts 550 into the stair, where the treads are about 1 m up, so the
-    // way onto the stair is about 1450 wide instead of 900; the stair's balusters guard the
-    // low part beside the first turning steps.
-    wall("Bodvegg vest", [Vec2(bodX, bodStart), Vec2(bodX, 4005 + o)], h: h2, z: L2)
+    // Storage under the loft stair and one continuous oak slat wall along the stair's side.
+    // Behind the slats a knee wall follows the stair's underside (closing the storage), a wall
+    // with a 700 door closes the tall north end, and a low wall under the turning treads the
+    // south end. The slat wall runs floor to ceiling from the stair foot to the storage's north
+    // wall and guards the stair (gaps 70, not climbable); the stair's handrail is on its inside.
+    let bodX = 9800 - w23 - 50                    // knee wall centre: its east face is the stair's side
+    let bodLen = 4005 + o - (inL + w23)
+    wall("Bodvegg vest", [Vec2(bodX, inL + w23), Vec2(bodX, 4005 + o)], h: 600, z: L2,
+         gables: [0: .init(ridgeOffset: bodLen, ridgeHeight: h2)])
     wall("Bodvegg nord", [Vec2(bodX - o, 4005), Vec2(9850 - o, 4005)], h: h2, z: L2, openings: [
         .door(segment: 0, offset: 150, width: 700),
     ])
-    wall("Bodvegg under trapp", [Vec2(bodX - o, bodStart), Vec2(9850 - o, bodStart)], h: 900, z: L2)
+    wall("Bodvegg under trapp", [Vec2(bodX - o, inL + w23), Vec2(9850 - o, inL + w23)], h: 300, z: L2)
+    b.insert(Entity(name: "Spilevegg eik", content: .parametric(.railing(RailingSpec(
+        path: [Vec2(bodX - 50 - 32, inL + w23 - 40), Vec2(bodX - 50 - 32, 4005 + o)], baseZ: L2, height: h2,
+        infill: .slatWall, location: .stair, fallHeight: L3 - L2)))))
     b.insert(Entity(name: "Hyller 3. etg", transform: .translation(Vec3(9800 - w23 - 270, 250, L3)), content: .box(size: Vec3(270, stairEnd23 - 250, 1200))))
 
     // Loft ceiling lined with slat panels (spilepanel eik), just under the roof and inside the

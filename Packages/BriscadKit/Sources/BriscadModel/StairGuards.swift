@@ -43,6 +43,17 @@ public enum StairGuards {
                 }
                 continue
             }
+            if let r = other.content.railing, r.height >= 1800, r.largestOpening <= 100 {
+                // A full-height slat wall or screen guards the side like a wall.
+                for i in 0..<max(0, r.path.count - 1) {
+                    let a = r.path[i], c = r.path[i + 1]
+                    let n = (c - a).normalized.perpendicular * 40
+                    let ring = [a - n, c - n, c + n, a + n].map { t.apply(toPoint: Vec3($0.x, $0.y, r.baseZ)) }
+                    let bb = model.worldBounds(of: other.id)
+                    if near(bb) { out.append(ring.map { toLocal.apply(toPoint: $0).xy }) }
+                }
+                continue
+            }
             let tall: Bool
             switch other.content {
             case .box(let size): tall = size.z >= 1000

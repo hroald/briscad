@@ -8,6 +8,12 @@ public enum RailingQuantities {
         let out = RailingGenerator.generate(spec)
         var bom = BillOfMaterials()
         let post = Int(spec.postSize)
+        if spec.infill == .slatWall {
+            bom.parts.append(Part(name: "Spile", material: "Eik heltre 32×64", thickness: 32, width: 64, length: spec.height, quantity: out.balusters,
+                                  notes: "70 mm mellomrom", source: name))
+            bom.parts.append(Part(name: "Festelist topp og bunn", material: "Eik heltre 22×64", thickness: 22, width: 64, length: spec.length, quantity: 2, source: name))
+            return bom
+        }
         if spec.infill == .framelessGlass {
             for p in out.glassPanels {
                 bom.items.append(Item(name: "Laminert herdet glass 17,5 mm \(Int(p.width))×\(Int(p.height))", unit: "stk", quantity: 1, source: name))
@@ -32,7 +38,7 @@ public enum RailingQuantities {
         case .horizontalBars:
             bom.parts.append(Part(name: "Liggende stag", material: "Stag \(Int(spec.balusterWidth))×\(Int(spec.balusterWidth))", thickness: spec.balusterWidth, width: spec.balusterWidth,
                                   length: spec.postSpacing, quantity: out.balusters, source: name))
-        case .framelessGlass:
+        case .framelessGlass, .slatWall:
             break
         case .glass:
             for p in out.glassPanels {
