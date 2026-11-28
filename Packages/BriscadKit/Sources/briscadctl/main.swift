@@ -290,12 +290,12 @@ func houseModel() -> Model {
         winderCount: 12, walkingLineOffset: 450, flightGap: 850, balusters: true, wallRight: true,
         secondFlightWidth: 1150)))))   // TEK17: going 283.5 gives 2R + G = 639.5; the arriving flight reaches the wall (X 6800)
     b.insert(Entity(name: "Trapp 2.–3. etg", content: .parametric(.stair(stair23))))
-    // Oak shelving on the storage wall facing the living room: uprights floor to ceiling, six
+    // Oak shelving on the storage wall facing the living room: uprights 1.9 m high, five
     // shelves running past the end uprights. Fronts face west.
     let bodStart = inL + w23 + 550
     let shelfDepth = 260.0
     b.insert(Entity(name: "Hyller 2. etg (eik)", transform: .translation(Vec3(9800 - w23 - 100 - shelfDepth, 4005 - 50, L2)) * .rotation(angle: -.pi / 2, axis: .unitZ),
-                    content: .parametric(.shelving(ShelvingSpec(length: 4005 - 50 - bodStart, height: h2, depth: shelfDepth, shelves: 6, firstShelf: 350, material: "Eik heltre")))))
+                    content: .parametric(.shelving(ShelvingSpec(length: 4005 - 50 - bodStart, height: 1900, depth: shelfDepth, shelves: 5, firstShelf: 400, material: "Eik heltre")))))
     // Storage under the loft stair: a wall along the stair's open side (the shelves stand
     // against it), a wall with a 700 door at the tall north end, and a low wall under the
     // turning treads closing the low end.
