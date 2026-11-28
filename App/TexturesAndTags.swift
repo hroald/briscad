@@ -52,7 +52,8 @@ struct TagsAndTexturesSection: View {
                             Image(systemName: tag.visible ? "eye" : "eye.slash")
                         }
                         .buttonStyle(.borderless)
-                        TextField("Navn", text: Binding(get: { tag.name }, set: { v in modifyTag(tag.id) { $0.name = v } }))
+                        TextField("", text: Binding(get: { tag.name }, set: { v in modifyTag(tag.id) { $0.name = v } }), prompt: Text("Navn"))
+                            .labelsHidden()
                         Text("\(env.model.allEntities.filter { $0.tag == tag.id }.count)").foregroundStyle(.tertiary).monospacedDigit()
                         Button { assign(tag.id) } label: { Image(systemName: "tag") }
                             .buttonStyle(.borderless)
@@ -62,7 +63,7 @@ struct TagsAndTexturesSection: View {
                     }
                 }
                 HStack {
-                    TextField("Ny tagg", text: $newTag)
+                    TextField("", text: $newTag, prompt: Text("Ny tagg")).labelsHidden()
                     Button("Legg til") {
                         let name = newTag.trimmingCharacters(in: .whitespaces)
                         guard !name.isEmpty else { return }
@@ -79,7 +80,8 @@ struct TagsAndTexturesSection: View {
                     HStack {
                         Text(m.name)
                         Spacer()
-                        TextField("Flis", value: Binding(get: { m.scale }, set: { v in modifyMaterial(m.id) { $0.scale = max(50, v) } }), format: .number)
+                        TextField("", value: Binding(get: { m.scale }, set: { v in modifyMaterial(m.id) { $0.scale = max(50, v) } }), format: .number)
+                            .labelsHidden()
                             .frame(width: 60).multilineTextAlignment(.trailing)
                         Text("mm").foregroundStyle(.secondary)
                     }

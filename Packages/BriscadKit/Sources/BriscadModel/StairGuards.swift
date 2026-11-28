@@ -30,7 +30,9 @@ public enum StairGuards {
             let t = model.worldTransform(of: other.id)
             if let w = other.content.wall {
                 let b = model.worldBounds(of: other.id)
-                guard near(b) else { continue }
+                // Only walls that are full height along the stair guard it; a knee wall under
+                // the stair (low or sloped top) leaves the side open above it.
+                guard near(b), w.height >= 1500 else { continue }
                 // Wall footprint, in stair-local coordinates.
                 let ring = WallGenerator.generate(w).footprint.outer.map { t.apply(toPoint: Vec3($0.x, $0.y, w.baseZ)) }
                 out.append(ring.map { toLocal.apply(toPoint: $0).xy })

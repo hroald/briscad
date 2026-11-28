@@ -128,9 +128,12 @@ private struct PriceListSection: View {
             DisclosureGroup("Prisliste (\(env.model.settings.prices.count))", isExpanded: $expanded) {
                 ForEach(env.model.settings.prices) { entry in
                     HStack {
-                        TextField("Tekst", text: Binding(get: { entry.match }, set: { v in update(entry.id) { $0.match = v } }))
-                        TextField("kr", value: Binding(get: { entry.price }, set: { v in update(entry.id) { $0.price = v } }), format: .number)
+                        TextField("", text: Binding(get: { entry.match }, set: { v in update(entry.id) { $0.match = v } }), prompt: Text("Materiale eller navn"))
+                            .labelsHidden()
+                        TextField("", value: Binding(get: { entry.price }, set: { v in update(entry.id) { $0.price = v } }), format: .number)
+                            .labelsHidden()
                             .frame(width: 70).multilineTextAlignment(.trailing)
+                        Text("kr").foregroundStyle(.secondary)
                         Button { env.document.perform("Price") { tx in tx.modifySettings { $0.prices.removeAll { $0.id == entry.id } } } } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless)
                     }

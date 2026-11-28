@@ -39,6 +39,15 @@ public enum ModelQuantities {
                 b.items.append(Item(name: "Rennekroker", unit: "stk", quantity: (q.gutter / 600).rounded(.up), source: e.name))
                 b.items.append(Item(name: "Nedløpsbend / svanehals", unit: "sett", quantity: Double(q.downpipes), source: e.name))
                 bom.append(b)
+            } else if let s = e.content.shelving {
+                var b = BillOfMaterials()
+                b.parts.append(Part(name: "Hyllestolpe", material: s.material, thickness: s.uprightDepth, width: s.uprightWidth, length: s.height,
+                                    quantity: s.uprights.count, source: e.name))
+                b.parts.append(Part(name: "Hylle", material: s.material, thickness: s.shelfThickness, width: s.depth - s.uprightDepth, length: s.length,
+                                    quantity: s.shelfTops.count, notes: "avrundet forkant", source: e.name))
+                b.items.append(Item(name: "Skjulte hyllebeslag", unit: "stk", quantity: Double(s.uprights.count * s.shelfTops.count), source: e.name))
+                b.items.append(Item(name: "Veggskruer/plugger", unit: "stk", quantity: Double(s.uprights.count * 4), source: e.name))
+                bom.append(b)
             } else if let finish = e.content.wallFinish {
                 var b = BillOfMaterials()
                 b.items.append(Item(name: "Veggkledning \(finish.finishName ?? "")", unit: "m²", quantity: (finish.area * 1.1 * 10).rounded(.up) / 10,

@@ -15,6 +15,7 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
     case skirting(SkirtingSpec)
     case wallFinish(WallFinishSpec)
     case text(TextLabelSpec)
+    case shelving(ShelvingSpec)
 
     public var title: String {
         switch self {
@@ -29,6 +30,7 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .skirting: "Gulvlist"
         case .wallFinish: "Veggkledning"
         case .text: "Tekst"
+        case .shelving: "Hylle"
         }
     }
 
@@ -50,6 +52,7 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .skirting(let spec): SkirtingGenerator.mesh(spec)
         case .wallFinish(let spec): WallFinishGenerator.mesh(spec)
         case .text: TriMesh()
+        case .shelving(let spec): ShelvingGenerator.mesh(spec)
         }
     }
 
@@ -67,6 +70,7 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .skirting: SIMD4(0.95, 0.95, 0.93, 1)
         case .wallFinish: SIMD4(0.92, 0.92, 0.90, 1)
         case .text: SIMD4(0.1, 0.1, 0.1, 1)
+        case .shelving: SIMD4(0.42, 0.30, 0.21, 1)
         }
     }
 
@@ -85,6 +89,7 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .skirting(let spec): SkirtingGenerator.snapPoints(spec)
         case .wallFinish: []
         case .text(let spec): [spec.position]
+        case .shelving(let spec): ShelvingGenerator.snapPoints(spec)
         }
     }
 }

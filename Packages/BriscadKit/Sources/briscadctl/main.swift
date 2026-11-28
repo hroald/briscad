@@ -290,19 +290,24 @@ func houseModel() -> Model {
         winderCount: 12, walkingLineOffset: 450, flightGap: 850, balusters: true, wallRight: true,
         secondFlightWidth: 1150)))))   // TEK17: going 283.5 gives 2R + G = 639.5; the arriving flight reaches the wall (X 6800)
     b.insert(Entity(name: "Trapp 2.–3. etg", content: .parametric(.stair(stair23))))
-    // Shelves (HYLLER) along the loft stair, both floors.
-    // Moved west with the wider stair, backs against its open side.
-    // From the stair's inner corner (its first flight ends at y = 250 + 900) north, 2800 long.
-    b.insert(Entity(name: "Hyller 2. etg", transform: .translation(Vec3(9800 - w23 - 100 - 255, inL + w23, L2)), content: .box(size: Vec3(255, 2800, 2200))))
+    // Oak shelving on the storage wall facing the living room: uprights floor to ceiling, six
+    // shelves running past the end uprights. Fronts face west.
+    let bodStart = inL + w23 + 550
+    let shelfDepth = 260.0
+    b.insert(Entity(name: "Hyller 2. etg (eik)", transform: .translation(Vec3(9800 - w23 - 100 - shelfDepth, 4005 - 50, L2)) * .rotation(angle: -.pi / 2, axis: .unitZ),
+                    content: .parametric(.shelving(ShelvingSpec(length: 4005 - 50 - bodStart, height: h2, depth: shelfDepth, shelves: 6, firstShelf: 350, material: "Eik heltre")))))
     // Storage under the loft stair: a wall along the stair's open side (the shelves stand
     // against it), a wall with a 700 door at the tall north end, and a low wall under the
     // turning treads closing the low end.
     let bodX = 9800 - w23 - 50                    // wall centre: its face is the stair's side
-    wall("Bodvegg vest", [Vec2(bodX, inL + w23), Vec2(bodX, 4005 + o)], h: h2, z: L2)
+    // The storage wall starts 550 into the stair, where the treads are about 1 m up, so the
+    // way onto the stair is about 1450 wide instead of 900; the stair's balusters guard the
+    // low part beside the first turning steps.
+    wall("Bodvegg vest", [Vec2(bodX, bodStart), Vec2(bodX, 4005 + o)], h: h2, z: L2)
     wall("Bodvegg nord", [Vec2(bodX - o, 4005), Vec2(9850 - o, 4005)], h: h2, z: L2, openings: [
         .door(segment: 0, offset: 150, width: 700),
     ])
-    wall("Bodvegg under trapp", [Vec2(bodX - o, inL + w23), Vec2(9850 - o, inL + w23)], h: 300, z: L2)
+    wall("Bodvegg under trapp", [Vec2(bodX - o, bodStart), Vec2(9850 - o, bodStart)], h: 900, z: L2)
     b.insert(Entity(name: "Hyller 3. etg", transform: .translation(Vec3(9800 - w23 - 270, 250, L3)), content: .box(size: Vec3(270, stairEnd23 - 250, 1200))))
 
     // Loft ceiling lined with slat panels (spilepanel eik), just under the roof and inside the
