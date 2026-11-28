@@ -374,8 +374,13 @@ func houseModel() -> Model {
         let p = slatPath[i], q = slatPath[i + 1]
         let d: Vec2 = (q - p).normalized * 40, n: Vec2 = d.perpendicular
         let ring: [Vec2] = [p - d - n, q + d - n, q + d + n, p - d + n]
-        stair23Guarded.guards.append(ring.map { $0 - stair23.origin })
+        stair23Guarded.guards.append(ring)
     }
+    // The inner handrail on the slats' inside face (slat 32 + 40 clear + half the 40 rail),
+    // turning the corner with them along the bottom step.
+    let railIn = 16.0 + 40 + 20
+    stair23Guarded.leftRailPath = [Vec2(slatPath[0].x + 40, slatPath[0].y - railIn), Vec2(slatX + railIn, slatPath[0].y - railIn),
+                                   Vec2(slatX + railIn, stairEnd23 - 40)]
     b.insert(Entity(name: "Trapp 2.–3. etg", content: .parametric(.stair(stair23Guarded))))
     var rake: [Vec2] = []
     do {

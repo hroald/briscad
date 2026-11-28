@@ -63,6 +63,10 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
     /// Plan outlines (stair-local) of walls, shelves and tall cabinets standing beside the
     /// stair; no balusters or posts are placed where one of these already guards the side.
     public var guards: [[Vec2]]
+    /// The left handrail's plan line (same frame as the treads), where it is fixed to a guard
+    /// beside the stair (a slat wall) instead of following the treads' edge: it then turns
+    /// the guard's corners with it. Heights still follow the nosing line.
+    public var leftRailPath: [Vec2]?
     /// How the flights are carried: closed stringers (vangetrapp, side boards above the
     /// treads' ends), cut stringers (sagtannvange: under the treads, stepped), a centre stringer
     /// (sentralvange) or none (treads carried by walls).
@@ -148,7 +152,7 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
         case treadThickness, closedRisers, stringerThickness, stringerDepth, handrailLeft, handrailRight, handrailHeight
         case winderCount, walkingLineOffset, flightGap
         case spiralCoreDiameter, balusters, balusterWidth, balusterGap, newelPosts, showHeadroom, headroomClearance
-        case wallLeft, wallRight, secondFlightWidth, guards, stringerStyle, glassBalustrade, slatScreen
+        case wallLeft, wallRight, secondFlightWidth, guards, leftRailPath, stringerStyle, glassBalustrade, slatScreen
     }
 
     public init(from decoder: Decoder) throws {
@@ -185,6 +189,7 @@ public struct StairSpec: Codable, Sendable, Equatable, Hashable {
         wallRight = try c.decodeIfPresent(Bool.self, forKey: .wallRight) ?? false
         secondFlightWidth = try c.decodeIfPresent(Double.self, forKey: .secondFlightWidth)
         guards = try c.decodeIfPresent([[Vec2]].self, forKey: .guards) ?? []
+        leftRailPath = try c.decodeIfPresent([Vec2].self, forKey: .leftRailPath)
         stringerStyle = try c.decodeIfPresent(StringerStyle.self, forKey: .stringerStyle) ?? .closed
         glassBalustrade = try c.decodeIfPresent(Bool.self, forKey: .glassBalustrade) ?? false
         slatScreen = try c.decodeIfPresent(Bool.self, forKey: .slatScreen) ?? false
@@ -669,6 +674,25 @@ public enum StairGenerator {
         // line, posts at the ends and balusters per tread where the side is open.
         let hh = spec.handrailHeight
         var glassMesh = TriMesh()
+        if let path = spec.leftRailPath, path.count >= 2 {
+            // A given rail line: sampled about every going, each point at the top of the tread
+            // it passes over (or the nearest one).
+            func treadTop(_ p: Vec2) -> Double {
+                let near = treads.min { a, b in
+                    let da = a.polygon.contains(p) ? 0 : a.polygon.distanceToBoundary(p)
+                    let db = b.polygon.contains(p) ? 0 : b.polygon.distanceToBoundary(p)
+                    return da < db
+                }
+                return near?.top ?? spec.baseZ
+            }
+            railLeft = []
+            for i in 0..<(path.count - 1) {
+                let a = path[i], b = path[i + 1], len = a.distance(to: b)
+                let n = max(1, Int((len / g).rounded(.up)))
+                for k in 0..<n { let p = a + (b - a) * (Double(k) / Double(n)); railLeft.append((p, treadTop(p))) }
+            }
+            railLeft.append((path.last!, treadTop(path.last!)))
+        }
         for (on, rawPts, wall) in [(spec.handrailLeft, railLeft, spec.wallLeft), (spec.handrailRight, railRight, spec.wallRight)] where on && rawPts.count >= 2 {
             // Where the rail points bunch up at an inner corner (winders' narrow ends) the rail
             // would zig-zag almost vertically: run it into a newel post there instead.
