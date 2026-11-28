@@ -36,7 +36,15 @@ public final class TapeTool: Tool {
             }
         case .up(let input):
             let snap = lastSnap ?? Inference.snap(input, in: env, anchor: start)
-            if let s = start {
+            if let s = start, input.modifiers.contains(.option) {
+                // Alt: a guide line through the second point, parallel to the edge the first
+                // click was on (or along the measured line).
+                let d = env.referenceDirection ?? (snap.point - s).normalized
+                env.document.perform("Hjelpelinje") { tx in tx.modifySettings { $0.guides.append(Guide(point: snap.point, direction: d)) } }
+                start = nil
+                env.clearOverlay()
+                env.status = "Hjelpelinje lagt til \(LengthFormatter.string(s.distance(to: snap.point))) fra kanten."
+            } else if let s = start {
                 let length = s.distance(to: snap.point)
                 env.status = "Avstand \(LengthFormatter.string(length)). Klikk første punkt for å måle igjen."
                 if env.defaults.tapeCreatesDimension, length > Tolerance.length {

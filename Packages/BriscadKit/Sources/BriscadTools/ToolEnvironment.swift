@@ -9,6 +9,7 @@ import simd
 
 public enum ToolID: String, CaseIterable, Sendable, Identifiable {
     case select, orbit, line, rectangle, pushPull, move, rotate, eraser, paint, tape, wall, door, window, stair, cabinet, calibrate, sketch, eyeLevel, railing, sectionPlane
+    case circle, arc, polygon, offset, followMe, scale, protractor, text
     public var id: String { rawValue }
 
     public var title: String {
@@ -33,13 +34,21 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .eyeLevel: "Øyehøyde"
         case .railing: "Rekkverk"
         case .sectionPlane: "Snittplan"
+        case .circle: "Sirkel"
+        case .arc: "Bue"
+        case .polygon: "Mangekant"
+        case .offset: "Forskyv"
+        case .followMe: "Følg meg"
+        case .scale: "Skaler"
+        case .protractor: "Gradskive"
+        case .text: "Tekst"
         }
     }
 
     /// Tools that create geometry or objects (top toolbar).
-    public static let creationTools: [ToolID] = [.line, .rectangle, .pushPull, .wall, .door, .window, .stair, .railing, .cabinet, .sketch, .calibrate]
+    public static let creationTools: [ToolID] = [.line, .rectangle, .circle, .arc, .polygon, .pushPull, .offset, .followMe, .wall, .door, .window, .stair, .railing, .cabinet, .sketch, .text, .calibrate]
     /// Navigation, measuring and editing tools (side bar).
-    public static let sidebarTools: [ToolID] = [.select, .orbit, .eyeLevel, .tape, .sectionPlane, .move, .rotate, .eraser, .paint]
+    public static let sidebarTools: [ToolID] = [.select, .orbit, .eyeLevel, .tape, .protractor, .sectionPlane, .move, .rotate, .scale, .eraser, .paint]
 
     /// One-line description with the shortcut, for tooltips.
     public var help: String {
@@ -65,6 +74,14 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .sketch: text = "Skisse med automatiske betingelser; skriv inn lengder, og veggene følger skissen."
         case .eyeLevel: text = "Klikk der en person står (dra for synsretning) for å se modellen i øyehøyde."
         case .railing: text = "Tegn et rekkverk punkt for punkt; høyde, utfylling og plassering i valglinjen."
+        case .circle: text = "Klikk sentrum og et punkt på omkretsen; skriv radius, eller «32s» for antall sider."
+        case .arc: text = "Klikk start og slutt, dra ut buen; skriv buehøyden."
+        case .polygon: text = "Klikk sentrum og et hjørne; skriv radius, eller «8s» for antall sider."
+        case .offset: text = "Klikk en flate og flytt innover eller utover for å tegne omrisset forskjøvet; skriv avstand."
+        case .followMe: text = "Klikk et tverrsnitt (flate), så en kant eller flate som banen det skal følge."
+        case .scale: text = "Skaler valgte objekter: fast punkt, referansepunkt, ny plassering; skriv faktor."
+        case .protractor: text = "Mål vinkler og legg hjelpelinjer: sentrum, grunnlinje, vinkel; skriv grader."
+        case .text: text = "Klikk og skriv en tekst i modellen; den kommer også med på plantegningen."
         case .sectionPlane: text = "Klikk en flate for å snitte modellen der; alt-klikk snur, skriv en avstand for å flytte snittet, Esc fjerner det."
         }
         return "\(title) (\(key)). \(text)"
@@ -87,11 +104,19 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .window: "v"
         case .stair: "t"
         case .cabinet: "k"
-        case .calibrate: "c"
+        case .calibrate: "j"
         case .sketch: "s"
         case .eyeLevel: "h"
         case .railing: "ø"
         case .sectionPlane: "z"
+        case .circle: "c"
+        case .arc: "a"
+        case .polygon: "g"
+        case .offset: "f"
+        case .followMe: "u"
+        case .scale: "y"
+        case .protractor: "n"
+        case .text: "i"
         }
     }
 
@@ -122,6 +147,14 @@ public enum ToolID: String, CaseIterable, Sendable, Identifiable {
         case .eyeLevel: EyeLevelTool()
         case .railing: RailingTool()
         case .sectionPlane: SectionPlaneTool()
+        case .circle: CircleTool()
+        case .arc: ArcTool()
+        case .polygon: CircleTool(polygon: true)
+        case .offset: OffsetTool()
+        case .followMe: FollowMeTool()
+        case .scale: ScaleTool()
+        case .protractor: ProtractorTool()
+        case .text: TextTool()
         }
     }
 }
@@ -154,6 +187,8 @@ public struct BuildingDefaults: Sendable, Equatable {
     /// Sketch tool: regenerate walls from the sketch after every change.
     public var sketchAutoWalls = true
     /// Tape tool: create a dimension object instead of just measuring.
+    public var circleSegments = 24
+    public var polygonSides = 6
     public var railingHeight: Double = 1000
     public var railingInfill: RailingSpec.Infill = .balusters
     public var railingLocation: RailingSpec.Location = .gallery
@@ -210,6 +245,9 @@ public final class ToolEnvironment {
     public var showTextures = true
     public var showGlass = true
     public var showDoors = true
+    /// Direction of the last edge the cursor passed over: the reference for parallel and
+    /// perpendicular inference.
+    public var referenceDirection: Vec3?
     /// True while a tool holds the mouse (a gizmo handle): drags go to the tool, not the camera.
     public var toolCapturesDrag = false
     /// Section plane: geometry on the normal's side of the plane through `point` is cut away.
@@ -292,8 +330,16 @@ public final class ToolEnvironment {
         return copies
     }
 
+    /// Guide lines, drawn faintly in every overlay.
+    func addGuides(_ o: inout RenderOverlay) {
+        for g in model.settings.guides {
+            o.lines.append(RenderOverlay.Line(g.point - g.direction * 1e5, g.point + g.direction * 1e5, color: SIMD4(0.55, 0.35, 0.85, 0.45), width: 1, depthTested: true))
+        }
+    }
+
     public func clearOverlay() {
         var o = RenderOverlay()
+        addGuides(&o)
         o.version = overlay.version + 1
         overlay = o
         status = ""
@@ -302,6 +348,7 @@ public final class ToolEnvironment {
 
     public func setOverlay(_ body: (inout RenderOverlay) -> Void) {
         var o = RenderOverlay()
+        addGuides(&o)
         o.version = overlay.version + 1
         body(&o)
         overlay = o
@@ -367,6 +414,9 @@ public final class ToolEnvironment {
     func snapColor(_ snap: Snap) -> SIMD4<Float> {
         switch snap.kind {
         case .endpoint: SIMD4(0.2, 0.75, 0.2, 1)
+        case .intersection: SIMD4(0.1, 0.1, 0.1, 1)
+        case .onGuide: SIMD4(0.55, 0.35, 0.85, 1)
+        case .parallel, .perpendicular: SIMD4(0.85, 0.2, 0.75, 1)
         case .midpoint: SIMD4(0.1, 0.65, 0.85, 1)
         case .onEdge: SIMD4(0.85, 0.2, 0.2, 1)
         case .onFace, .onEntity: SIMD4(0.2, 0.3, 0.9, 1)
@@ -379,6 +429,9 @@ public final class ToolEnvironment {
 
     func drawSnap(_ snap: Snap, into o: inout RenderOverlay) {
         let c = snapColor(snap)
+        if let dir = snap.direction, let a = snap.anchor {
+            o.lines.append(RenderOverlay.Line(a - dir * 1e5, a + dir * 1e5, color: SIMD4(c.x, c.y, c.z, 0.5), width: 1))
+        }
         if case .axis(let axis) = snap.kind, let a = snap.anchor {
             let far = 1e5
             o.lines.append(RenderOverlay.Line(a - axis.direction * far, a + axis.direction * far, color: SIMD4(c.x, c.y, c.z, 0.5), width: 1))

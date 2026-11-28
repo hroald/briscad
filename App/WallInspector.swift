@@ -254,6 +254,20 @@ struct RoomLabelsOverlay: View {
                     }
                 }
             }
+            ForEach(env.model.allEntities.filter { $0.content.text != nil }) { e in
+                if let t = e.content.text {
+                    let p3 = env.model.worldTransform(of: e.id).apply(toPoint: t.position)
+                    if env.clipZ.map({ p3.z < $0 }) ?? true, let p = env.project(p3) {
+                        Text(t.text)
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 5).padding(.vertical, 2)
+                            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 4))
+                            .position(x: p.x, y: geo.size.height - p.y)
+                            .allowsHitTesting(false)
+                    }
+                }
+            }
             ForEach(env.model.allEntities.filter { $0.content.dimension != nil }) { e in
                 if let dim = e.content.dimension {
                     let t = env.model.worldTransform(of: e.id)

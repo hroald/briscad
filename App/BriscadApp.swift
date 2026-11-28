@@ -95,6 +95,9 @@ struct BriscadApp: App {
                         Button(m.title) { focusedEnvironment?.style.mode = m }
                     }
                 }
+                Button("Fjern alle hjelpelinjer") {
+                    focusedEnvironment.map { env in env.document.perform("Hjelpelinjer") { tx in tx.modifySettings { $0.guides.removeAll() } } }
+                }
                 Button("Fjern snittplan") { focusedEnvironment?.sectionPlane = nil }
                     .disabled(focusedEnvironment?.sectionPlane == nil)
                 Menu("Verktøy") {

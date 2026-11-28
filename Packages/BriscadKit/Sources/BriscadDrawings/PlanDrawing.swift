@@ -279,6 +279,14 @@ public enum PlanDrawing {
             }
         }
 
+        // Text notes on this level.
+        for e in model.allEntities {
+            guard let t = e.content.text else { continue }
+            let w = model.worldTransform(of: e.id).apply(toPoint: t.position)
+            guard w.z >= level.elevation - 50, w.z < level.elevation + max(level.height, 2400) else { continue }
+            items.append(.text(t.text, at: P(Vec2(w.x, w.y)), size: t.paperHeight, angle: 0, align: .center))
+        }
+
         // Frame, title block, north arrow.
         let pw = o.pageWidth, ph = o.pageHeight, m = o.margin
         items.append(.polyline([Vec2(m, m), Vec2(pw - m, m), Vec2(pw - m, ph - m), Vec2(m, ph - m)], width: 0.5, closed: true))

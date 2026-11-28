@@ -415,3 +415,60 @@ struct Harness {
         #expect(abs(xAxis.y - 1) < 0.01)
     }
 }
+
+@Suite @MainActor struct DrawingToolTests {
+    @Test func circlePolygonAndArcAddEdges() {
+        let h = Harness()
+        h.env.setTool(.circle)
+        h.click(5000, 5000); h.env.handle(.typed("1000"))
+        #expect(h.geometry.faces.count == 1)
+        #expect(h.geometry.edges.count == 24)
+        h.env.setTool(.polygon)
+        h.env.handle(.typed("6s"))
+        h.click(8000, 5000); h.env.handle(.typed("500"))
+        #expect(h.geometry.faces.count == 2)
+        let before = h.geometry.edges.count
+        h.env.setTool(.arc)
+        h.click(1000, 1000); h.click(3000, 1000)
+        h.env.handle(.move(h.input(2000, 1500))); h.env.handle(.typed("500"))
+        #expect(h.geometry.edges.count - before == 16)
+    }
+
+    @Test func offsetDrawsAnInnerOutline() {
+        let h = Harness()
+        h.env.setTool(.rectangle)
+        h.click(2000, 2000); h.env.handle(.move(h.input(6000, 5000))); h.env.handle(.typed("4000;3000"))
+        #expect(h.geometry.faces.count == 1)
+        h.env.setTool(.offset)
+        h.click(4000, 3500)                         // pick the face
+        h.env.handle(.move(h.input(4000, 2600)))    // inside
+        h.env.handle(.typed("500"))
+        #expect(h.geometry.faces.count == 2)
+        let areas = h.geometry.faces.keys.map { h.geometry.area(of: $0) }.sorted()
+        #expect(areas.count == 2 && abs(areas[0] - 3000 * 2000) < 1)
+    }
+
+    @Test func followMeSweepsAProfile() {
+        let quads = FollowMe.sweep(profile: [Vec3(0, -50, 0), Vec3(0, 50, 0), Vec3(0, 50, 100), Vec3(0, -50, 100)],
+                                   along: [Vec3(0, 0, 0), Vec3(2000, 0, 0), Vec3(2000, 1000, 0)], closed: false)
+        #expect(quads.count == 4 * 2 + 1)
+        // The mitre at the corner: the ring there lies in the 45° plane.
+        // The corner ring lies on the 45° mitre plane through (2000, 0): x − 2000 = −y.
+        for p in quads[0][2...3] { #expect(abs((p.x - 2000) + p.y) < 0.01) }
+    }
+
+    @Test func snapsToIntersectionsAndGuides() {
+        let h = Harness()
+        // A guide crossing a drawn line (edges in the mesh split each other, so the
+        // intersection inference matters for guides and line work in other contexts).
+        h.env.setTool(.line)
+        h.click(1000, 1000); h.click(3000, 3000); h.env.handle(.key(.escape, []))
+        h.env.document.perform("Guide") { tx in tx.modifySettings { $0.guides.append(Guide(point: Vec3(0, 2500, 0), direction: Vec3(1, 0, 0))) } }
+        let s = Inference.snap(h.input(2510, 2495), in: h.env)
+        #expect(s.kind == .intersection)
+        #expect(s.point.distance(to: Vec3(2500, 2500, 0)) < 1)
+        h.env.document.perform("Guide") { tx in tx.modifySettings { $0.guides.append(Guide(point: Vec3(0, 6000, 0), direction: Vec3(1, 0, 0))) } }
+        let g = Inference.snap(h.input(7000, 6010), in: h.env)
+        #expect(g.kind == .onGuide)
+    }
+}

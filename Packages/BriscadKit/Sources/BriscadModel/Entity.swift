@@ -74,6 +74,10 @@ public enum EntityContent: Sendable, Equatable, Codable {
         if case .parametric(.wallFinish(let w)) = self { w } else { nil }
     }
 
+    public var text: TextLabelSpec? {
+        if case .parametric(.text(let t)) = self { t } else { nil }
+    }
+
     public var sketch: Sketch2D? {
         if case .parametric(.sketch(let s)) = self { s } else { nil }
     }
@@ -213,6 +217,7 @@ extension EntityContent {
             case .railing: ["Stolper og håndlist", "Glass"]
             case .skirting: ["List"]
             case .wallFinish: ["Overflate"]
+            case .text: []
             }
         case .box: ["Overflate"]
         case .group: []
@@ -258,6 +263,7 @@ extension EntityContent {
             case .railing(let r): return slot == 1 ? "glass" : (r.infill == .glass || r.infill == .framelessGlass ? "paint-black" : "paint-white")
             case .skirting: return "paint-white"
             case .wallFinish: return "tiles-white"
+            case .text: return "paint-anthracite"
             }
         default: return "plaster-white"
         }

@@ -9,6 +9,8 @@ public final class LineTool: Tool {
     private var anchor: Vec3?
     private var lastSnap: Snap?
     private var lockedAxis: Axis?
+    /// Direction of a parallel/perpendicular inference, held while shift is down.
+    private var lockedDirection: Vec3?
 
     public init() {}
 
@@ -23,9 +25,14 @@ public final class LineTool: Tool {
     public func handle(_ event: ToolEvent, _ env: ToolEnvironment) {
         switch event {
         case .move(let input), .drag(let input):
-            let snap = Inference.snap(input, in: env, anchor: anchor, lockedAxis: input.modifiers.contains(.shift) ? (lockedAxis ?? currentAxis()) : nil)
+            let shift = input.modifiers.contains(.shift)
+            let snap = Inference.snap(input, in: env, anchor: anchor,
+                                      lockedAxis: shift && lockedDirection == nil ? (lockedAxis ?? currentAxis()) : nil,
+                                      lockedDirection: shift ? lockedDirection : nil)
             lastSnap = snap
-            if case .axis(let a) = snap.kind { lockedAxis = a } else if !input.modifiers.contains(.shift) { lockedAxis = nil }
+            if case .axis(let a) = snap.kind { lockedAxis = a; lockedDirection = nil }
+            else if let d = snap.direction, snap.kind == .parallel || snap.kind == .perpendicular { lockedDirection = d; lockedAxis = nil }
+            else if !shift { lockedAxis = nil; lockedDirection = nil }
             draw(env, snap)
         case .up(let input):
             let snap = lastSnap ?? Inference.snap(input, in: env, anchor: anchor)

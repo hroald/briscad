@@ -152,6 +152,9 @@ public struct ModelSettings: Sendable, Equatable, Codable {
     public var northAngle: Double = 0
     public var tags: [Tag] = []
     public var prices: [PriceEntry] = PriceEntry.defaults
+    /// Construction guide lines (from the tape measure and protractor): infinite lines that
+    /// tools snap to.
+    public var guides: [Guide] = []
     /// Materials made in this document (image textures), on top of the built-in library.
     public var customMaterials: [Material] = []
 
@@ -167,7 +170,7 @@ public struct ModelSettings: Sendable, Equatable, Codable {
 
     public func tag(_ id: UUID?) -> Tag? { id.flatMap { i in tags.first { $0.id == i } } }
 
-    private enum CodingKeys: String, CodingKey { case displayUnit, rooms, compliance, levels, scenes, northAngle, tags, prices, customMaterials }
+    private enum CodingKeys: String, CodingKey { case displayUnit, rooms, compliance, levels, scenes, northAngle, tags, prices, customMaterials, guides }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -180,6 +183,7 @@ public struct ModelSettings: Sendable, Equatable, Codable {
         tags = try c.decodeIfPresent([Tag].self, forKey: .tags) ?? []
         prices = try c.decodeIfPresent([PriceEntry].self, forKey: .prices) ?? PriceEntry.defaults
         customMaterials = try c.decodeIfPresent([Material].self, forKey: .customMaterials) ?? []
+        guides = try c.decodeIfPresent([Guide].self, forKey: .guides) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -193,6 +197,7 @@ public struct ModelSettings: Sendable, Equatable, Codable {
         if !tags.isEmpty { try c.encode(tags, forKey: .tags) }
         if prices != PriceEntry.defaults { try c.encode(prices, forKey: .prices) }
         if !customMaterials.isEmpty { try c.encode(customMaterials, forKey: .customMaterials) }
+        if !guides.isEmpty { try c.encode(guides, forKey: .guides) }
     }
 
     public var sortedLevels: [Level] { levels.sorted { $0.elevation < $1.elevation } }
@@ -481,4 +486,17 @@ extension PriceEntry {
         PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000012")!, match: "håndtak", price: 120),
         PriceEntry(id: UUID(uuidString: "00000000-0000-0000-0000-000000000013")!, match: "glass", price: 2800),
     ]
+}
+
+
+/// An infinite construction line through `point` along `direction` (world space).
+public struct Guide: Sendable, Equatable, Codable, Identifiable, Hashable {
+    public var id: UUID
+    public var point: Vec3
+    public var direction: Vec3
+    public init(id: UUID = UUID(), point: Vec3, direction: Vec3) {
+        self.id = id
+        self.point = point
+        self.direction = direction.normalized
+    }
 }

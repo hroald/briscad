@@ -135,6 +135,14 @@ struct ContentView: View {
         case .eyeLevel: "figure.stand"
         case .railing: "rectangle.split.3x1.fill"
         case .sectionPlane: "scissors"
+        case .circle: "circle"
+        case .arc: "point.topleft.down.to.point.bottomright.curvepath"
+        case .polygon: "hexagon"
+        case .offset: "square.on.square.dashed"
+        case .followMe: "point.bottomleft.forward.to.point.topright.scurvepath"
+        case .scale: "arrow.up.left.and.arrow.down.right"
+        case .protractor: "angle"
+        case .text: "textformat"
         }
     }
 }
