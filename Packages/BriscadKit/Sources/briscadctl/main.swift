@@ -183,11 +183,10 @@ func houseModel() -> Model {
     wall("Vegg stue/fremt. sov", [Vec2(11030, inL - o), Vec2(11030, 4000 + o)], h: h1, z: L1,
          openings: [.door(segment: 0, offset: 2900 - (inL - o), width: 800)])
     // Vask/tek south wall (Y 2545–2645) from the west wall to the stair, doors from the hall and the gang.
-    // Owner's sketch: the WC (X 250–1825) gets its door from the entry; vask/tek has two doors
-    // from the gang.
+    // Owner's sketch: the WC (X 250–1825) gets its door from the entry; vask/tek has one door,
+    // from the gang further east (the owner removed the western one: do not add it back).
     wall("Innervegg vask/tek", [Vec2(inL - o, 5405), Vec2(6745, 5405)], h: h1, z: L1, openings: [
         .door(segment: 0, offset: 650 - (inL - o), width: 800),       // WC, from the entry
-        .door(segment: 0, offset: 2000 - (inL - o), width: 800),      // vask/tek, from the gang
         .door(segment: 0, offset: 5101 - inL + o, width: 900),
     ])
     wall("Trappevegg vest 1. etg", [Vec2(6745, 5405 - o), Vec2(6745, inT + o)], h: h1, z: L1)
