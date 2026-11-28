@@ -202,19 +202,58 @@ public struct AirTerminalSpec: Codable, Sendable, Equatable, Hashable {
     public var airflow: Double
     public var diameter: Double
     public var mount: Mount
+    /// An exterior wall grille (outdoor air or exhaust): square, louvred, with a rain hood.
+    public var exterior: Bool?
+    /// A linear slot grille (600 × 80) set flush in a boxing, instead of a round valve.
+    public var linear: Bool?
 
-    public init(role: Role, airflow: Double, diameter: Double = 125, mount: Mount = .ceiling) {
+    public init(role: Role, airflow: Double, diameter: Double = 125, mount: Mount = .ceiling, exterior: Bool? = nil) {
+        self.exterior = exterior
         self.role = role
         self.airflow = airflow
         self.diameter = diameter
         self.mount = mount
     }
 
-    public var title: String { role == .supply ? "Tilluftsventil" : "Avtrekksventil" }
+    public var title: String {
+        if exterior == true { return role == .supply ? "Veggrist uteluft" : "Veggrist avkast" }
+        return role == .supply ? "Tilluftsventil" : "Avtrekksventil"
+    }
 }
 
 public enum AirTerminalGenerator {
     public static func mesh(_ s: AirTerminalSpec) -> TriMesh {
+        if s.linear == true {
+            // Flush slot grille facing −y: a thin frame (slot 0) round a dark slot (slot 1).
+            var frame = TriMesh(), slot = TriMesh()
+            frame.append(TriMesh.box(origin: Vec3(-300, -4, -40), size: Vec3(600, 4, 12)))
+            frame.append(TriMesh.box(origin: Vec3(-300, -4, 28), size: Vec3(600, 4, 12)))
+            frame.append(TriMesh.box(origin: Vec3(-300, -4, -28), size: Vec3(12, 4, 56)))
+            frame.append(TriMesh.box(origin: Vec3(288, -4, -28), size: Vec3(12, 4, 56)))
+            slot.append(TriMesh.box(origin: Vec3(-288, -2, -28), size: Vec3(576, 2, 56)))
+            var g = TriMesh()
+            g.append(frame, slot: 0)
+            g.append(slot, slot: 1)
+            return g
+        }
+        if s.exterior == true {
+            // Square louvred grille on the facade, facing −y: frame, slats sloping down and
+            // out, and a hood over the top.
+            var g = TriMesh()
+            let a = s.diameter / 2 + 90
+            g.append(TriMesh.box(origin: Vec3(-a, -15, -a), size: Vec3(2 * a, 15, 14)))
+            g.append(TriMesh.box(origin: Vec3(-a, -15, a - 14), size: Vec3(2 * a, 15, 14)))
+            g.append(TriMesh.box(origin: Vec3(-a, -15, -a), size: Vec3(14, 15, 2 * a)))
+            g.append(TriMesh.box(origin: Vec3(a - 14, -15, -a), size: Vec3(14, 15, 2 * a)))
+            var z = -a + 30
+            while z < a - 30 {
+                g.append(TriMesh.box(origin: Vec3(-a + 14, -22, z), size: Vec3(2 * a - 28, 20, 6)))
+                z += 28
+            }
+            g.append(TriMesh.box(origin: Vec3(-a - 10, -70, a), size: Vec3(2 * a + 20, 70, 8)))   // hood
+            g.setSlot(0)
+            return g
+        }
         var m = TriMesh(), rim = TriMesh()
         let R = s.diameter / 2 + 50
         // A plate with a raised centre cone (supply) or a flat disc (extract).
