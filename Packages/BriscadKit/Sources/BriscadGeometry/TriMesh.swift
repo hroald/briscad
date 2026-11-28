@@ -214,7 +214,8 @@ public struct TriMesh: Sendable, Equatable, Codable {
                 if var adj = byEdge[key] {
                     adj.count += 1
                     // Mark as feature if the normals differ; keep the first normal otherwise.
-                    if !adj.normal.isParallel(to: n) || adj.normal.dot(n) < 0 { adj.count = -1 }
+                    // (a soft crease under ~14°, like a gently curved terrain, is not drawn)
+                    if adj.normal.dot(n) < 0.97 { adj.count = -1 }
                     byEdge[key] = adj
                 } else {
                     byEdge[key] = Adjacent(normal: n, count: 1)

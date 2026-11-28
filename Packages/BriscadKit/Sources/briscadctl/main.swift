@@ -373,12 +373,85 @@ func houseModel() -> Model {
     post23.materials = [0: "pine"]
     b.insert(post23)
 
-    // Terrain: a lawn 150 below the ground floor, 10 m out round the house (12 m on the
-    // terrace side), so the house stands on something in the exterior views.
-    var terrain = Entity(name: "Terreng", transform: .translation(Vec3(-10000, -12000, -450)),
-                         content: .box(size: Vec3(W + 20000, D + 22000, 300)))
+    // Terrain from Snitt-A and the photos: the house is set into a slope. The ground is at
+    // about the ground floor (100 below) along the front (south); along the back (north) the
+    // fill reaches 2150 above the ground floor at the wall and keeps rising away from the house
+    // (about 2480 at 3.8 m out, 1 : 11.5); along the gables it rises evenly from front to back.
+    let groundFront = -100.0, groundBack = 2150.0, backSlope = 330.0 / 3800
+    func ground(_ x: Double, _ y: Double) -> Double {
+        if y <= 0 { return groundFront }
+        if y >= D { return groundBack + backSlope * min(y - D, 10000) }
+        // Even along the west gable; steeper on the east, reaching the back level halfway.
+        let u = min(1, max(0, x / W)), reach = 1 - 0.5 * u
+        return groundFront + (groundBack - groundFront) * min(1, (y / D) / reach)
+    }
+    var terrainMesh = TriMesh()
+    func knots(_ a: Double, _ b: Double, _ keep: [Double]) -> [Double] {
+        var k = Set(stride(from: a, through: b, by: 500).map { $0 })
+        for x in keep { k.insert(x) }
+        return k.sorted()
+    }
+    let xs = knots(-10000, W + 10000, [0, W]), ys = knots(-12000, D + 10000, [0, D])
+    // One shared vertex per grid point (smooth normals, so the grid lines stay soft).
+    let nx = xs.count, ny = ys.count
+    for yi in 0..<ny { for xi in 0..<nx { terrainMesh.positions.append(Vec3(xs[xi], ys[yi], ground(xs[xi], ys[yi]))) } }
+    terrainMesh.normals = Array(repeating: Vec3.zero, count: terrainMesh.positions.count)
+    for xi in 0..<(nx - 1) {
+        for yi in 0..<(ny - 1) {
+            if xs[xi] >= 0, xs[xi + 1] <= W, ys[yi] >= 0, ys[yi + 1] <= D { continue }    // under the house
+            let a = UInt32(yi * nx + xi), b = a + 1, c = a + UInt32(nx) + 1, d2 = a + UInt32(nx)
+            terrainMesh.indices += [a, b, c, a, c, d2]
+        }
+    }
+    for t in stride(from: 0, to: terrainMesh.indices.count, by: 3) {
+        let ia = Int(terrainMesh.indices[t]), ib = Int(terrainMesh.indices[t + 1]), ic = Int(terrainMesh.indices[t + 2])
+        let n = (terrainMesh.positions[ib] - terrainMesh.positions[ia]).cross(terrainMesh.positions[ic] - terrainMesh.positions[ia])
+        for v in [ia, ib, ic] { terrainMesh.normals[v] = terrainMesh.normals[v] + n }
+    }
+    terrainMesh.normals = terrainMesh.normals.map { $0.length < 1e-9 ? Vec3.unitZ : $0.normalized }
+    var terrain = Entity(name: "Terreng", content: .mesh(terrainMesh))
     terrain.materials = [0: "grass"]
     b.insert(terrain)
+    // Natural-stone plinth (grunnmur) round the footprint, 20 in front of the cladding, as
+    // built (photo): along the back it stands 300 above the fill (2450); on both gables it
+    // steps on the west gable, high from the back to just north of the ground-floor window
+    // (Y 2600), then a low band under the window sills (800) to the front corner; along the
+    // front it stops at the ground floor.
+    let plinthHigh = groundBack + 300, plinthLow = 800.0, plinthStepY = 2600.0
+    let plinthSides: [(String, Vec2, Vec2, [(Double, Double)])] = [   // (distance along, top)
+        ("Grunnmur sør", Vec2(-20, -20), Vec2(W + 20, -20), [(0, 0), (W + 40, 0)]),
+        // East gable (photo): only a narrow strip, 200 above the ground, following the slope.
+        ("Grunnmur øst", Vec2(W + 20, -20), Vec2(W + 20, D + 20),
+         stride(from: 0.0, through: D + 40, by: (D + 40) / 32).map { ($0, max(0, ground(W, $0 - 20) + 200)) }),
+        ("Grunnmur nord", Vec2(W + 20, D + 20), Vec2(-20, D + 20), [(0, plinthHigh), (W + 40, plinthHigh)]),
+        ("Grunnmur vest", Vec2(-20, D + 20), Vec2(-20, -20),
+         [(0, plinthHigh), (D - plinthStepY, plinthHigh), (D - plinthStepY, plinthLow), (D + 40, plinthLow)]),
+    ]
+    for (name, a, c, profile) in plinthSides {
+        var m = TriMesh()
+        let len = a.distance(to: c), dir = (c - a) / len, out = Vec2(dir.y, -dir.x)    // outward for this winding
+        func quad(_ q: [Vec3], _ n: Vec3) {
+            let base = UInt32(m.positions.count)
+            m.positions += q; m.normals += Array(repeating: n, count: 4)
+            m.indices += [base, base + 1, base + 2, base, base + 2, base + 3]
+        }
+        for k in 0..<(profile.count - 1) {
+            let (d0, z0) = profile[k], (d1, z1) = profile[k + 1]
+            let p0 = a + dir * d0, p1 = a + dir * d1
+            let i0 = p0 - out * 20, i1 = p1 - out * 20
+            if d1 - d0 < 1e-6 {
+                // A step: its end face, the 20 thickness wide, facing the lower side.
+                let lo = min(z0, z1), hi = max(z0, z1), face = z1 > z0 ? -dir : dir
+                quad([Vec3(p0.x, p0.y, lo), Vec3(i0.x, i0.y, lo), Vec3(i0.x, i0.y, hi), Vec3(p0.x, p0.y, hi)], Vec3(face.x, face.y, 0))
+                continue
+            }
+            quad([Vec3(p0.x, p0.y, -1700), Vec3(p1.x, p1.y, -1700), Vec3(p1.x, p1.y, z1), Vec3(p0.x, p0.y, z0)], Vec3(out.x, out.y, 0))
+            quad([Vec3(p0.x, p0.y, z0), Vec3(p1.x, p1.y, z1), Vec3(i1.x, i1.y, z1), Vec3(i0.x, i0.y, z0)], .unitZ)
+        }
+        var plinth = Entity(name: name, content: .mesh(m))
+        plinth.materials = [0: "stone-dark"]
+        b.insert(plinth)
+    }
 
     // Railings: around the stair well on the second floor, the void and the well on the loft.
     func rail(_ name: String, from a: Vec2, to bb: Vec2, z: Double, h: Double = 1000, infill: RailingSpec.Infill = .balusters, location: RailingSpec.Location = .gallery) {
