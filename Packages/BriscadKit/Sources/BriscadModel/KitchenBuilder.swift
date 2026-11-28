@@ -51,12 +51,16 @@ public struct KitchenRun: Sendable {
     /// Finished end panels (dekksider) at both ends, full depth to the floor and under any
     /// bar overhang. Nil decides: islands (no splash-back, no wall cabinets) get them.
     public var endPanels: Bool?
+    /// False for a run whose worktop another run carries (the back half of a double-sided
+    /// island under one top).
+    public var worktop: Bool = true
     var wantsEndPanels: Bool { endPanels ?? (!splashBack && wallCabinets.isEmpty) }
 
     public init(name: String, start: Vec2, direction: Vec2, items: [(name: String, spec: CabinetSpec)],
                 wallCabinets: [Double] = [], wallFrom: Double = 0, splashBack: Bool = true, backOverhang: Double = 0,
-                fillTo: Double? = nil, cornice: Bool = false, endPanels: Bool? = nil) {
+                fillTo: Double? = nil, cornice: Bool = false, endPanels: Bool? = nil, worktop: Bool = true) {
         self.endPanels = endPanels
+        self.worktop = worktop
         self.name = name
         self.start = start
         self.direction = direction.normalized
@@ -146,7 +150,7 @@ public enum KitchenBuilder {
         }
         if let c = current { stretches.append(c) }
         // Worktops: slabs with holes, 20 mm overhang at the front, more at the back if asked.
-        for (i, st) in stretches.enumerated() {
+        for (i, st) in stretches.enumerated() where run.worktop {
             func pt(_ along: Double, _ depth: Double) -> Vec2 { run.start + dir * along + back * depth }
             let front = -20.0, rear = st.depth + run.backOverhang
             let outline = [pt(st.from, front), pt(st.to, front), pt(st.to, rear), pt(st.from, rear)]

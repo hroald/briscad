@@ -86,8 +86,10 @@ public struct CabinetSpec: Codable, Sendable, Equatable, Hashable {
         self.baseZ = baseZ
     }
 
-    /// Oven tower layout: the lower oven's bottom above the carcass bottom, and oven height.
-    public static let ovenBottom = 600.0
+    /// Oven tower layout: the lower oven's bottom above the carcass bottom (a base carcass
+    /// high, so the oven sits on the worktop line and the drawer below lines up with the base
+    /// fronts), and oven height.
+    public static let ovenBottom = 720.0
     public static let ovenHeight = 595.0
     public static let microwaveHeight = 382.0
     /// Worktop cut-out for a sink or hob, in cabinet coordinates (x, y from the front).

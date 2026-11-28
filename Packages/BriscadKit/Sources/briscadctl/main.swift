@@ -473,8 +473,8 @@ func houseModel() -> Model {
                    wallCabinets: [800 + d - 320], wallFrom: 1200),
         KitchenRun(name: "Østvegg", start: Vec2(6695 - d, inT - d), direction: Vec2(0, -1), items: eastItems,
                    wallCabinets: [570 + d - 320], wallFrom: -(d - 320)),
-        KitchenRun(name: "Kjøkkenøy", start: Vec2(islandX + islandLen, islandFront), direction: Vec2(-1, 0), items: islandKitchenItems, splashBack: false),
-        KitchenRun(name: "Kjøkkenøy stueside", start: Vec2(islandX, islandFront - 600 - 400), direction: Vec2(1, 0), items: islandLivingItems, splashBack: false),
+        KitchenRun(name: "Kjøkkenøy", start: Vec2(islandX + islandLen, islandFront), direction: Vec2(-1, 0), items: islandKitchenItems, splashBack: false, backOverhang: 420),   // one top over both sides
+        KitchenRun(name: "Kjøkkenøy stueside", start: Vec2(islandX - 19, islandFront - 600 - 400), direction: Vec2(1, 0), items: islandLivingItems, splashBack: false, endPanels: false, worktop: false),   // in line with the kitchen side between its end panels
     ]
     KitchenBuilder.build(name: "Kjøkken", runs: kitchenRuns, style: .scandinavianOak, z: L2, into: &b)
 
