@@ -52,6 +52,19 @@ public enum ModelQuantities {
                                     notes: d.system.title, source: e.name))
                 if d.bends > 0 { b.items.append(Item(name: "Bend 90° Ø\(Int(d.diameter))", unit: "stk", quantity: Double(d.bends), source: e.name)) }
                 bom.append(b)
+            } else if let c = e.content.cable {
+                var b = BillOfMaterials()
+                b.items.append(Item(name: "Kabel \(c.cable) i trekkerør Ø\(Int(c.conduitDiameter))", unit: "m", quantity: (c.length / 100).rounded(.up) / 10,
+                                    notes: "\(c.circuit), \(c.role.title.lowercased())", source: e.name))
+                bom.append(b)
+            } else if let d = e.content.electricalDevice {
+                var b = BillOfMaterials()
+                b.items.append(Item(name: d.title, unit: "stk", quantity: 1, notes: d.controls.joined(separator: ", "), source: e.name))
+                bom.append(b)
+            } else if let f = e.content.light {
+                var b = BillOfMaterials()
+                b.items.append(Item(name: "\(f.title) \(Int(f.lumens)) lm \(Int(f.kelvin)) K", unit: "stk", quantity: 1, source: e.name))
+                bom.append(b)
             } else if let t = e.content.airTerminal {
                 var b = BillOfMaterials()
                 b.items.append(Item(name: "\(t.title) Ø\(Int(t.diameter))", unit: "stk", quantity: 1, notes: "\(Int(t.airflow)) m³/h", source: e.name))

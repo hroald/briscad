@@ -95,6 +95,12 @@ public enum EntityContent: Sendable, Equatable, Codable {
     public var fireplace: FireplaceSpec? {
         if case .parametric(.fireplace(let s)) = self { s } else { nil }
     }
+    public var cable: CableSpec? {
+        if case .parametric(.cable(let s)) = self { s } else { nil }
+    }
+    public var electricalDevice: ElectricalDeviceSpec? {
+        if case .parametric(.electrical(let s)) = self { s } else { nil }
+    }
     public var shelving: ShelvingSpec? {
         if case .parametric(.shelving(let s)) = self { s } else { nil }
     }
@@ -251,6 +257,8 @@ extension EntityContent {
             case .furniture: ["Tre", "Trekk", "Metall", "Tekstil", "Detalj"]
             case .light: ["Armatur", "Lysflate", "Metall", "Skjerm"]
             case .fireplace: ["Stål", "Glass", "Flamme", "Gulvplate"]
+            case .cable: ["Trekkerør"]
+            case .electrical: ["Ramme", "Vippe"]
             }
         case .box: ["Overflate"]
         case .group: []
@@ -310,6 +318,8 @@ extension EntityContent {
                 case 3: return f.kind == .rug ? "wool-rug" : (f.kind == .plant ? "foliage" : "linen-white")
                 default: return f.kind == .plant ? "ceramic-white" : (f.kind == .bookcase ? "textile-sand" : "textile-sand")
                 }
+            case .cable: return "conduit-grey"
+            case .electrical: return "paint-white"
             case .fireplace:
                 switch slot {
                 case 1: return "stove-glass"

@@ -93,6 +93,8 @@ public final class Renderer: NSObject, MTKViewDelegate {
             SIMD4(Float(pow(c.r, 2.2)), Float(pow(c.g, 2.2)), Float(pow(c.b, 2.2)), 1)
         }
         if let d = entity.content.duct { return lin(d.system.colorRGB) }
+        if let c = entity.content.cable { return lin(c.role.colorRGB) }
+        if entity.content.electricalDevice != nil, slot == 1 { return lin(CableSpec.Role.switchLeg.colorRGB) }
         if let t = entity.content.airTerminal, slot == 0 {
             let system: DuctSpec.System = t.exterior == true ? (t.role == .supply ? .outdoor : .exhaust) : (t.role == .supply ? .supply : .extract)
             return lin(system.colorRGB)
@@ -283,7 +285,8 @@ public final class Renderer: NSObject, MTKViewDelegate {
             let world = model.worldTransform(of: entity.id)
             var mesh = entity.content.mesh() ?? TriMesh()
             var faces: [SketchMesh.FaceID] = []
-            var segments: [(Vec3, Vec3)] = mesh.featureEdges.map { (mesh.positions[Int($0.0)], mesh.positions[Int($0.1)]) }
+            // Cables are thin tubes: no edge lines, so their colour reads at any distance.
+            var segments: [(Vec3, Vec3)] = entity.content.cable != nil ? [] : mesh.featureEdges.map { (mesh.positions[Int($0.0)], mesh.positions[Int($0.1)]) }
             var edgeIDs: [SketchMesh.EdgeID] = Array(repeating: SketchMesh.EdgeID(0), count: segments.count)
             faces = Array(repeating: SketchMesh.FaceID(0), count: mesh.triangleCount)
             if !entity.geometry.isEmpty {

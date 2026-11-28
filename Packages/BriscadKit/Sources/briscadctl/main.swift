@@ -864,12 +864,13 @@ func houseModel() -> Model {
     downlights("Downlight dusj/WC", [Vec2(1040, 6100), Vec2(1040, 7300)], z: ceil1)
     downlights("Downlight bad 1. etg", [Vec2(12200, 6300), Vec2(12200, 7250)], z: ceil1)
 
-    // 2. etasje. A round wood stove west of the column under the ridge beam, in the open void
-    // so its black flue rises straight to the roof. Clear of the column (pine, combustible)
-    // by 500 and of the ridge beam (Y 3930–4070) by 115 to the insulated chimney; the outlet
-    // 1 m above the roof surface. (Clearances follow common practice; the chosen stove's
-    // installation manual governs.)
-    let stove = Vec2(6650 - 500 - 240, 3700)
+    // 2. etasje. A round wood stove on the dining table's axis (Y 2600, owner), at the void's
+    // east edge so its black flue rises straight to the roof: the insulated chimney clears the
+    // loft floor's edge (X 6695) by 130, the column 1.35 m north is well clear, and the
+    // hearth's front edge is 1.2 m from the table's end. The outlet is 1 m above the roof
+    // surface. (Clearances follow common practice; the chosen stove's installation manual
+    // governs.)
+    let stove = Vec2(6450, 2600)
     let roofTopAtStove = L3 + roofZ(stove.y) + 250 / cos(atan(slope))
     place("Peisovn", .fireplace(FireplaceSpec(insulatedFrom: loftCeiling(stove.y) - 600 - L2, flueTop: roofTopAtStove + 1000 - L2)),
           anchor: .zero, at: stove, facing: west, z: L2, tagged: false)   // door square to the room, facing the table
@@ -924,6 +925,52 @@ func houseModel() -> Model {
     light("Gulvlampe TV-stue", LightSpec(kind: .floorLamp, diameter: 420), at: Vec3(10300, 6200, L3))
     furnishAt("Plante TV-stue", .plant, centre: Vec2(13150, 6100), facing: south, z: L3, width: 500, depth: 500, height: 1300)
     light("Pendel TV-stue", LightSpec(kind: .globe, diameter: 400, drop: loftCeiling(4300) - (L3 + 2100), lumens: 1500), at: Vec3(11700, 4300, loftCeiling(4300)))
+
+    // ---- Electrical: lighting circuits ----
+    // From the panel in vask/teknisk (its top at X 2400, Y 5530, Z 2000). Ground floor: up into
+    // the floor joists over the ceiling (Z 2430). Second floor: on through the technical shaft
+    // (X 6600, Y 7650) into the loft floor's joists (Z 5030). Roof circuit: up the shaft to the
+    // cavity under the sloping ceiling, along the ridge and down the slopes to the pendants in
+    // the void and the loft. Switches by the doors at 1050, on the latch side where known.
+    func fittings(_ prefix: String) -> [EntityID] {
+        b.model.allEntities.filter { $0.name.hasPrefix(prefix) && $0.content.light != nil }.map(\.id)
+    }
+    let panelTop = Vec3(2400, 5530, L1 + 2000)
+    let z1 = ceil1 + 60, z2 = L3 - 90
+    let zone1: (Vec2) -> Double = { _ in z1 }
+    let zone2: (Vec2) -> Double = { _ in z2 }
+    let roofZone: (Vec2) -> Double = { p in L3 + roofZ(p.y) - 20 }
+    let shaft = Vec2(6600, 7650)
+    let sw1 = L1 + 1050, sw2 = L2 + 1050, sw3 = L3 + 1050
+    let landing = Vec3(6795, 5450, sw2)                 // kitchen end wall, facing the stair landing
+    typealias G = ElectricalPlanner.Group
+    let circuits: [ElectricalPlanner.Circuit] = [
+        .init(name: "Kurs 1 Lys 1. etg", riser: [panelTop, Vec3(panelTop.x, panelTop.y, z1)], groups: [
+            G(name: "Vask/teknisk", lights: fittings("Downlight vask/tek"), switchAt: Vec3(4951, 5455, sw1), switchFacing: north, zone: zone1),
+            G(name: "Dusj/WC", lights: fittings("Downlight dusj/WC"), switchAt: Vec3(725, 5455, sw1), switchFacing: north, zone: zone1),
+            G(name: "Entré", lights: fittings("Taklampe entré"), switchAt: Vec3(1825, 4200, sw1), switchFacing: west, zone: zone1),
+            G(name: "Ytter gang", lights: fittings("Taklampe ytter gang"), switchAt: Vec3(725, 3950, sw1), switchFacing: south, zone: zone1),
+            G(name: "Gang", lights: fittings("Downlight gang"), switchAt: Vec3(1925, 5300, sw1), switchFacing: east, zone: zone1),
+            G(name: "Sov 1", lights: fittings("Taklampe sov 1"), switchAt: Vec3(3458, 3950, sw1), switchFacing: south, zone: zone1),
+            G(name: "Sov 2", lights: fittings("Taklampe sov 2"), switchAt: Vec3(6001, 3950, sw1), switchFacing: south, zone: zone1),
+            G(name: "Stue", lights: fittings("Downlight stue 1. etg"), switchAt: Vec3(8001, 3950, sw1), switchFacing: south, zone: zone1, dimmer: true),
+            G(name: "Fremt. sov", lights: fittings("Taklampe fremt. sov"), switchAt: Vec3(11080, 2750, sw1), switchFacing: east, zone: zone1),
+            G(name: "Bad 1. etg", lights: fittings("Downlight bad 1. etg"), switchAt: Vec3(10900, 6750, sw1), switchFacing: east, zone: zone1),
+        ]),
+        .init(name: "Kurs 2 Lys 2. etg", riser: [panelTop, Vec3(panelTop.x, panelTop.y, z1), Vec3(shaft.x, panelTop.y, z1), Vec3(shaft.x, shaft.y, z1), Vec3(shaft.x, shaft.y, z2)], groups: [
+            G(name: "Kjøkken", lights: fittings("Downlight kjøkken"), switchAt: landing, switchFacing: east, zone: zone2),
+            G(name: "Trapperom", lights: fittings("Downlight trapperom"), switchAt: landing, switchFacing: east, zone: zone2),
+            G(name: "Sov 2. etg", lights: fittings("Taklampe sov 2. etg"), switchAt: Vec3(9900, 6049, sw2), switchFacing: east, zone: zone2),
+            G(name: "Bad 2. etg", lights: fittings("Downlight bad 2. etg"), switchAt: Vec3(10600, 3955, sw2), switchFacing: south, zone: zone2),
+            G(name: "Garderobe", lights: fittings("Downlight garderobe"), switchAt: Vec3(12200, 3955, sw2), switchFacing: south, zone: zone2),
+        ]),
+        .init(name: "Kurs 3 Lys tak og hems", riser: [panelTop, Vec3(panelTop.x, panelTop.y, z1), Vec3(shaft.x, panelTop.y, z1), Vec3(shaft.x, shaft.y, z1), Vec3(shaft.x, shaft.y, roofZone(shaft))], groups: [
+            G(name: "Spisebord", lights: fittings("Pendel spisebord"), switchAt: landing, switchFacing: east, zone: roofZone, via: [Vec2(shaft.x, 3850)], dimmer: true),
+            G(name: "Kjøkkenøy", lights: fittings("Pendel kjøkkenøy"), switchAt: landing, switchFacing: east, zone: roofZone, via: [Vec2(4300, 3850)], dimmer: true),
+            G(name: "TV-stue", lights: fittings("Pendel TV-stue"), switchAt: Vec3(inR, 5600, sw3), switchFacing: west, zone: roofZone, via: [Vec2(4300, 3850), Vec2(11700, 3850)], dimmer: true),
+        ]),
+    ]
+    ElectricalPlanner.build(circuits, into: &b)
 
     b.modifySettings { s in
         s.tags = [furnTag]

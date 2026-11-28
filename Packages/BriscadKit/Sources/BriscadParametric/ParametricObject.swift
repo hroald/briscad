@@ -23,6 +23,8 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
     case furniture(FurnitureSpec)
     case light(LightSpec)
     case fireplace(FireplaceSpec)
+    case cable(CableSpec)
+    case electrical(ElectricalDeviceSpec)
 
     public var title: String {
         switch self {
@@ -45,6 +47,8 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .furniture(let s): s.kind.title
         case .light(let s): s.title
         case .fireplace(let s): s.title
+        case .cable(let s): "Kabel \(s.role.title.lowercased())"
+        case .electrical(let s): s.title
         }
     }
 
@@ -74,6 +78,8 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .furniture(let spec): FurnitureGenerator.mesh(spec)
         case .light(let spec): LightGenerator.mesh(spec)
         case .fireplace(let spec): FireplaceGenerator.mesh(spec)
+        case .cable(let spec): CableGenerator.mesh(spec)
+        case .electrical(let spec): ElectricalDeviceGenerator.mesh(spec)
         }
     }
 
@@ -99,6 +105,8 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .furniture: SIMD4(0.78, 0.74, 0.68, 1)
         case .light: SIMD4(0.96, 0.96, 0.95, 1)
         case .fireplace: SIMD4(0.08, 0.08, 0.08, 1)
+        case .cable: SIMD4(0.85, 0.85, 0.84, 1)
+        case .electrical: SIMD4(0.96, 0.96, 0.95, 1)
         }
     }
 
@@ -125,6 +133,8 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .furniture(let spec): FurnitureGenerator.snapPoints(spec)
         case .light(let spec): LightGenerator.snapPoints(spec)
         case .fireplace(let spec): FireplaceGenerator.snapPoints(spec)
+        case .cable(let spec): spec.path
+        case .electrical: [.zero]
         }
     }
 }

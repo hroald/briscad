@@ -135,6 +135,7 @@ public enum MaterialLibrary {
         Material(id: "soil", name: "Jord", color: SIMD4(0.16, 0.11, 0.08, 1), pattern: .concrete, scale: 300).pbr(roughness: 1),
         Material(id: "foliage", name: "Bladverk", color: SIMD4(0.13, 0.27, 0.10, 1), pattern: .plaster, scale: 200).pbr(roughness: 0.6),
         Material(id: "brass", name: "Messing børstet", color: SIMD4(0.72, 0.55, 0.30, 1), pattern: .steel, scale: 400).pbr(roughness: 0.35, metallic: 1),
+        Material(id: "conduit-grey", name: "Trekkerør grå", color: SIMD4(0.55, 0.56, 0.57, 1)).pbr(roughness: 0.6),
         Material(id: "steel-black", name: "Stål sort (varmebestandig lakk)", color: SIMD4(0.035, 0.035, 0.038, 1)).pbr(roughness: 0.55, metallic: 0.6),
         Material(id: "stove-glass", name: "Ildfast glass", color: SIMD4(0.20, 0.17, 0.15, 0.35)).pbr(roughness: 0.05),
         Material(id: "fire-glow", name: "Flammer (lysende)", color: SIMD4(1.0, 0.45, 0.12, 1)).pbr(roughness: 1, emission: 2),
