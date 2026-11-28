@@ -137,6 +137,18 @@ public struct DuctSpec: Codable, Sendable, Equatable, Hashable {
         }
         /// Outdoor and exhaust air run cold: insulated (and drawn black).
         public var isInsulated: Bool { self == .outdoor || self == .exhaust || self == .kitchenHood }
+        /// System colour (sRGB 0…1) for colour-coded views and drawings, after the usual
+        /// EN 16798-3 scheme: outdoor air green, supply blue, extract yellow, exhaust brown;
+        /// the kitchen hood's own run purple.
+        public var colorRGB: (r: Double, g: Double, b: Double) {
+            switch self {
+            case .outdoor: (0.20, 0.66, 0.29)
+            case .supply: (0.16, 0.45, 0.85)
+            case .extract: (0.95, 0.74, 0.10)
+            case .exhaust: (0.55, 0.33, 0.16)
+            case .kitchenHood: (0.58, 0.32, 0.72)
+            }
+        }
     }
 
     public var path: [Vec3]

@@ -21,6 +21,7 @@ struct ContentView: View {
         let environment = ProcessInfo.processInfo.environment
         if let v = environment["BRISCAD_INTERIOR"] { env.interiorView = v != "0" }
         if let v = environment["BRISCAD_LABELS"] { env.showRoomLabels = v != "0" }
+        if let v = environment["BRISCAD_SYSTEMCOLORS"] { env.showSystemColors = v != "0" }
         if let v = environment["BRISCAD_STYLE"], let m = RenderStyle.Mode(rawValue: v) { env.style.mode = m }
         if environment["BRISCAD_SHADOWS"] == "1" { env.style.shadows = true }
         // BRISCAD_CAMERA="ex,ey,ez,tx,ty,tz" stands the camera at a point looking at a target.
@@ -72,6 +73,7 @@ struct ContentView: View {
                     textures: env.showTextures,
                     showGlass: env.showGlass,
                     showDoors: env.showDoors,
+                    systemColors: env.showSystemColors,
                     renderMode: env.style.mode,
                     shadows: env.style.shadows,
                     sectionPlane: env.sectionPlane
@@ -209,6 +211,7 @@ private struct SideToolbar: View {
             sideButton("Teksturer", icon: "paintpalette", help: "Vis materialteksturer (⇧⌘T); av gir flate farger.", active: env.showTextures) { env.showTextures.toggle() }
             sideButton("Glass", icon: "window.casement", help: "Vis glass i vinduer (⇧⌘G).", active: env.showGlass) { env.showGlass.toggle() }
             sideButton("Dører", icon: "door.left.hand.closed", help: "Vis dørblad (⇧⌘D).", active: env.showDoors) { env.showDoors.toggle() }
+            sideButton("Anlegg", icon: "fan", help: "Fargekod ventilasjon etter system (⇧⌘V): uteluft grønn, tilluft blå, avtrekk gul, avkast brun, kjøkkenavtrekk lilla. I røntgen tegnes kanalene heldekkende.", active: env.showSystemColors) { env.showSystemColors.toggle() }
             sideButton("Skygger", icon: "sun.max", help: "Skygger fra sola (⇧⌘S).", active: env.style.shadows) { env.style.shadows.toggle() }
             Menu {
                 ForEach(RenderStyle.Mode.allCases) { m in

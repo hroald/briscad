@@ -25,7 +25,7 @@ let package = Package(
         .target(name: "BriscadModel", dependencies: ["BriscadCore", "BriscadGeometry", "BriscadParametric"]),
         .target(
             name: "BriscadRender",
-            dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel"],
+            dependencies: ["BriscadCore", "BriscadGeometry", "BriscadModel", "BriscadParametric"],
             resources: [.copy("Shaders")],
             linkerSettings: [.linkedFramework("Metal"), .linkedFramework("MetalKit")]
         ),

@@ -86,6 +86,8 @@ struct BriscadApp: App {
                     .keyboardShortcut("g", modifiers: [.command, .shift])
                 Button("Dørblad") { focusedEnvironment.map { $0.showDoors.toggle() } }
                     .keyboardShortcut("d", modifiers: [.command, .shift])
+                Button("Fargekodet ventilasjon") { focusedEnvironment.map { $0.showSystemColors.toggle() } }
+                    .keyboardShortcut("v", modifiers: [.command, .shift])
                 Button("Avviksmerker") { focusedEnvironment.map { $0.showBadges.toggle() } }
                     .keyboardShortcut("p", modifiers: [.command, .shift])
                 Button("Skygger") { focusedEnvironment.map { $0.style.shadows.toggle() } }

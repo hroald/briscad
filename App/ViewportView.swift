@@ -23,6 +23,7 @@ struct ViewportView: NSViewRepresentable {
     var textures = true
     var showGlass = true
     var showDoors = true
+    var systemColors = true
     var renderMode: RenderStyle.Mode = .shadedWithEdges
     var shadows = false
     var sectionPlane: SectionPlane?
@@ -62,6 +63,7 @@ struct ViewportView: NSViewRepresentable {
         renderer.style.textures = textures
         renderer.style.showGlass = showGlass
         renderer.style.showDoors = showDoors
+        renderer.style.systemColors = systemColors
         renderer.style.mode = renderMode
         renderer.style.shadows = shadows
         renderer.sectionPlane = sectionPlane.map { (point: $0.point, normal: $0.normal) }

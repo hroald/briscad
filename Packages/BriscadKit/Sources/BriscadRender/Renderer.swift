@@ -1,6 +1,8 @@
 import BriscadCore
 import BriscadGeometry
 import BriscadModel
+import BriscadParametric
+import Foundation
 import Metal
 import MetalKit
 import simd
@@ -81,6 +83,21 @@ public final class Renderer: NSObject, MTKViewDelegate {
         var material: Material?
         var color: SIMD4<Float>
         var entityKind: Int   // 1 = wall (glass/door toggles apply)
+        /// Ventilation parts: the colour of their system, for colour-coded views.
+        var systemColor: SIMD4<Float>? = nil
+    }
+
+    /// The system colour of a duct, valve or grille (linear RGBA), nil for anything else.
+    static func systemColor(of entity: Entity, slot: Int) -> SIMD4<Float>? {
+        func lin(_ c: (r: Double, g: Double, b: Double)) -> SIMD4<Float> {
+            SIMD4(Float(pow(c.r, 2.2)), Float(pow(c.g, 2.2)), Float(pow(c.b, 2.2)), 1)
+        }
+        if let d = entity.content.duct { return lin(d.system.colorRGB) }
+        if let t = entity.content.airTerminal, slot == 0 {
+            let system: DuctSpec.System = t.exterior == true ? (t.role == .supply ? .outdoor : .exhaust) : (t.role == .supply ? .supply : .extract)
+            return lin(system.colorRGB)
+        }
+        return nil
     }
     private var materialTextures: [String: MTLTexture] = [:]
     /// The model's asset files (image textures), refreshed with every model upload.
@@ -290,7 +307,8 @@ public final class Renderer: NSObject, MTKViewDelegate {
                 let material = model.settings.material(entity.materialID(slot: slot))
                 // Painted colour wins for the main surface; parts take their material's colour.
                 let color: SIMD4<Float> = (slot == 0 ? entity.color : nil) ?? material?.color ?? entity.displayColor ?? style.faceFront
-                parts.append(GPUPart(slot: slot, indices: ib, count: idx.count, material: material, color: color, entityKind: isWall ? 1 : 0))
+                parts.append(GPUPart(slot: slot, indices: ib, count: idx.count, material: material, color: color, entityKind: isWall ? 1 : 0,
+                                     systemColor: Self.systemColor(of: entity, slot: slot)))
             }
             gpu.parts = parts
             meshes[entity.id] = gpu
@@ -532,6 +550,7 @@ public final class Renderer: NSObject, MTKViewDelegate {
         enc.setDepthStencilState(depthWrite)
         enc.setDepthBias(1, slopeScale: 1, clamp: 0)
         var translucent: [(GPUMesh, GPUPart, Bool)] = []
+        var coded: [(GPUMesh, GPUPart, Bool)] = []
         func hidden(_ part: GPUPart) -> Bool {
             part.entityKind == 1 && ((part.slot == 3 && !style.showGlass) || ((part.slot == 4 || part.slot == 6) && !style.showDoors))
         }
@@ -539,12 +558,19 @@ public final class Renderer: NSObject, MTKViewDelegate {
         func drawPart(_ m: GPUMesh, _ part: GPUPart, selected: Bool) {
             guard let vb = m.vertices else { return }
             let textured = style.textures && (part.material?.hasTexture ?? false) && mode != .monochrome && mode != .hiddenLine && mode != .xray
+                && !(style.systemColors && part.systemColor != nil)
             var base = part.color
+            let coded = style.systemColors ? part.systemColor : nil
+            if let c = coded, mode != .hiddenLine && mode != .wireframe {
+                // Colour-coded ventilation: flat system colour, solid even in X-ray.
+                base = c
+            } else {
             switch mode {
             case .monochrome: base = SIMD4(style.faceFront.x, style.faceFront.y, style.faceFront.z, part.color.w)
             case .hiddenLine: base = SIMD4(1, 1, 1, 1)
             case .xray: base = SIMD4(part.color.x, part.color.y, part.color.z, min(part.color.w, 0.28))
             default: break
+            }
             }
             let front = selected ? style.selectedFace : base
             let back = selected ? style.selectedFace : (mode == .hiddenLine ? base : SIMD4(base.x * 0.8, base.y * 0.82, base.z * 0.88, base.w))
@@ -573,6 +599,9 @@ public final class Renderer: NSObject, MTKViewDelegate {
                 continue
             }
             for part in m.parts where !hidden(part) {
+                let solidCoded = style.systemColors && part.systemColor != nil
+                // X-ray: colour-coded ventilation goes on top of the see-through building.
+                if mode == .xray && solidCoded && !selected { coded.append((m, part, selected)); continue }
                 if (part.color.w < 0.999 || mode == .xray) && !selected { translucent.append((m, part, selected)); continue }
                 drawPart(m, part, selected: selected)
             }
@@ -584,6 +613,8 @@ public final class Renderer: NSObject, MTKViewDelegate {
             enc.setRenderPipelineState(meshPipeline)
             enc.setDepthStencilState(depthWrite)
         }
+        // The translucent pass wrote no depth, so these land over it and still hide each other.
+        for (m, part, selected) in coded { drawPart(m, part, selected: selected) }
 
         // Underlay images: on top of floors (depth read-only, slight bias towards the eye).
         if !underlays.isEmpty {

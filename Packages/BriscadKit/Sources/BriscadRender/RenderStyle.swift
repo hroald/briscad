@@ -24,6 +24,8 @@ public struct RenderStyle: Sendable, Equatable {
     public var showGlass = true
     /// Show door leaves.
     public var showDoors = true
+    /// Colour ducts, valves and grilles by ventilation system (and draw them solid in X-ray).
+    public var systemColors = true
     /// How faces and edges are drawn.
     public var mode: Mode = .shadedWithEdges
     /// Sun shadows (shadow map from the light direction).

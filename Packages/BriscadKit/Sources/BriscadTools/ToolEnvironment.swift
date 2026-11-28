@@ -245,6 +245,8 @@ public final class ToolEnvironment {
     public var showTextures = true
     public var showGlass = true
     public var showDoors = true
+    /// Ventilation ducts, valves and grilles coloured by system.
+    public var showSystemColors = true
     /// Direction of the last edge the cursor passed over: the reference for parallel and
     /// perpendicular inference.
     public var referenceDirection: Vec3?
