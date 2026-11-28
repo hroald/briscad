@@ -12,7 +12,7 @@ extension UTType {
 final class BriscadDocument: ReferenceFileDocument {
     typealias Snapshot = Model
 
-    let document: Document
+    let document: BriscadModel.Document
 
     static var readableContentTypes: [UTType] { [.briscadDocument] }
 

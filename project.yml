@@ -49,7 +49,7 @@ targets:
     entitlements:
       path: App/Briscad.entitlements
       properties:
-        com.apple.security.app-sandbox: true
+        com.apple.security.app-sandbox: false   # off: the Render command runs Blender (owner, 2026-11-29)
         com.apple.security.files.user-selected.read-write: true
     settings:
       base:

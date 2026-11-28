@@ -23,8 +23,13 @@ public enum ModelImporter {
                 b.setAsset(asset!, img)
             }
             var mat = Material(id: id, name: "\(materialKey ?? name): \(m.name)", color: m.color, pattern: .plain, scale: 1000, imageAsset: asset)
-            mat.roughness = m.roughness
-            mat.metallic = m.metallic
+            // Converted library files (3ds Max via FBX/OBJ) often arrive with every material
+            // fully metallic: keep metal only where the name says so, polished; the rest dielectric.
+            let lname = m.name.lowercased()
+            let metalWords = ["metal", "chrome", "krom", "steel", "stål", "copper", "kobber", "brass", "messing", "alu", "silver", "sølv", "gold", "gull", "iron", "jern", "nickel", "zinc", "tin"]
+            let looksMetal = metalWords.contains { lname.contains($0) }
+            mat.metallic = looksMetal ? max(m.metallic, 0.9) : (m.metallic > 0.5 ? 0 : m.metallic)
+            mat.roughness = looksMetal ? min(m.roughness, 0.3) : (m.metallic > 0.5 ? max(0.45, min(m.roughness, 0.7)) : m.roughness)
             mat.uvMapped = asset != nil && hasUV ? true : nil
             if let n = m.normalImage {
                 mat.normalAsset = "\(id)-normal.png"

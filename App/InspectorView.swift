@@ -255,7 +255,7 @@ private struct PropertiesPane: View {
 }
 
 private struct EntityProperties: View {
-    let document: Document
+    let document: BriscadModel.Document
     let entity: Entity
 
     var body: some View {

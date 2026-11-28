@@ -23,6 +23,7 @@ struct ContentView: View {
         if let v = environment["BRISCAD_LABELS"] { env.showRoomLabels = v != "0" }
         if let v = environment["BRISCAD_SYSTEMCOLORS"] { env.showSystemColors = v != "0" }
         if let v = environment["BRISCAD_FURNITURE"] { env.setFurnishing(v != "0") }
+        if environment["BRISCAD_PHOTO"] == "1" { env.showPhotoRender = true }   // screenshots of the render window
         // BRISCAD_SELECT="<entity name>" [BRISCAD_PART=<index>] selects an object (and one of its
         // pieces) for scripted screenshots of the inspector.
         if let name = environment["BRISCAD_SELECT"], let e = document.document.model.allEntities.first(where: { $0.name == name }) {
@@ -54,7 +55,7 @@ struct ContentView: View {
         _env = State(initialValue: env)
     }
 
-    private var doc: Document { document.document }
+    private var doc: BriscadModel.Document { document.document }
     @State private var analysisCache = AnalysisCache()
 
     var body: some View {
@@ -97,6 +98,7 @@ struct ContentView: View {
                 .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
         }
         .sheet(isPresented: $editor.showLevelsEditor) { LevelsEditor(env: env) }
+        .sheet(isPresented: Binding(get: { env.showPhotoRender }, set: { env.showPhotoRender = $0 })) { PhotoRenderSheet(env: env) }
         .focusedSceneValue(\.toolEnvironment, env)
         .toolbar {
             ToolbarItemGroup(placement: .principal) {
@@ -221,6 +223,7 @@ private struct SideToolbar: View {
             sideButton("Dører", icon: "door.left.hand.closed", help: "Vis dørblad (⇧⌘D).", active: env.showDoors) { env.showDoors.toggle() }
             sideButton("Anlegg", icon: "fan", help: "Fargekod ventilasjon etter system (⇧⌘V): uteluft grønn, tilluft blå, avtrekk gul, avkast brun, kjøkkenavtrekk lilla. I røntgen tegnes kanalene heldekkende.", active: env.showSystemColors) { env.showSystemColors.toggle() }
             sideButton("Møbler", icon: "sofa", help: "Vis møbler, tekstiler og lamper (⇧⌘M): alt på laget «Møblering».", active: env.showFurnishing) { env.setFurnishing(!env.showFurnishing) }
+            sideButton("Fotorealistisk bilde", icon: "camera.aperture", help: "Fotorealistisk bilde fra kameraet du ser gjennom nå (⇧⌘F): Blender rendrer med sol og himmel.", active: env.showPhotoRender) { env.showPhotoRender = true }
             sideButton("Skygger", icon: "sun.max", help: "Skygger fra sola (⇧⌘S).", active: env.style.shadows) { env.style.shadows.toggle() }
             Menu {
                 ForEach(RenderStyle.Mode.allCases) { m in

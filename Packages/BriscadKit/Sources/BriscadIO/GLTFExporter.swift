@@ -44,9 +44,9 @@ public enum GLTFExporter {
         // transform for their tile size over box-mapped coordinates in metres.
         var images: [[String: Any]] = [], textures: [[String: Any]] = [], imageIndex: [String: Int] = [:]
         var usesTextureTransform = false
-        func texture(for asset: String) -> Int? {
+        func texture(for asset: String, data baked: Data? = nil) -> Int? {
             if let i = imageIndex[asset] { return i }
-            guard let data = model.assets[asset] else { return nil }
+            guard let data = baked ?? model.assets[asset] else { return nil }
             let mime = asset.lowercased().hasSuffix(".png") ? "image/png" : "image/jpeg"
             align()
             bufferViews.append(["buffer": 0, "byteOffset": bin.count, "byteLength": data.count])
@@ -77,7 +77,15 @@ public enum GLTFExporter {
                 "doubleSided": true,
             ]
             if c.w < 0.999 { mat["alphaMode"] = "BLEND" }
-            if let m, let asset = m.imageAsset, let t = texture(for: asset) {
+            // Image textures as they are; the app's procedural patterns (slat panels, plaster,
+            // tiles, brick) baked to a seamless tile, so renderers get them too.
+            var tex0: Int? = nil
+            if let m, let asset = m.imageAsset { tex0 = texture(for: asset) }
+            else if let m, m.hasTexture, m.pattern != .image {
+                let key = "proc-\(m.id).png"
+                tex0 = imageIndex[key] ?? TextureBake.png(m).flatMap { texture(for: key, data: $0) }
+            }
+            if let m, let t = tex0 {
                 var pbr = mat["pbrMetallicRoughness"] as! [String: Any]
                 var tex: [String: Any] = ["index": t, "texCoord": 0]
                 if m.uvMapped != true {
@@ -124,7 +132,7 @@ public enum GLTFExporter {
             // models), else box-mapped from the world position in metres on the face's dominant
             // axis (the viewport's projection, scaled per material by its texture transform).
             let textured = Set((0..<mesh.triangleCount).map { Int(mesh.slot(ofTriangle: $0)) }).contains { slot in
-                model.settings.material(e.materialID(slot: slot))?.imageAsset != nil
+                model.settings.material(e.materialID(slot: slot)).map { $0.imageAsset != nil || $0.hasTexture } ?? false
             }
             var uvAcc: Int? = nil
             if textured {

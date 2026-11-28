@@ -1180,6 +1180,36 @@ case "report":
     let pages = MainActor.assumeIsolated { Reports.compliancePages(model: model, projectName: path.deletingPathExtension().lastPathComponent) }
     try PDFExporter.write(pages, to: URL(fileURLWithPath: out))
     print("wrote \(out) (\(pages.count) sider)")
+case "render":
+    // briscadctl render <in.briscad> <out.png> [--eye x,y,z] [--target x,y,z] [--fov deg] [--size WxH] [--samples n] [--sun az,el]
+    // Photorealistic still through Blender (the app's Render command), millimetres.
+    let rest = Array(args.dropFirst(2))
+    guard let path, let outPath = rest.first else { print("usage: briscadctl render <in.briscad> <out.png> [--eye x,y,z] [--target x,y,z] [--fov deg] [--size WxH] [--samples n] [--sun az,el]"); exit(2) }
+    func opt(_ k: String) -> String? { rest.firstIndex(of: k).flatMap { rest.indices.contains($0 + 1) ? rest[$0 + 1] : nil } }
+    func v3(_ s: String?, _ d: Vec3) -> Vec3 { let n = (s ?? "").split(separator: ",").compactMap { Double($0) }; return n.count == 3 ? Vec3(n[0], n[1], n[2]) : d }
+    let model = try ModelFile.read(FileWrapper(url: path))
+    let size = (opt("--size") ?? "1920x1200").lowercased().split(separator: "x").compactMap { Int($0) }
+    let sun = (opt("--sun") ?? "255,18").split(separator: ",").compactMap { Double($0) }
+    let req = PhotoRenderer.Request(eye: v3(opt("--eye"), Vec3(750, 850, 4120)), target: v3(opt("--target"), Vec3(5200, 4600, 4120)),
+                                    fovY: (opt("--fov").flatMap(Double.init) ?? 70) * .pi / 180,
+                                    width: size.first ?? 1920, height: size.count > 1 ? size[1] : 1200, samples: opt("--samples").flatMap(Int.init) ?? 128,
+                                    sunAzimuth: sun.first ?? 255, sunElevation: sun.count > 1 ? sun[1] : 18)
+    let last = Locked(-1)
+    let done = DispatchSemaphore(value: 0)
+    let failure = LockedError()
+    let out = URL(fileURLWithPath: outPath)
+    Task.detached {
+        do {
+            _ = try await PhotoRenderer().render(model, req, to: out) { f, status in
+                let pct = Int(f * 100)
+                if last.swap(pct) / 10 != pct / 10 { print("\(pct) % \(status)") }
+            }
+        } catch { failure.set(error) }
+        done.signal()
+    }
+    done.wait()
+    if let e = failure.get() { print("render failed: \(e)"); exit(1) }
+    print("wrote \(out.path)")
 case "import-model":
     // briscadctl import-model <in.briscad> <out.briscad> <model.(zip|blend|fbx|obj|glb|gltf)> --name <name> --at x,y,z [--facing deg] [--scale f] [--no-tag]
     // Converts with Blender when needed, then places the model standing at `at`, its front
@@ -1330,4 +1360,19 @@ case "info":
 default:
     print("unknown command \(command)")
     exit(2)
+}
+
+
+final class LockedError: @unchecked Sendable {
+    private let lock = NSLock(); private var e: Error?
+    func set(_ x: Error) { lock.lock(); e = x; lock.unlock() }
+    func get() -> Error? { lock.lock(); defer { lock.unlock() }; return e }
+}
+
+/// A value shared with callbacks on other threads.
+final class Locked: @unchecked Sendable {
+    private let lock = NSLock(); private var v: Int
+    init(_ v: Int) { self.v = v }
+    /// Stores `new`, returning the old value.
+    func swap(_ new: Int) -> Int { lock.lock(); defer { lock.unlock() }; let o = v; v = new; return o }
 }

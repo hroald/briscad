@@ -259,6 +259,9 @@ public final class ToolEnvironment {
         return mesh.parts[sp.index]
     }
 
+    /// The photorealistic render window is open.
+    public var showPhotoRender = false
+
     /// The tag furniture, soft furnishings and portable lamps go on.
     public static let furnishingTagName = "Møblering"
     /// Whether the furnishing tag is shown (true when the model has none).
