@@ -654,6 +654,16 @@ func houseModel() -> Model {
     var gangCeiling = Entity(name: "Nedforet himling gang", transform: .translation(Vec3(1925, 4050, ceil1 - 220)), content: .box(size: Vec3(10800 - 1925, 5355 - 4050, 20)))
     gangCeiling.materials = [0: "plaster-white"]
     b.insert(gangCeiling)
+    // Its north edge is open between the stair wall (X 6745) and the bath wall (X 10800), where
+    // the gang widens towards the stair: closed with a side panel down to the lowered ceiling.
+    // The storeroom east of it (X 10900–13550, Y 4050–5650) is lowered too (owner), hiding the
+    // ducts to the future bedroom and the bath.
+    var bodCeiling = Entity(name: "Nedforet himling bod", transform: .translation(Vec3(10900, 4050, ceil1 - 220)), content: .box(size: Vec3(inR - 10900, 5650 - 4050, 20)))
+    bodCeiling.materials = [0: "plaster-white"]
+    b.insert(bodCeiling)
+    var gangSkirt = Entity(name: "Nedforing side gang", transform: .translation(Vec3(6745, 5335, ceil1 - 220)), content: .box(size: Vec3(10800 - 6745, 20, 220)))
+    gangSkirt.materials = [0: "plaster-white"]
+    b.insert(gangSkirt)
     // Duct boxing along the loft's eaves (north, east gable, south over the bath).
     for (name, x0, y0, x1, y1) in [("Kanalkasse hems nord", 250.0, 6800.0, 13550.0, 7750.0), ("Kanalkasse hems øst", 13050, 1150, 13550, 6800), ("Kanalkasse hems sør", 9900, 250, 13550, 1150)] {
         var k = Entity(name: name, transform: .translation(Vec3(x0, y0, L3)), content: .box(size: Vec3(x1 - x0, y1 - y0, 350)))
@@ -703,7 +713,8 @@ func houseModel() -> Model {
     wallSupply("stue", x: 7700, 55)
     wallSupply("fremt. sov", x: 11800, 40)
     valve("Avtrekksventil bad", .extract, 75, at: Vec3(12200, 5755, gangDuct), wall: true, facing: .pi)
-    valve("Avtrekksventil bod", .extract, 20, at: Vec3(11500, 4650, gangDuct - 80))
+    duct("Avtrekk bod", .extract, 20, [Vec3(11500, 4650, gangDuct), Vec3(11500, 4650, ceil1 - 200)])
+    valve("Avtrekksventil bod", .extract, 20, at: Vec3(11500, 4650, ceil1 - 200))   // in the lowered ceiling
     duct("Avtrekk dusj / WC", .extract, 60, [Vec3(2200, 4650, gangDuct), Vec3(2200, 4650, joist), Vec3(1000, 4650, joist), Vec3(1000, 7300, joist), Vec3(1000, 7300, ceil1)])
     valve("Avtrekksventil dusj / WC", .extract, 60, at: Vec3(1000, 7300, ceil1))
 
