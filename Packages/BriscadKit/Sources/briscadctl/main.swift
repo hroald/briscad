@@ -445,7 +445,9 @@ func houseModel() -> Model {
                 quad([Vec3(p0.x, p0.y, lo), Vec3(i0.x, i0.y, lo), Vec3(i0.x, i0.y, hi), Vec3(p0.x, p0.y, hi)], Vec3(face.x, face.y, 0))
                 continue
             }
-            quad([Vec3(p0.x, p0.y, -1700), Vec3(p1.x, p1.y, -1700), Vec3(p1.x, p1.y, z1), Vec3(p0.x, p0.y, z0)], Vec3(out.x, out.y, 0))
+            // Down to 300 below the ground (a facing, not the footing).
+            let b0 = min(z0, ground(p0.x, p0.y + 20)) - 300, b1 = min(z1, ground(p1.x, p1.y + 20)) - 300
+            quad([Vec3(p0.x, p0.y, b0), Vec3(p1.x, p1.y, b1), Vec3(p1.x, p1.y, z1), Vec3(p0.x, p0.y, z0)], Vec3(out.x, out.y, 0))
             quad([Vec3(p0.x, p0.y, z0), Vec3(p1.x, p1.y, z1), Vec3(i1.x, i1.y, z1), Vec3(i0.x, i0.y, z0)], .unitZ)
         }
         var plinth = Entity(name: name, content: .mesh(m))
@@ -717,13 +719,19 @@ case "facades":
     print("wrote \(out) (\(pages.count) sider)")
 case "section":
     let rest = Array(args.dropFirst(2))
-    guard let path, rest.count >= 3, let dir = ElevationDrawing.Direction(rawValue: rest[1]), let dist = Double(rest[2]) else {
-        print("usage: briscadctl section <in.briscad> <out.pdf> <north|south|east|west> <distance-mm>"); exit(2)
+    guard let path, rest.count >= 3, let dist = Double(rest[2]), rest[1] == "plan" || ElevationDrawing.Direction(rawValue: rest[1]) != nil else {
+        print("usage: briscadctl section <in.briscad> <out.pdf> <north|south|east|west|plan> <distance-mm | cut height>"); exit(2)
     }
     let model = try ModelFile.read(FileWrapper(url: path))
     var options = ElevationDrawing.Options()
     options.projectName = path.deletingPathExtension().lastPathComponent
-    let page = ElevationDrawing.section(for: model, direction: dir, at: dist, title: "Snitt (\(dir.title.lowercased()), \(Int(dist)) mm)", options: options)
+    let page: DrawingPage
+    if rest[1] == "plan" {
+        page = ElevationDrawing.section(for: model, planePoint: Vec3(0, 0, dist), normal: .unitZ, title: "Horisontalsnitt \(Int(dist)) mm", options: options)
+    } else {
+        let dir = ElevationDrawing.Direction(rawValue: rest[1])!
+        page = ElevationDrawing.section(for: model, planePoint: dir.viewDirection * dist, normal: -dir.viewDirection, title: "Snitt (\(dir.title.lowercased()), \(Int(dist)) mm)", options: options)
+    }
     try PDFExporter.write([page], to: URL(fileURLWithPath: rest[0]))
     print("wrote \(rest[0])")
 case "import-dxf":

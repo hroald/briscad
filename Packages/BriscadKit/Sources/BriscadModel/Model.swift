@@ -94,8 +94,15 @@ public struct SavedScene: Sendable, Equatable, Codable, Identifiable {
     public var isPerspective: Bool
     public var levelID: UUID?
     public var interior: Bool
+    /// The section plane in the view (a point on it and the normal towards the cut-away
+    /// side), if any.
+    public var sectionPoint: Vec3? = nil
+    public var sectionNormal: Vec3? = nil
 
-    public init(id: UUID = UUID(), name: String, target: Vec3, distance: Double, yaw: Double, pitch: Double, isPerspective: Bool, levelID: UUID?, interior: Bool) {
+    public init(id: UUID = UUID(), name: String, target: Vec3, distance: Double, yaw: Double, pitch: Double, isPerspective: Bool, levelID: UUID?, interior: Bool,
+                sectionPoint: Vec3? = nil, sectionNormal: Vec3? = nil) {
+        self.sectionPoint = sectionPoint
+        self.sectionNormal = sectionNormal
         self.id = id
         self.name = name
         self.target = target

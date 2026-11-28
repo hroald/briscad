@@ -204,10 +204,20 @@ struct BriscadApp: App {
         }
     }
 
-    /// A section looking the way the camera looks (nearest compass direction), cut at
-    /// the camera target.
+    /// The current section plane if there is one; otherwise a section looking the way the
+    /// camera looks (nearest compass direction), cut at the camera target.
     private func exportSection() {
         guard let doc = focusedDocument, let env = focusedEnvironment else { return }
+        if let plane = env.sectionPlane {
+            save(name: "snitt.pdf", type: .pdf) { url, name in
+                var options = ElevationDrawing.Options()
+                options.projectName = name
+                let title = abs(plane.normal.z) > 0.9 ? "Horisontalsnitt +\(String(format: "%.2f", plane.point.z / 1000))" : "Snitt"
+                let page = ElevationDrawing.section(for: doc.document.model, planePoint: plane.point, normal: plane.normal, title: title, options: options)
+                try? PDFExporter.write([page], to: url)
+            }
+            return
+        }
         let f = env.camera.forward
         let direction: ElevationDrawing.Direction = abs(f.x) > abs(f.y) ? (f.x > 0 ? .west : .east) : (f.y > 0 ? .south : .north)
         let distance = env.camera.target.dot(direction.viewDirection)

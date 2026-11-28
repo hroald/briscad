@@ -60,6 +60,9 @@ fragment float4 mesh_fragment(MeshVertexOut in [[stage_in]],
                               texture2d<float> tex [[texture(0)]],
                               depth2d<float> shadowMap [[texture(1)]]) {
     if (cutAway(frame, in.worldPosition)) discard_fragment();
+    // Section fill: with a section plane on, the inside of a cut solid shows its back faces;
+    // draw them flat dark so the cut reads as a filled section (poché).
+    if (frame.useSection > 0.5 && !isFront && object.color.a > 0.99) return float4(0.22, 0.22, 0.23, 1.0);
     float4 base0 = isFront ? object.color : object.backColor;
     if (object.texture.z > 0.5) return base0;     // unlit (hidden-line faces)
     float3 n = isFront ? in.worldNormal : -in.worldNormal;

@@ -113,7 +113,8 @@ struct ScenesMenu: View {
     private func saveCurrent() {
         let cam = env.camera
         let scene = SavedScene(name: "Scene \(env.model.settings.scenes.count + 1)", target: cam.target, distance: cam.distance, yaw: cam.yaw, pitch: cam.pitch,
-                               isPerspective: cam.isPerspective, levelID: env.activeLevel.id, interior: env.interiorView)
+                               isPerspective: cam.isPerspective, levelID: env.activeLevel.id, interior: env.interiorView,
+                               sectionPoint: env.sectionPlane?.point, sectionNormal: env.sectionPlane?.normal)
         env.document.perform("Save Scene") { tx in tx.modifySettings { $0.scenes.append(scene) } }
     }
 
@@ -127,5 +128,6 @@ struct ScenesMenu: View {
         env.pendingCamera = cam
         env.activeLevelID = scene.levelID
         env.interiorView = scene.interior
+        if let p = scene.sectionPoint, let n = scene.sectionNormal { env.sectionPlane = SectionPlane(point: p, normal: n) } else { env.sectionPlane = nil }
     }
 }

@@ -46,10 +46,24 @@ public enum ElevationDrawing {
         return page(for: model, direction: direction, title: title, options: o)
     }
 
+    /// A section along any plane: the viewer stands on the side the normal points to (the
+    /// side that is cut away) and looks back through the plane. Cut solids are filled.
+    public static func section(for model: Model, planePoint: Vec3, normal: Vec3, title: String, options: Options = Options()) -> DrawingPage {
+        let view = -normal.normalized
+        var o = options
+        o.clipDistance = planePoint.dot(view)
+        // Up on the sheet: plumb for a vertical cut; north for a horizontal one.
+        let up = abs(view.z) < 0.9 ? (Vec3.unitZ - view * view.z).normalized : (Vec3.unitY - view * view.y).normalized
+        if abs(view.z) >= 0.9 { o.showLevels = false }
+        return page(for: model, view: view, up: up, title: title, options: o)
+    }
+
     public static func page(for model: Model, direction: Direction, title: String, options o: Options) -> DrawingPage {
-        let view = direction.viewDirection
+        page(for: model, view: direction.viewDirection, up: .unitZ, title: title, options: o)
+    }
+
+    public static func page(for model: Model, view: Vec3, up: Vec3, title: String, options o: Options) -> DrawingPage {
         // Screen basis: right and up for this view.
-        let up = Vec3.unitZ
         let right = view.cross(up).normalized
         func sx(_ p: Vec3) -> Vec2 { Vec2(p.dot(right), p.dot(up)) }
         func depth(_ p: Vec3) -> Double { p.dot(view) }
@@ -57,9 +71,35 @@ public enum ElevationDrawing {
         struct Tri { var a: Vec2; var b: Vec2; var c: Vec2; var depth: Double; var edges: [(Vec2, Vec2)]; var shade: Double }
         var tris: [Tri] = []
         var bounds = BBox.empty
+        /// Where the cut plane slices each solid: segments, chained into filled loops later.
+        var cutLoops: [[Vec2]] = []
+        /// Cuts through open surfaces (terrain): profile lines.
+        var cutProfiles: [[Vec2]] = []
+        /// The part of a segment at or behind the cut (nil if it is wholly in front).
+        func clipSegment(_ a: Vec3, _ b: Vec3, _ clip: Double) -> (Vec3, Vec3)? {
+            let da = depth(a) - clip, db = depth(b) - clip
+            if da >= 0, db >= 0 { return (a, b) }
+            if da < 0, db < 0 { return nil }
+            let x = a + (b - a) * (da / (da - db))
+            return da >= 0 ? (a, x) : (x, b)
+        }
 
-        for e in model.drawableEntities {
+        // Free meshes (terrain) come last and are kept to a margin round the building, so they
+        // neither set the sheet's extent nor run off it.
+        func isFreeMesh(_ e: Entity) -> Bool { if case .mesh = e.content { true } else { false } }
+        let entities = model.drawableEntities.filter { !isFreeMesh($0) } + model.drawableEntities.filter(isFreeMesh)
+        var limit: BBox? = nil
+        for e in entities {
             guard let mesh = e.localMesh() else { continue }
+            let free = isFreeMesh(e)
+            if free, limit == nil {
+                let b = bounds.isEmpty ? BBox(min: Vec3(-1e9, -1e9, 0), max: Vec3(1e9, 1e9, 0)) : bounds
+                limit = BBox(min: b.min - Vec3(3000, 3000, 0), max: b.max + Vec3(3000, 3000, 0))
+            }
+            func inside(_ q: Vec2) -> Bool {
+                guard free, let l = limit else { return true }
+                return q.x >= l.min.x && q.x <= l.max.x && q.y >= l.min.y && q.y <= l.max.y
+            }
             let world = model.worldTransform(of: e.id)
             let positions = mesh.positions.map { world.apply(toPoint: $0) }
             // Feature edges of this mesh, by triangle.
@@ -77,26 +117,56 @@ public enum ElevationDrawing {
                 i += 3; t += 1
             }
             i = 0; t = 0
+            var cutSegments: [(Vec2, Vec2)] = []
             while i + 2 < mesh.indices.count {
+                defer { i += 3; t += 1 }
                 let ia = Int(mesh.indices[i]), ib = Int(mesh.indices[i + 1]), ic = Int(mesh.indices[i + 2])
                 let pa = positions[ia], pb = positions[ib], pc = positions[ic]
                 let n = (pb - pa).cross(pc - pa)
+                guard !n.isZeroLength else { continue }
                 let facing = n.dot(view) < 0
-                let d = (depth(pa) + depth(pb) + depth(pc)) / 3
-                var cut = false
-                if let clip = o.clipDistance, [pa, pb, pc].contains(where: { depth($0) < clip }) { cut = true }
-                if facing, !cut, !n.isZeroLength {
+                // Clip the triangle to the part at or behind the cut.
+                var poly = [pa, pb, pc]
+                if let clip = o.clipDistance {
+                    let ds = poly.map { depth($0) - clip }
+                    if ds.allSatisfy({ $0 < 0 }) { continue }
+                    if ds.contains(where: { $0 < 0 }) {
+                        var out: [Vec3] = [], cutPts: [Vec3] = []
+                        for k in 0..<3 {
+                            let p = poly[k], q = poly[(k + 1) % 3], dp = ds[k], dq = ds[(k + 1) % 3]
+                            if dp >= 0 { out.append(p) }
+                            if (dp >= 0) != (dq >= 0) {
+                                let x = p + (q - p) * (dp / (dp - dq))
+                                out.append(x); cutPts.append(x)
+                            }
+                        }
+                        if cutPts.count == 2, inside(sx(cutPts[0])) || inside(sx(cutPts[1])) { cutSegments.append((sx(cutPts[0]), sx(cutPts[1]))) }
+                        poly = out
+                    }
+                }
+                let d = poly.reduce(0.0) { $0 + depth($1) } / Double(poly.count)
+                if free, !poly.contains(where: { inside(sx($0)) }) { continue }
+                if facing, poly.count >= 3 {
                     var edges: [(Vec2, Vec2)] = []
                     for (x, y) in [(ia, ib), (ib, ic), (ic, ia)] {
                         let key = UInt64(min(x, y)) << 32 | UInt64(max(x, y))
-                        if featureKeys.contains(key) { edges.append((sx(positions[x]), sx(positions[y]))) }
+                        guard featureKeys.contains(key) else { continue }
+                        if let clip = o.clipDistance {
+                            if let (u, v) = clipSegment(positions[x], positions[y], clip) { edges.append((sx(u), sx(v))) }
+                        } else {
+                            edges.append((sx(positions[x]), sx(positions[y])))
+                        }
                     }
                     let shade = 1 - 0.25 * max(0, -n.normalized.dot(Vec3(0.3, -0.5, 0.8).normalized))
-                    tris.append(Tri(a: sx(pa), b: sx(pb), c: sx(pc), depth: d, edges: edges, shade: min(1, shade + 0.15)))
+                    for k in 1..<(poly.count - 1) {
+                        tris.append(Tri(a: sx(poly[0]), b: sx(poly[k]), c: sx(poly[k + 1]), depth: d, edges: k == 1 ? edges : [], shade: min(1, shade + 0.15)))
+                    }
                 }
-                for p in [pa, pb, pc] where !cut { bounds.expand(Vec3(sx(p).x, sx(p).y, 0)) }
-                i += 3; t += 1
+                if !free { for p in poly { bounds.expand(Vec3(sx(p).x, sx(p).y, 0)) } }
             }
+            let chains = chainLoops(cutSegments)
+            cutLoops += chains.closed
+            cutProfiles += chains.open
         }
         // Glass and door leaves in wall openings, as fans at the opening's depth.
         for ent in model.allEntities {
@@ -142,9 +212,18 @@ public enum ElevationDrawing {
             items.append(.polygon(Polygon2(outer: [P(t.a), P(t.b), P(t.c)]), fill: t.shade, stroke: 0))
             for (a, b) in t.edges { items.append(.line(P(a), P(b), width: 0.2, dashed: false)) }
         }
+        // Cut solids (poché): filled dark with a heavy outline, over everything behind.
+        for loop in cutLoops {
+            items.append(.polygon(Polygon2(outer: loop.map(P)), fill: 0.3, stroke: 0.5))
+        }
+        for line in cutProfiles where line.count >= 2 {
+            items.append(.polyline(line.map(P), width: 0.6, closed: false))
+        }
         // Ground line and level lines.
-        let groundY = P(Vec2(0, 0)).y
-        items.append(.line(Vec2(o.margin + 5, groundY), Vec2(o.pageWidth - o.margin - 5, groundY), width: 0.5, dashed: false))
+        if o.showLevels, cutProfiles.isEmpty {     // a cut terrain draws the real ground instead
+            let groundY = P(Vec2(0, 0)).y
+            items.append(.line(Vec2(o.margin + 5, groundY), Vec2(o.pageWidth - o.margin - 5, groundY), width: 0.5, dashed: false))
+        }
         if o.showLevels {
             for level in model.settings.sortedLevels {
                 let y = P(Vec2(0, level.elevation)).y
@@ -166,5 +245,41 @@ public enum ElevationDrawing {
         items.append(.text("Målestokk 1:\(Int(scale))  ·  \(f.string(from: o.date))", at: Vec2(m + 5, m + 4), size: 2.8, angle: 0, align: .left))
         items.append(.text("Briscad – utkast", at: Vec2(pw - m - 5, m + 4), size: 2.5, angle: 0, align: .right))
         return DrawingPage(width: pw, height: ph, title: title, items: items)
+    }
+
+    /// Chains cut segments into closed loops (endpoints matched to 0.5 mm) and open chains
+    /// (from surfaces that are not closed solids, such as terrain).
+    static func chainLoops(_ segments: [(Vec2, Vec2)]) -> (closed: [[Vec2]], open: [[Vec2]]) {
+        func key(_ p: Vec2) -> Int64 { Int64((p.x * 2).rounded()) &* 73_856_093 ^ Int64((p.y * 2).rounded()) &* 19_349_663 }
+        var byPoint: [Int64: [Int]] = [:]
+        for (i, s) in segments.enumerated() {
+            byPoint[key(s.0), default: []].append(i)
+            byPoint[key(s.1), default: []].append(i)
+        }
+        var used = Array(repeating: false, count: segments.count)
+        var loops: [[Vec2]] = [], open: [[Vec2]] = []
+        for start in segments.indices where !used[start] {
+            used[start] = true
+            var loop = [segments[start].0, segments[start].1]
+            var closed = false
+            while loop.count < 10_000 {
+                let end = loop.last!
+                if loop.count > 2, end.distance(to: loop[0]) < 0.5 { closed = true; loop.removeLast(); break }
+                guard let next = byPoint[key(end)]?.first(where: { !used[$0] }) else { break }
+                used[next] = true
+                let s = segments[next]
+                loop.append(s.0.distance(to: end) < s.1.distance(to: end) ? s.1 : s.0)
+            }
+            if closed, loop.count >= 3 { loops.append(loop) } else if !closed {
+                // Extend backwards from the start too, so an open chain comes out whole.
+                while loop.count < 10_000, let prev = byPoint[key(loop[0])]?.first(where: { !used[$0] }) {
+                    used[prev] = true
+                    let s = segments[prev]
+                    loop.insert(s.0.distance(to: loop[0]) < s.1.distance(to: loop[0]) ? s.1 : s.0, at: 0)
+                }
+                open.append(loop)
+            }
+        }
+        return (loops, open)
     }
 }
