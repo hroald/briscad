@@ -44,7 +44,7 @@ public enum ModelQuantities {
                 let name: String
                 switch s.kind {
                 case .toilet: name = "Vegghengt toalett med innebygd sisterne"
-                case .washbasin: name = "Servant \(Int(s.width)) med armatur"
+                case .washbasin: name = s.isVanity ? "Baderomsinnredning \(Int(s.width)) med servant og armatur" : "Servant \(Int(s.width)) med armatur"
                 case .bathtub: name = "Badekar \(Int(s.width)) × \(Int(s.depth)) med armatur"
                 case .shower: name = "Dusjsett med sluk, \(Int(s.width)) × \(Int(s.depth))"
                 }

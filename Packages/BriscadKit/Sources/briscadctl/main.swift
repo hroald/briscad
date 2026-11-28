@@ -265,12 +265,13 @@ func houseModel() -> Model {
     ])
     wall("Garderobevegg vest", [Vec2(11900, 4005 + o), Vec2(11900, 1500 - o)], h: h2, z: L2)
     wall("Garderobevegg sør", [Vec2(11900 - o, 1500), Vec2(inR + o, 1500)], h: h2, z: L2)
-    // Second-floor bath (X 9900–11850, Y 250–3955, plus the alcove east of it under the
-    // wardrobe, X 11950–13550, Y 250–1450): walk-in shower filling the alcove with glass on
-    // its open west side, toilet on the stair wall and basin opposite, clear of the door swing.
-    fixture("Dusj bad 2. etg", .shower, at: Vec2(12950, inL), facing: Vec2(0, 1), width: 1200, depth: 1200, z: L2, screen: .right)
-    fixture("Toalett bad 2. etg", .toilet, at: Vec2(9900, 2300), facing: Vec2(1, 0), z: L2)
-    fixture("Servant bad 2. etg", .washbasin, at: Vec2(11850, 2300), facing: Vec2(-1, 0), z: L2)
+    // Second-floor bath as in the architect's plan (vectors): a 1200 vanity on the stair wall
+    // (Y 2155–3355), the toilet on the same wall at Y 1110, and a walk-in shower filling the
+    // alcove under the wardrobe (X 11950–13550, Y 250–1450) with the head on the wardrobe's
+    // south wall (X 12750); glass with a door on its open west side (owner).
+    fixture("Dusj bad 2. etg", .shower, at: Vec2(12750, 1450), facing: Vec2(0, -1), width: 1600, depth: 1200, z: L2, screen: .left)
+    fixture("Toalett bad 2. etg", .toilet, at: Vec2(9900, 1110), facing: Vec2(1, 0), z: L2)
+    fixture("Baderomsinnredning bad 2. etg", .washbasin, at: Vec2(9900, 2755), facing: Vec2(1, 0), width: 1200, depth: 500, z: L2)
     // Kitchen end wall by the stair well (X 6695–6795, Y 250–2647).
     wall("Kjøkkenvegg øst", [Vec2(6745, inT + o), Vec2(6745, 5353)], h: h2, z: L2)
 

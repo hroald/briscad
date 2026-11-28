@@ -67,6 +67,9 @@ public struct SanitarySpec: Codable, Sendable, Equatable, Hashable {
         switch kind {
         case .toilet:
             return [roundedFront(), [Vec2(30, depth - 120), Vec2(width - 30, depth - 120), Vec2(width - 30, depth), Vec2(30, depth)]]
+        case .washbasin where isVanity:
+            let bw = min(560.0, width - 100), bx = (width - bw) / 2
+            return [rect(0), [Vec2(bx, 70), Vec2(bx + bw, 70), Vec2(bx + bw, depth - 90), Vec2(bx, depth - 90)]]
         case .washbasin:
             return [rect(0), roundedFront(inset: 60)]
         case .bathtub:
@@ -80,6 +83,9 @@ public struct SanitarySpec: Codable, Sendable, Equatable, Hashable {
             return rings
         }
     }
+
+    /// A washbasin 800 or wider is a vanity: a wall-hung drawer unit with a basin top.
+    public var isVanity: Bool { kind == .washbasin && width >= 800 }
 
     /// The glass screen's line (from the wall end to the free end), in local coordinates.
     public var screenLine: (Vec2, Vec2)? {
@@ -95,7 +101,7 @@ public struct SanitarySpec: Codable, Sendable, Equatable, Hashable {
 public enum SanitaryGenerator {
     /// Slot 0 porcelain/enamel, slot 1 fittings (flush plate, tap, drain, shower head).
     public static func mesh(_ s: SanitarySpec) -> TriMesh {
-        var porcelain = TriMesh(), fittings = TriMesh()
+        var porcelain = TriMesh(), fittings = TriMesh(), m3 = TriMesh()
         func prism(_ ring: [Vec2], _ z0: Double, _ z1: Double, into m: inout TriMesh) {
             m.append(TriMesh.extrude(Polygon2(outer: ring).normalized(), on: Plane(origin: Vec3(0, 0, z0), normal: .unitZ), height: z1 - z0))
         }
@@ -105,6 +111,18 @@ public enum SanitaryGenerator {
             prism(s.roundedFront(), s.height - 190, s.height - 30, into: &porcelain)
             prism(s.roundedFront(inset: 8), s.height - 30, s.height, into: &porcelain)
             fittings.append(TriMesh.box(origin: Vec3(s.width / 2 - 120, s.depth - 12, 1000), size: Vec3(240, 12, 160)))
+        case .washbasin where s.isVanity:
+            // Wall-hung vanity: a drawer unit (slot 3) 480 high under a 20 mm top with an inset
+            // basin, tap at the back.
+            var unit = TriMesh()
+            unit.append(TriMesh.box(origin: Vec3(0, 0, s.height - 500), size: Vec3(s.width, s.depth, 480)))
+            m3.append(unit)
+            porcelain.append(TriMesh.box(origin: Vec3(0, 0, s.height - 20), size: Vec3(s.width, s.depth, 20)))
+            let bw = min(560.0, s.width - 100)
+            fittings.append(TriMesh.box(origin: Vec3(s.width / 2 - bw / 2, 70, s.height - 2), size: Vec3(bw, s.depth - 160, 4)))
+            fittings.append(TriMesh.box(origin: Vec3(s.width / 2 - 20, s.depth - 70, s.height), size: Vec3(40, 40, 180)))
+            fittings.append(TriMesh.box(origin: Vec3(s.width / 2 - 15, s.depth - 170, s.height + 150), size: Vec3(30, 110, 25)))
+            fittings.append(TriMesh.box(origin: Vec3(s.width / 2 - 150, -18, s.height - 260), size: Vec3(300, 18, 20)))   // drawer pull
         case .washbasin:
             // Basin with a rounded front on a wall bracket, tap at the back.
             prism(s.roundedFront(), s.height - 140, s.height, into: &porcelain)
@@ -148,6 +166,7 @@ public enum SanitaryGenerator {
         m.append(porcelain, slot: 0)
         m.append(fittings, slot: 1)
         m.append(glass, slot: 2)
+        m.append(m3, slot: 3)
         return m
     }
 
