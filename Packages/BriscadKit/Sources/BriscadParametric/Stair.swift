@@ -525,6 +525,13 @@ public enum StairGenerator {
                 let innerP = real(e.inner + d.normalized * 40), outerP = real(e.outer - d.normalized * 40)
                 railPoint(left: turnLeft, innerP, top: z + Double(jj + 1) * r)
                 railPoint(left: !turnLeft, outerP, top: z + Double(jj + 1) * r)
+                // The outer rail follows the walls into the corner (40 in from both) instead
+                // of cutting across it.
+                for i in 1..<(outer.count - 1) where outerCum[i] > edges[jj].tOut && outerCum[i] < edges[jj + 1].tOut {
+                    let q = outer[i]
+                    let c = q + (outer[i - 1] - q).normalized * 40 + (outer[i + 1] - q).normalized * 40
+                    railPoint(left: !turnLeft, real(c), top: z + Double(jj + 1) * r)
+                }
             }
             z += Double(k) * r
             run += Double(k) * g
@@ -637,9 +644,53 @@ public enum StairGenerator {
                 railMesh.append(TriMesh.extrude(Polygon2(outer: ring).normalized(), on: Plane(origin: Vec3(0, 0, low - t), normal: .unitZ), height: high - low + t + hh + 40))
                 postCount += 1
             }
-            for i in 0..<(pts.count - 1) {
-                let (pa, ba) = pts[i], (pb, bb) = pts[i + 1]
-                let a = Vec3(pa.x, pa.y, ba + hh), b = Vec3(pb.x, pb.y, bb + hh)
+            // Where no newel stands at an inner corner (a wall or a guard there) the rail cuts
+            // across the corner instead of dropping into it.
+            // Against a guard (a slat wall or screen) on the open side the rail starts after the
+            // inner corner, on the straight flight, fixed to the guard: no steep piece, posts
+            // or stubs below it.
+            for (p, _, _) in newels where wall || guarded(p) {
+                guard let i = pts.firstIndex(where: { $0.0.distance(to: p) < 1 }), i > 0, i < pts.count - 1 else { continue }
+                if wall { pts.remove(at: i) } else if pts.count - i > 2 { pts.removeFirst(i + 1) }
+            }
+            if !wall {
+                // The same where the guarded start climbs steeply round the inner corner.
+                var cut = 0
+                for i in 0..<(pts.count - 1) where guarded(pts[i].0) && guarded(pts[i + 1].0) {
+                    if pts[i + 1].1 - pts[i].1 > 1.2 * pts[i].0.distance(to: pts[i + 1].0) { cut = i + 1 }
+                }
+                if cut > 0, pts.count - cut >= 2 { pts.removeFirst(cut) }
+            }
+            // Rail heights as a taut string: between handrailHeight − 100 and handrailHeight
+            // above the treads (TEK17: 0.8–0.9 m), as straight as that allows, so the rail
+            // bends only where it must instead of at every winder.
+            var dist: [Double] = [0]
+            for i in 1..<pts.count { dist.append(dist[i - 1] + pts[i].0.distance(to: pts[i - 1].0)) }
+            let hi = pts.map { $0.1 + hh }, lo = pts.map { $0.1 + hh - 100 }
+            var rz = hi
+            if pts.count > 2 {
+                for _ in 0..<400 {
+                    for i in 1..<(pts.count - 1) {
+                        let span = dist[i + 1] - dist[i - 1]
+                        let lerp = span < 1e-6 ? rz[i] : rz[i - 1] + (rz[i + 1] - rz[i - 1]) * (dist[i] - dist[i - 1]) / span
+                        rz[i] = min(hi[i], max(lo[i], lerp))
+                    }
+                }
+            }
+            // The rail itself in as few straight pieces as the heights and plan allow.
+            var keep = [0]
+            for i in 1..<(pts.count - 1) {
+                let a = keep.last!
+                let d1 = pts[i].0 - pts[a].0, d2 = pts[i + 1].0 - pts[i].0
+                let s1 = (rz[i] - rz[a]) / max(1e-6, dist[i] - dist[a]), s2 = (rz[i + 1] - rz[i]) / max(1e-6, dist[i + 1] - dist[i])
+                let straight = abs(d1.normalized.perpendicular.dot(d2.normalized)) < 0.002 && abs(s1 - s2) < 0.002
+                if !straight { keep.append(i) }
+            }
+            keep.append(pts.count - 1)
+            for k in 0..<(keep.count - 1) {
+                let i = keep[k], j = keep[k + 1]
+                let (pa, pb) = (pts[i].0, pts[j].0)
+                let a = Vec3(pa.x, pa.y, rz[i]), b = Vec3(pb.x, pb.y, rz[j])
                 let d = pb - pa
                 guard d.length > 1 else { continue }
                 let n2 = d.perpendicular.normalized
@@ -647,6 +698,13 @@ public enum StairGenerator {
                 let plane = Plane(origin: quad[0] - Vec3(n2.x, n2.y, 0) * 20, normal: Vec3(n2.x, n2.y, 0))
                 railMesh.append(TriMesh.extrude(Polygon2(outer: quad.map { plane.to2D($0 - Vec3(n2.x, n2.y, 0) * 20) }).normalized(), on: plane, height: 40))
                 handrail += (b - a).length
+            }
+            for i in 0..<(pts.count - 1) {
+                let (pa, ba) = pts[i], (pb, bb) = pts[i + 1]
+                let a = Vec3(pa.x, pa.y, rz[i]), b = Vec3(pb.x, pb.y, rz[i + 1])
+                let d = pb - pa
+                guard d.length > 1 else { continue }
+                let n2 = d.perpendicular.normalized
                 if !wall && spec.slatScreen {
                     // Vertical slats standing on the floor, tops following the rail top.
                     let dd = pb - pa, len = dd.length

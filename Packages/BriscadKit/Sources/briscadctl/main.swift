@@ -336,15 +336,11 @@ func houseModel() -> Model {
         var pts = groups.map { Vec2(($0.from + $0.to) / 2, treads23[$0.tread].top - L2 + 1000) }
         if let f = pts.first { pts.insert(Vec2(0, f.y), at: 0) }
         if let l = pts.last, l.y < h2 { pts.append(Vec2(l.x + 289 * (h2 - l.y) / 175, h2)) }
-        // The upper hull of those points: never below 1000 over any tread, and one smooth
-        // line with a bend or two instead of a kink at every winder.
-        for p in pts {
-            while rake.count >= 2 {
-                let a = rake[rake.count - 2], b = rake[rake.count - 1]
-                if (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) >= 0 { rake.removeLast() } else { break }
-            }
-            rake.append(p)
-        }
+        // One straight line at the flight's pitch, lifted until it is at least 1000 above
+        // every tread (the winders included), from the stair foot to the ceiling.
+        let m = 175.0 / 289.0
+        let off = pts.map { $0.y - m * $0.x }.max() ?? 1000
+        rake = [Vec2(0, off), Vec2((h2 - off) / m, h2)]
     }
     b.insert(Entity(name: "Spilevegg eik", content: .parametric(.railing({
         var r = RailingSpec(path: slatPath, baseZ: L2, height: h2, infill: .slatWall, location: .stair, fallHeight: L3 - L2)
