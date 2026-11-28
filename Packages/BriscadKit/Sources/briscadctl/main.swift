@@ -355,19 +355,33 @@ func houseModel() -> Model {
     // with a 700 door closes the tall north end, and a low wall under the turning treads the
     // south end. The slat wall runs floor to ceiling from the stair foot to the storage's north
     // wall and guards the stair (gaps 70, not climbable); the stair's handrail is on its inside.
-    let bodX = 9800 - w23 - 50                    // knee wall centre: its east face is the stair's side
-    let bodLen = 4005 + o - (inL + w23)
-    wall("Bodvegg vest", [Vec2(bodX, inL + w23), Vec2(bodX, 4005 + o)], h: 600, z: L2,
-         gables: [0: .init(ridgeOffset: bodLen, ridgeHeight: h2)])
-    wall("Bodvegg nord", [Vec2(bodX - o, 4005), Vec2(9850 - o, 4005)], h: h2, z: L2, openings: [
-        .door(segment: 0, offset: 150, width: 700),
+    // The knee wall stands in under the stair, beside its cut stringer (45), so from above the
+    // slats meet the treads' edge with no wall top showing between them. Its top follows a line
+    // at the flight's pitch 50 under every tread above it (the winders included).
+    let treads23 = StairGenerator.generate(stair23).treads
+    let bodX = 9800 - w23 + 45 + 5 + 50           // knee wall centre: beside the stringer, under the treads
+    let bodY0 = inL + w23, bodY1 = 4005 + o, pitch23 = 175.0 / 289.0
+    var bodOff = Double.infinity
+    for x in [bodX - 50, bodX + 50] {
+        for y in stride(from: bodY0, through: bodY1, by: 10) {
+            for t in treads23 where Polygon2(outer: t.polygon.outer).contains(Vec2(x, y)) {
+                bodOff = min(bodOff, t.top - L2 - 50 - pitch23 * y)
+            }
+        }
+    }
+    let bodH0 = bodOff + pitch23 * bodY0, bodH1 = min(h2, bodOff + pitch23 * bodY1)
+    // The slats (32 × 64, the 64 across the line, centred on it) stand 3 mm off the stair's
+    // open edge.
+    let slatX = 9800 - w23 - 3 - 32
+    wall("Bodvegg vest", [Vec2(bodX, bodY0), Vec2(bodX, bodY1)], h: bodH0, z: L2,
+         gables: [0: .init(ridgeOffset: bodY1 - bodY0, ridgeHeight: bodH1)])
+    wall("Bodvegg nord", [Vec2(slatX + 32, 4005), Vec2(9850 - o, 4005)], h: h2, z: L2, openings: [
+        .door(segment: 0, offset: 250, width: 700),
     ])
-    wall("Bodvegg under trapp", [Vec2(bodX - o, inL + w23), Vec2(9850 - o, inL + w23)], h: 300, z: L2)
+    wall("Bodvegg under trapp", [Vec2(slatX + 32, inL + w23), Vec2(9850 - o, inL + w23)], h: 300, z: L2)
     // The slats turn the corner along the open side of the bottom step and, where the stair
     // is low, are cut along its pitch 1000 above the treads (≥ 900 above the nosing line
     // everywhere, TEK17 § 12-17) under an oak cap rail; higher up they reach the ceiling.
-    let treads23 = StairGenerator.generate(stair23).treads
-    let slatX = bodX - 50 - 32
     let firstTread = treads23.first.map { BBox(points: $0.polygon.outer.map { Vec3($0.x, $0.y, 0) }) }
     let slatPath = [Vec2((firstTread?.min.x ?? slatX - 300) + 20, inL + w23 + 40), Vec2(slatX, inL + w23 + 40), Vec2(slatX, 4005 + o)]
     // The slat wall guards the stair's open (left) side: the stair's inner handrail runs on
@@ -380,9 +394,9 @@ func houseModel() -> Model {
         let ring: [Vec2] = [p - d - n, q + d - n, q + d + n, p - d + n]
         stair23Guarded.guards.append(ring)
     }
-    // The inner handrail on the slats' inside face (slat 32 + 40 clear + half the 40 rail),
-    // turning the corner with them along the bottom step.
-    let railIn = 16.0 + 40 + 20
+    // The inner handrail on the slats' inside face (half the 64 slat + 40 clear + half the 40
+    // rail), turning the corner with them along the bottom step.
+    let railIn = 32.0 + 40 + 20
     stair23Guarded.leftRailPath = [Vec2(slatPath[0].x + 40, slatPath[0].y - railIn), Vec2(slatX + railIn, slatPath[0].y - railIn),
                                    Vec2(slatX + railIn, stairEnd23 - 40)]
     b.insert(Entity(name: "Trapp 2.–3. etg", content: .parametric(.stair(stair23Guarded))))
