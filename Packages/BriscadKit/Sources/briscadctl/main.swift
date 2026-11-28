@@ -228,17 +228,13 @@ func houseModel() -> Model {
         b.insert(Entity(name: name, transform: .translation(Vec3(o.x, o.y, z)) * .rotation(angle: angle, axis: .unitZ),
                         content: .parametric(.sanitary(spec))))
     }
-    // WC with shower (X 250–1825, Y 5455–7700): a shower across the north end (Y 6900–7700)
-    // behind a walk-in glass screen opening in the middle (a hinged door would swing into the
-    // toilet or basin); toilet on the west wall and basin opposite, both north of the room
-    // door's swing (hinged on the west side, reaching Y 6255), leaving 685 between them.
-    fixture("Dusj WC", .shower, at: Vec2((inL + 1825) / 2, inT), facing: Vec2(0, -1), width: 1825 - inL, depth: 800, screen: .front, walkIn: true)
-    fixture("Toalett WC", .toilet, at: Vec2(inL, 6480), facing: Vec2(1, 0))
-    // Owner: a wardrobe along the entry's west wall (X 250–850, Y 4050–5355), clear of the
-    // two doors (both X 875–1775).
-    b.insert(Entity(name: "Garderobe entré", transform: .translation(Vec3(inL + 600, 4050, L1)) * .rotation(angle: .pi / 2, axis: .unitZ),
-                    content: .parametric(.cabinet(CabinetSpec(kind: .wardrobe, width: 5355 - 4050, depth: 600)))))
-    fixture("Servant WC", .washbasin, at: Vec2(1825, 6480), facing: Vec2(-1, 0), width: 450, depth: 350)
+    // WC with shower (X 250–1825, Y 5455–7700), owner's layout: the shower across the north end
+    // (Y 6900–7700) behind glass with a hinged door at its east end, swinging out over the
+    // free east side; toilet and basin together on the west wall, clear of both doors (the
+    // room door is hinged on the west and stands open along X 875, 85 from the fittings).
+    fixture("Dusj WC", .shower, at: Vec2((inL + 1825) / 2, inT), facing: Vec2(0, -1), width: 1825 - inL, depth: 800, screen: .front)
+    fixture("Toalett WC", .toilet, at: Vec2(inL, 5900), facing: Vec2(1, 0))
+    fixture("Servant WC", .washbasin, at: Vec2(inL, 6550), facing: Vec2(1, 0), width: 450, depth: 350)
     // North bath: tub along the north wall in the east corner, toilet on the east wall, basin
     // on the new dividing wall, shower in the niche.
     fixture("Badekar", .bathtub, at: Vec2(inR - 850, inT), facing: Vec2(0, -1))
