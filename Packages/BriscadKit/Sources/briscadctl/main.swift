@@ -872,29 +872,27 @@ func houseModel() -> Model {
     let stove = Vec2(6650 - 500 - 240, 3700)
     let roofTopAtStove = L3 + roofZ(stove.y) + 250 / cos(atan(slope))
     place("Peisovn", .fireplace(FireplaceSpec(insulatedFrom: loftCeiling(stove.y) - 600 - L2, flueTop: roofTopAtStove + 1000 - L2)),
-          anchor: .zero, at: stove, facing: Vec2(-0.8, -0.6), z: L2, tagged: false)
-    // The living room faces the stove: sofa with its back to the west, coffee table, rug, an
-    // armchair by the terrace door, reading and table lamps, a plant by the island.
-    furnish("Sofa stue 2. etg", .sofa, back: Vec2(3000, 2500), facing: east, z: L2, width: 2600, materials: [4: "textile-olive"])
-    furnishAt("Sofabord stue 2. etg", .coffeeTable, centre: Vec2(4600, 2500), facing: east, z: L2, width: 1200, depth: 650)
-    furnishAt("Teppe stue 2. etg", .rug, centre: Vec2(4500, 2500), facing: east, z: L2, width: 3000, depth: 2000)
-    furnish("Lenestol stue 2. etg", .armchair, back: Vec2(5500, 900), facing: Vec2(-0.5, 1), z: L2, materials: [1: "leather-cognac"])
-    furnishAt("Sidebord stue 2. etg", .sideTable, centre: Vec2(3450, 950), facing: south, z: L2)
-    light("Bordlampe stue 2. etg", LightSpec(kind: .tableLamp, diameter: 280, drop: 480), at: Vec3(3450, 950, L2 + 500))
-    light("Gulvlampe stue 2. etg", LightSpec(kind: .floorLamp, diameter: 420), at: Vec3(3450, 4100, L2))
+          anchor: .zero, at: stove, facing: west, z: L2, tagged: false)   // door square to the room, facing the table
+    // No sofa upstairs (owner): a 3 m dining table for ten in the middle of the void, between
+    // the island and the stove, four chairs a side and one at the west end (the east end is
+    // left free, a metre from the stove). Three pendants on long cords, 750 above the table.
+    let dine = Vec2(3200, 2600)
+    furnishAt("Spisebord", .diningTable, centre: dine, facing: south, z: L2, width: 3000, depth: 1000)
+    for (i, x) in [-1050.0, -350, 350, 1050].enumerated() {
+        furnish("Spisestol sør \(i + 1)", .diningChair, back: Vec2(dine.x + x, dine.y - 500 + 80 - 520), facing: north, z: L2, materials: [1: "textile-grey"])
+        furnish("Spisestol nord \(i + 1)", .diningChair, back: Vec2(dine.x + x, dine.y + 500 - 80 + 520), facing: south, z: L2, materials: [1: "textile-grey"])
+    }
+    furnish("Spisestol vest", .diningChair, back: Vec2(dine.x - 1500 + 80 - 520, dine.y), facing: east, z: L2, materials: [1: "textile-grey"])
+    for (i, x) in [-1000.0, 0, 1000].enumerated() {
+        let ceiling = loftCeiling(dine.y)
+        light("Pendel spisebord \(i + 1)", LightSpec(kind: .pendant, diameter: 400, drop: ceiling - (L2 + 1500), lumens: 1200),
+              at: Vec3(dine.x + x, dine.y, ceiling), materials: [3: "paint-black"])
+    }
+    // A reading corner in the south-west glass: an armchair turned to the room and the stove,
+    // a floor lamp beside it; a plant by the island.
+    furnish("Lenestol stue 2. etg", .armchair, back: Vec2(800, 800), facing: Vec2(0.7, 0.7), z: L2, materials: [1: "leather-cognac"])
+    light("Gulvlampe stue 2. etg", LightSpec(kind: .floorLamp, diameter: 420), at: Vec3(450, 1500, L2))
     furnishAt("Plante stue 2. etg", .plant, centre: Vec2(5300, 4450), facing: south, z: L2, width: 550, depth: 550, height: 1600)
-    // Dining table in the south-west glass corner, near the kitchen, under the loft floor's
-    // edge, with two pendants 750 above the table.
-    let dine = Vec2(1550, 1550)
-    furnishAt("Spisebord", .diningTable, centre: dine, facing: south, z: L2, width: 1800, depth: 900)
-    for (i, x) in [-600.0, 0, 600].enumerated() {
-        furnish("Spisestol sør \(i + 1)", .diningChair, back: Vec2(dine.x + x, dine.y - 450 + 80 - 520), facing: north, z: L2, materials: [1: "textile-grey"])
-        furnish("Spisestol nord \(i + 1)", .diningChair, back: Vec2(dine.x + x, dine.y + 450 - 80 + 520), facing: south, z: L2, materials: [1: "textile-grey"])
-    }
-    for (i, x) in [-400.0, 400].enumerated() {
-        light("Pendel spisebord \(i + 1)", LightSpec(kind: .pendant, diameter: 400, drop: c2 - (L2 + 1500), lumens: 1200),
-              at: Vec3(dine.x + x, dine.y, c2), materials: [3: "paint-black"])
-    }
     // Three opal globes over the island (its middle at X 3470, Y 5430), 1650 above the floor.
     for (i, x) in [2700.0, 3470, 4240].enumerated() {
         let ceiling = loftCeiling(5430)
