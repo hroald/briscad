@@ -242,8 +242,8 @@ func houseModel() -> Model {
     // North bath: tub along the north wall in the east corner, toilet on the east wall, basin
     // on the new dividing wall, shower in the niche.
     fixture("Badekar", .bathtub, at: Vec2(inR - 850, inT), facing: Vec2(0, -1))
-    fixture("Toalett bad", .toilet, at: Vec2(inR, 6400), facing: Vec2(-1, 0))
-    fixture("Servant bad", .washbasin, at: Vec2(11800, 5750), facing: Vec2(0, 1))
+    fixture("Toalett bad", .toilet, at: Vec2(inR, 6600), facing: Vec2(-1, 0))      // between the vanity and the tub
+    fixture("Baderomsinnredning bad", .washbasin, at: Vec2(12400, 5750), facing: Vec2(0, 1), width: 1000, depth: 500)   // owner: a 1000 vanity with drawers
     fixture("Dusj bad", .shower, at: Vec2(10350, inT), facing: Vec2(0, -1), depth: 1000, screen: .right)   // fills the niche; glass on its open east side
     // The room south of the bath (X 10900–13550, Y 4050–5650) is a bod: no fittings.
 
