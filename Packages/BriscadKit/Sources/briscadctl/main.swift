@@ -183,20 +183,23 @@ func houseModel() -> Model {
     wall("Vegg stue/fremt. sov", [Vec2(11030, inL - o), Vec2(11030, 4000 + o)], h: h1, z: L1,
          openings: [.door(segment: 0, offset: 2900 - (inL - o), width: 800)])
     // Vask/tek south wall (Y 2545–2645) from the west wall to the stair, doors from the hall and the gang.
-    // Owner's sketch: the WC (X 250–1825) gets its door from the entry; vask/tek is reached
-    // from the gang only (the owner removed its door from the entry).
+    // Owner's sketch: the WC (X 250–1825) gets its door from the entry; vask/tek has two doors
+    // from the gang.
     wall("Innervegg vask/tek", [Vec2(inL - o, 5405), Vec2(6745, 5405)], h: h1, z: L1, openings: [
         .door(segment: 0, offset: 650 - (inL - o), width: 800),       // WC, from the entry
+        .door(segment: 0, offset: 2000 - (inL - o), width: 800),      // vask/tek, from the gang
         .door(segment: 0, offset: 5101 - inL + o, width: 900),
     ])
     wall("Trappevegg vest 1. etg", [Vec2(6745, 5405 - o), Vec2(6745, inT + o)], h: h1, z: L1)
-    // Inner hall (X 250–2660) divided from the gang by a wall with a door (Y 2850–3750).
-    wall("Vegg hall/gang", [Vec2(2710, 4000 - o), Vec2(2710, 5405 + o)], h: h1, z: L1,
+    // Owner (2026-11-28): the entry's wall to the gang sits in line with the WC wall
+    // (X 1825–1925), its door moved back towards the WC and the main entrance (Y 4250–5150);
+    // the strip east of it is part of the gang.
+    wall("Vegg entré/gang", [Vec2(1875, 4000 - o), Vec2(1875, 5405 + o)], h: h1, z: L1,
          openings: [.door(segment: 0, offset: 250 + o, width: 900)])
     // Owner's sketch: a wall in line with the ytter gang/sov 1 wall's west face (X 1825–1925)
     // from vask/tek's wall to the north wall, closing the WC off from vask/tek (the WC's
-    // washbasin goes on it). South of it the entry (where the wardrobe was) is one room up to
-    // the hall/gang wall.
+    // washbasin goes on it). South of it the entry (where the wardrobe was) runs to the
+    // entry/gang wall below.
     wall("Vegg WC/vask", [Vec2(1875, 5405 - o), Vec2(1875, inT + o)], h: h1, z: L1)
     // Stair east wall (X 9800–9900, Y 250–1350) and the shower nook south wall (Y 1250–1350).
     wall("Trappevegg øst 1. etg", [Vec2(9850, inT + o), Vec2(9850, 6700 - o)], h: h1, z: L1)
@@ -603,7 +606,7 @@ func houseModel() -> Model {
             RoomAnnotation(anchor: Vec2(6000, 2000), z: L1, name: "Sov 2", usage: .soverom, beds: 1),
             RoomAnnotation(anchor: Vec2(9000, 2000), z: L1, name: "Stue", usage: .oppholdsrom),
             RoomAnnotation(anchor: Vec2(12300, 2000), z: L1, name: "Fremt. sov", usage: .soverom, beds: 1),
-            RoomAnnotation(anchor: Vec2(1400, 4700), z: L1, name: "Entré", usage: .gang),
+            RoomAnnotation(anchor: Vec2(1000, 4700), z: L1, name: "Entré", usage: .gang),
             RoomAnnotation(anchor: Vec2(1000, 6200), z: L1, name: "Dusj / WC", usage: .bad),
             RoomAnnotation(anchor: Vec2(5000, 4700), z: L1, name: "Gang", usage: .gang),
             RoomAnnotation(anchor: Vec2(3500, 6500), z: L1, name: "Vask / teknisk", usage: .vaskerom),
