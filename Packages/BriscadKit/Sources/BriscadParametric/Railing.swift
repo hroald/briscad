@@ -44,6 +44,23 @@ public struct RailingSpec: Codable, Sendable, Equatable, Hashable {
     public var balusterGap: Double
     public var railWidth: Double
     public var railDepth: Double
+    /// Slat walls: tops cut to a rake, as (distance along the path, height above the base)
+    /// knots, linearly interpolated and capped by `height`. Where the slats are cut an oak
+    /// cap rail runs along their tops and ties them to the full-height part.
+    public var rake: [Vec2]? = nil
+
+    /// Height of the slat tops at a distance along the path.
+    public func rakeHeight(at d: Double) -> Double {
+        guard let k = rake, let first = k.first, let last = k.last else { return height }
+        if d <= first.x { return min(height, first.y) }
+        if d >= last.x { return min(height, last.y) }
+        for i in 1..<k.count where d <= k[i].x {
+            let a = k[i - 1], b = k[i]
+            let t = b.x - a.x < 1e-9 ? 0 : (d - a.x) / (b.x - a.x)
+            return min(height, a.y + (b.y - a.y) * t)
+        }
+        return min(height, last.y)
+    }
 
     public init(path: [Vec2], baseZ: Double = 0, height: Double = 1000, infill: Infill = .balusters, location: Location = .gallery,
                 fallHeight: Double = 2700, postSize: Double = 70, postSpacing: Double = 1200, balusterWidth: Double = 25,
@@ -102,10 +119,32 @@ public enum RailingGenerator {
             let p0: Vec2 = c - hu - hv, p1: Vec2 = c + hu - hv, p2: Vec2 = c + hu + hv, p3: Vec2 = c - hu + hv
             m.append(TriMesh.extrude(Polygon2(outer: [p0, p1, p2, p3]).normalized(), on: Plane(origin: Vec3(0, 0, zLow), normal: .unitZ), height: zHigh - zLow))
         }
+        /// A sloped beam from `p` to `q` whose top runs from `zp` to `zq`.
+        func cap3D(_ p: Vec2, _ q: Vec2, _ zp: Double, _ zq: Double, _ w: Double, _ t: Double, into m: inout TriMesh) {
+            let n = (q - p).normalized.perpendicular * (w / 2)
+            let c: [Vec3] = [
+                Vec3(p.x - n.x, p.y - n.y, zp - t), Vec3(q.x - n.x, q.y - n.y, zq - t),
+                Vec3(q.x + n.x, q.y + n.y, zq - t), Vec3(p.x + n.x, p.y + n.y, zp - t),
+                Vec3(p.x - n.x, p.y - n.y, zp), Vec3(q.x - n.x, q.y - n.y, zq),
+                Vec3(q.x + n.x, q.y + n.y, zq), Vec3(p.x + n.x, p.y + n.y, zp),
+            ]
+            let mid = c.reduce(Vec3.zero, +) * (1.0 / 8)
+            for f in [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]] {
+                var nn = (c[f[1]] - c[f[0]]).cross(c[f[2]] - c[f[0]]).normalized
+                var ff = f
+                if nn.dot(c[f[0]] - mid) < 0 { nn = -nn; ff = f.reversed() }
+                let base = UInt32(m.positions.count)
+                m.positions += ff.map { c[$0] }
+                m.normals += Array(repeating: nn, count: 4)
+                m.indices += [base, base + 1, base + 2, base, base + 2, base + 3]
+            }
+        }
         guard spec.path.count >= 2 else { return Output(mesh: TriMesh(), posts: 0, balusters: 0, glassPanels: [], snapPoints: []) }
         if spec.infill == .slatWall {
-            // Vertical slats 32 × 64 at 102 pitch from the floor to the full height, a hidden
-            // batten top and bottom; no posts or rail.
+            // Vertical slats 32 × 64 at 102 pitch from the floor to the full height (or the
+            // rake), a hidden batten top and bottom; no posts. Cut slats carry a 80 × 45 cap.
+            let cap = 45.0, capW = 80.0
+            var d0 = 0.0
             for i in 0..<(spec.path.count - 1) {
                 let a = spec.path[i], b = spec.path[i + 1]
                 let len = a.distance(to: b)
@@ -114,10 +153,41 @@ public enum RailingGenerator {
                 let count = max(1, Int((len / 102).rounded(.up)))
                 let step = len / Double(count)
                 for k in 0..<count {
-                    column(a + dir * (step * (Double(k) + 0.5)), dir, 32, 64, z0, z0 + h, into: &wood)
+                    let s = step * (Double(k) + 0.5)
+                    let top = spec.rakeHeight(at: d0 + s)
+                    let cut = top < h - 1
+                    column(a + dir * s, dir, 32, 64, z0, z0 + (cut ? top - cap + 10 : h), into: &wood)
                     balusters += 1
                 }
-                snaps.append(Vec3(a.x, a.y, z0 + h)); snaps.append(Vec3(b.x, b.y, z0 + h))
+                if spec.rake != nil {
+                    // The cap follows the rake in short straight pieces, up to where the slats
+                    // reach the full height (it dies into the first full-height slat).
+                    // Straight pieces between the rake's knots (and where it meets the full
+                    // height), so the cap reads as one line that bends only where it must.
+                    var cuts: [Double] = [0, len]
+                    let knots = spec.rake ?? []
+                    for k in knots where k.x > d0 && k.x < d0 + len { cuts.append(k.x - d0) }
+                    for i in 1..<max(1, knots.count) {
+                        let p = knots[i - 1], q = knots[i]
+                        guard (p.y - h) * (q.y - h) < 0 else { continue }
+                        let x = p.x + (h - p.y) / (q.y - p.y) * (q.x - p.x)
+                        if x > d0 && x < d0 + len { cuts.append(x - d0) }
+                    }
+                    cuts.sort()
+                    // At the path's corners the pieces run on by half the cap's width (a lap).
+                    let ext0 = i > 0 ? capW / 2 : 0, ext1 = i < spec.path.count - 2 ? capW / 2 : 0
+                    for k in 1..<cuts.count where cuts[k] - cuts[k - 1] > 0.5 {
+                        let s1 = cuts[k - 1], s2 = cuts[k]
+                        let t1 = spec.rakeHeight(at: d0 + s1), t2 = spec.rakeHeight(at: d0 + s2)
+                        guard t1 < h - 1 || t2 < h - 1 else { continue }
+                        let e1 = k == 1 ? ext0 : 0, e2 = k == cuts.count - 1 ? ext1 : 0
+                        let slope = (t2 - t1) / (s2 - s1)
+                        cap3D(a + dir * (s1 - e1), a + dir * (s2 + e2), z0 + t1 - slope * e1, z0 + t2 + slope * e2, capW, cap, into: &wood)
+                    }
+                }
+                snaps.append(Vec3(a.x, a.y, z0 + spec.rakeHeight(at: d0)))
+                snaps.append(Vec3(b.x, b.y, z0 + spec.rakeHeight(at: d0 + len)))
+                d0 += len
             }
             var mesh = TriMesh()
             mesh.append(wood, slot: 0)

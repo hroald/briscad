@@ -305,9 +305,52 @@ func houseModel() -> Model {
         .door(segment: 0, offset: 150, width: 700),
     ])
     wall("Bodvegg under trapp", [Vec2(bodX - o, inL + w23), Vec2(9850 - o, inL + w23)], h: 300, z: L2)
-    b.insert(Entity(name: "Spilevegg eik", content: .parametric(.railing(RailingSpec(
-        path: [Vec2(bodX - 50 - 32, inL + w23 - 40), Vec2(bodX - 50 - 32, 4005 + o)], baseZ: L2, height: h2,
-        infill: .slatWall, location: .stair, fallHeight: L3 - L2)))))
+    // The slats turn the corner along the open side of the bottom step and, where the stair
+    // is low, are cut along its pitch 1000 above the treads (≥ 900 above the nosing line
+    // everywhere, TEK17 § 12-17) under an oak cap rail; higher up they reach the ceiling.
+    let treads23 = StairGenerator.generate(stair23).treads
+    let slatX = bodX - 50 - 32
+    let firstTread = treads23.first.map { BBox(points: $0.polygon.outer.map { Vec3($0.x, $0.y, 0) }) }
+    let slatPath = [Vec2((firstTread?.min.x ?? slatX - 300) + 20, inL + w23 + 40), Vec2(slatX, inL + w23 + 40), Vec2(slatX, 4005 + o)]
+    var rake: [Vec2] = []
+    do {
+        // Which tread each point along the path is beside, then a line through the middle
+        // of each tread's stretch (so the cut runs parallel to the pitch, not in steps).
+        var groups: [(tread: Int, from: Double, to: Double)] = []
+        var d = 0.0
+        for i in 0..<(slatPath.count - 1) {
+            let a = slatPath[i], c = slatPath[i + 1], len = a.distance(to: c)
+            var s = 0.0
+            while s <= len {
+                let p = a + (c - a) * (s / len)
+                let near = treads23.indices.map { ($0, Polygon2(outer: treads23[$0].polygon.outer).distanceToBoundary(p)) }
+                    .filter { $0.1 <= 250 }.min { $0.1 < $1.1 }
+                if let (t, _) = near {
+                    if let last = groups.last, last.tread == t { groups[groups.count - 1].to = d + s }
+                    else { groups.append((t, d + s, d + s)) }
+                }
+                s += 25
+            }
+            d += len
+        }
+        var pts = groups.map { Vec2(($0.from + $0.to) / 2, treads23[$0.tread].top - L2 + 1000) }
+        if let f = pts.first { pts.insert(Vec2(0, f.y), at: 0) }
+        if let l = pts.last, l.y < h2 { pts.append(Vec2(l.x + 289 * (h2 - l.y) / 175, h2)) }
+        // The upper hull of those points: never below 1000 over any tread, and one smooth
+        // line with a bend or two instead of a kink at every winder.
+        for p in pts {
+            while rake.count >= 2 {
+                let a = rake[rake.count - 2], b = rake[rake.count - 1]
+                if (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) >= 0 { rake.removeLast() } else { break }
+            }
+            rake.append(p)
+        }
+    }
+    b.insert(Entity(name: "Spilevegg eik", content: .parametric(.railing({
+        var r = RailingSpec(path: slatPath, baseZ: L2, height: h2, infill: .slatWall, location: .stair, fallHeight: L3 - L2)
+        r.rake = rake
+        return r
+    }()))))
     b.insert(Entity(name: "Hyller 3. etg", transform: .translation(Vec3(9800 - w23 - 270, 250, L3)), content: .box(size: Vec3(270, stairEnd23 - 250, 1200))))
 
     // Loft ceiling lined with slat panels (spilepanel eik), just under the roof and inside the

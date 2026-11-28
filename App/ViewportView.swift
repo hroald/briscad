@@ -126,6 +126,62 @@ final class ViewportMetalView: MTKView {
     private var trackingArea: NSTrackingArea?
 
     override var acceptsFirstResponder: Bool { true }
+
+    // MARK: Smooth walking (eye level, arrow keys)
+
+    private var heldKeys: Set<UInt16> = []
+    private var runFlag = false
+    private var walkSpeed = 0.0     // mm/s
+    private var turnSpeed = 0.0     // rad/s
+    private var walkTimer: Timer?
+    private var lastTick: CFTimeInterval = 0
+
+    private func startWalkLoop() {
+        guard walkTimer == nil else { return }
+        lastTick = CACurrentMediaTime()
+        let t = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.walkTick() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        walkTimer = t
+    }
+
+    private func stopWalkLoop() {
+        walkTimer?.invalidate()
+        walkTimer = nil
+        walkSpeed = 0
+        turnSpeed = 0
+    }
+
+    private func walkTick() {
+        guard let r = renderer, r.camera.eyeLevel else { heldKeys = []; stopWalkLoop(); return }
+        let now = CACurrentMediaTime()
+        let dt = min(0.05, now - lastTick)
+        lastTick = now
+        let fwd = (heldKeys.contains(126) ? 1.0 : 0) - (heldKeys.contains(125) ? 1.0 : 0)
+        let turn = (heldKeys.contains(124) ? 1.0 : 0) - (heldKeys.contains(123) ? 1.0 : 0)
+        let targetWalk = fwd * (runFlag ? 2800 : 1300)          // a calm walking pace
+        let targetTurn = turn * (55 * Double.pi / 180)          // 55°/s
+        // Exponential easing (about 0.25 s to full speed and to a stop).
+        let k = 1 - exp(-dt / 0.12)
+        walkSpeed += (targetWalk - walkSpeed) * k
+        turnSpeed += (targetTurn - turnSpeed) * k
+        if heldKeys.isEmpty, abs(walkSpeed) < 5, abs(turnSpeed) < 0.005 { stopWalkLoop(); return }
+        if abs(walkSpeed) > 0.01 { r.camera.walk(walkSpeed * dt) }
+        if abs(turnSpeed) > 1e-5 { r.camera.lookAround(deltaYaw: turnSpeed * dt, deltaPitch: 0) }
+        coordinator?.syncCamera()
+        needsDisplay = true
+    }
+
+    override func keyUp(with event: NSEvent) {
+        if heldKeys.remove(event.keyCode) != nil { runFlag = event.modifierFlags.contains(.shift); return }
+        super.keyUp(with: event)
+    }
+
+    override func resignFirstResponder() -> Bool {
+        heldKeys = []
+        return super.resignFirstResponder()
+    }
     override var isFlipped: Bool { false }
 
 
@@ -297,14 +353,11 @@ final class ViewportMetalView: MTKView {
         let mods = modifiers(event)
         // At eye level the arrow keys walk and turn, whatever the tool.
         if let r = renderer, r.camera.eyeLevel, editor.vcbText.isEmpty, [123, 124, 125, 126].contains(event.keyCode) {
-            switch event.keyCode {
-            case 126: r.camera.walk(300)
-            case 125: r.camera.walk(-300)
-            case 123: r.camera.lookAround(deltaYaw: -0.1, deltaPitch: 0)
-            default: r.camera.lookAround(deltaYaw: 0.1, deltaPitch: 0)
-            }
-            c.syncCamera()
-            needsDisplay = true
+            // Held keys set a target speed; a per-frame loop eases towards it, so walking and
+            // turning glide instead of jumping with the key repeat.
+            heldKeys.insert(event.keyCode)
+            runFlag = event.modifierFlags.contains(.shift)
+            startWalkLoop()
             return
         }
         switch event.keyCode {
