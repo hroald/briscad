@@ -205,10 +205,11 @@ public enum DuctGenerator {
 // MARK: - Air terminals
 
 /// A supply or extract valve. Local frame: the face's centre at the origin; a ceiling valve
-/// faces down (−z), a wall valve faces −y.
+/// faces down (−z), a wall valve faces −y, a floor grille faces up (+z), flush with the
+/// floor surface (along local x).
 public struct AirTerminalSpec: Codable, Sendable, Equatable, Hashable {
     public enum Role: String, Codable, Sendable, CaseIterable { case supply, extract }
-    public enum Mount: String, Codable, Sendable, CaseIterable { case ceiling, wall }
+    public enum Mount: String, Codable, Sendable, CaseIterable { case ceiling, wall, floor }
 
     public var role: Role
     public var airflow: Double
@@ -235,6 +236,23 @@ public struct AirTerminalSpec: Codable, Sendable, Equatable, Hashable {
 
 public enum AirTerminalGenerator {
     public static func mesh(_ s: AirTerminalSpec) -> TriMesh {
+        if s.mount == .floor {
+            // Linear floor grille (1000 × 100, steel bars across), flush in the floor; set in
+            // front of glazing it washes the glass with the supply air.
+            var frame = TriMesh(), slot = TriMesh()
+            let L = 1000.0, B = 100.0
+            frame.append(TriMesh.box(origin: Vec3(-L / 2, -B / 2, -2), size: Vec3(L, 10, 3)))
+            frame.append(TriMesh.box(origin: Vec3(-L / 2, B / 2 - 10, -2), size: Vec3(L, 10, 3)))
+            frame.append(TriMesh.box(origin: Vec3(-L / 2, -B / 2, -2), size: Vec3(10, B, 3)))
+            frame.append(TriMesh.box(origin: Vec3(L / 2 - 10, -B / 2, -2), size: Vec3(10, B, 3)))
+            var x = -L / 2 + 20
+            while x < L / 2 - 20 { frame.append(TriMesh.box(origin: Vec3(x, -B / 2 + 10, -2), size: Vec3(4, B - 20, 3))); x += 16 }
+            slot.append(TriMesh.box(origin: Vec3(-L / 2 + 10, -B / 2 + 10, -3), size: Vec3(L - 20, B - 20, 1)))
+            var g = TriMesh()
+            g.append(frame, slot: 0)
+            g.append(slot, slot: 1)
+            return g
+        }
         if s.linear == true {
             // Flush slot grille facing −y: a thin frame (slot 0) round a dark slot (slot 1).
             var frame = TriMesh(), slot = TriMesh()
