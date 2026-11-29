@@ -642,6 +642,24 @@ func houseModel() -> Model {
     ]
     KitchenBuilder.build(name: "Kjøkken", runs: kitchenRuns, style: .scandinavianOak, z: L2, into: &b)
 
+    // Laundry in vask/teknisk (owner): along the north wall between the water manifold
+    // (X 3400–4000) and the ventilation unit by the shaft. A utility sink next to the
+    // manifold, washer and dryer side by side under one worktop (650 deep for the machines
+    // and their hoses; 900 to the top), wall cabinets above in the kitchen's oak. 1645 free
+    // in front to the south wall. TEK17 § 13-15: the room has water installations, so a
+    // floor drain, and the washer a water stop with a leak sensor (cut list).
+    let laundryD = 650.0
+    KitchenBuilder.build(name: "Vaskerom", runs: [
+        KitchenRun(name: "Vaskebenk", start: Vec2(4050, inT - laundryD), direction: Vec2(1, 0), items: [
+            ("Skyllekar 600", CabinetSpec(kind: .sinkBase, width: 600, depth: laundryD)),
+            ("Vaskemaskin 600", CabinetSpec(kind: .washer, width: 600, depth: laundryD)),
+            ("Tørketrommel 600", CabinetSpec(kind: .dryer, width: 600, depth: laundryD)),
+        ], wallCabinets: [600, 600, 600]),
+    ], style: .scandinavianOak, z: L1, into: &b)
+    var drain = Entity(name: "Sluk vask/teknisk", transform: .translation(Vec3(4850, 6650, L1)), content: .box(size: Vec3(150, 150, 3)))
+    drain.materials = [0: "steel"]
+    b.insert(drain)
+
     // ---- Ventilation (balanced, heat recovery) ----
     // The unit stands in vask/teknisk in front of a shaft in its north-east corner (X 5850–6695,
     // Y 7430–7750) that rises through the kitchen's blind corner (the last wall cabinet gives

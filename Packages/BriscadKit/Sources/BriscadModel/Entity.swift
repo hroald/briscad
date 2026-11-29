@@ -245,7 +245,7 @@ extension EntityContent {
             case .slab: ["Gulv", "Himling", "Ytterkant", "Kant i åpninger"]
             case .roof: ["Taktekking", "Underside", "Takrenner og nedløp", "Vindskier", "Vindskibeslag"]
             case .stair: ["Trinn", "Vanger og opptrinn", "Håndløper og spiler", "Fri høyde", "Glass"]
-            case .cabinet: ["Skrog", "Fronter", "Benkeplate", "Hvitevarer", "Sokkel", "Håndtak og stål", "Glass"]
+            case .cabinet: ["Skrog", "Fronter", "Benkeplate", "Hvitevarer", "Sokkel", "Håndtak og stål", "Glass", "Hvitevarer hvit"]
             case .dimension, .sketch: []
             case .railing: ["Stolper og håndlist", "Glass"]
             case .skirting: ["List"]
@@ -300,6 +300,7 @@ extension EntityContent {
                 case 4: return "paint-anthracite"
                 case 5: return "steel"
                 case 6: return "glass"
+                case 7: return "appliance-white"
                 default: return "melamine-white"
                 }
             case .dimension, .sketch: return "paint-anthracite"

@@ -134,6 +134,7 @@ public enum MaterialLibrary {
         Material(id: "linen-white", name: "Lin hvit", color: SIMD4(0.88, 0.87, 0.84, 1), pattern: .plaster, scale: 400).pbr(roughness: 0.9),
         Material(id: "wool-rug", name: "Ullteppe naturhvit", color: SIMD4(0.74, 0.70, 0.62, 1), pattern: .plaster, scale: 200).pbr(roughness: 1),
         Material(id: "leather-cognac", name: "Skinn konjakk", color: SIMD4(0.42, 0.22, 0.10, 1), pattern: .plaster, scale: 400).pbr(roughness: 0.5),
+        Material(id: "appliance-white", name: "Hvitevare hvit emalje", color: SIMD4(0.93, 0.93, 0.92, 1)).pbr(roughness: 0.25),
         Material(id: "ceramic-white", name: "Keramikk hvit", color: SIMD4(0.90, 0.89, 0.86, 1)).pbr(roughness: 0.3),
         Material(id: "soil", name: "Jord", color: SIMD4(0.16, 0.11, 0.08, 1), pattern: .concrete, scale: 300).pbr(roughness: 1),
         Material(id: "foliage", name: "Bladverk", color: SIMD4(0.13, 0.27, 0.10, 1), pattern: .plaster, scale: 200).pbr(roughness: 0.6),

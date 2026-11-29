@@ -28,6 +28,8 @@ public enum KitchenElevation {
         case .hobBase: prefix = "BP"
         case .microwaveBase: prefix = "BM"
         case .dishwasher: prefix = "OPM"
+        case .washer: prefix = "VM"
+        case .dryer: prefix = "TT"
         case .blindCornerLeft: prefix = "HJV"
         case .blindCornerRight: prefix = "HJH"
         case .wall: prefix = "O"
