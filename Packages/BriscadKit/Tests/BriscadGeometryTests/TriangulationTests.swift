@@ -33,6 +33,17 @@ import Testing
         check(Polygon2(outer: ring), "two notches")
     }
 
+    @Test func gridOfCircleHolesTangentToEachOthersExtremes() {
+        // A tray panel: a 2 × 2 block of Ø75 holes 10 apart between a Ø125 and a Ø85 hole,
+        // whose top and bottom points lie on the rays from the block's right-most points.
+        func circle(_ c: Vec2, _ r: Double) -> [Vec2] {
+            (0..<64).map { k in let a = 2 * Double.pi * Double(k) / 64; return c + Vec2(cos(a), sin(a)) * r }
+        }
+        let holes = [circle(Vec2(145, 110), 62.5), circle(Vec2(260, 67.5), 37.5), circle(Vec2(260, 152.5), 37.5),
+                     circle(Vec2(345, 67.5), 37.5), circle(Vec2(345, 152.5), 37.5), circle(Vec2(440, 110), 42.5)]
+        check(Polygon2(outer: [Vec2(20, 20), Vec2(630, 20), Vec2(630, 200), Vec2(20, 200)], holes: holes), "hole grid")
+    }
+
     @Test func rectangleWithCircleHole() {
         let hole = OpeningShapeProbe.circle(center: Vec2(1500, 1300), rx: 500, ry: 500, n: 32)
         check(Polygon2(outer: Polygon2.rectangle(width: 3000, height: 2400).outer, holes: [hole]), "circle hole")

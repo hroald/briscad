@@ -95,6 +95,12 @@ public enum ModelQuantities {
                     b.items.append(Item(name: "Dusjvegg herdet glass 8 mm med dør, \(Int(a.distance(to: c).rounded())) × 2000", unit: "stk", quantity: 1, source: e.name))
                 }
                 bom.append(b)
+            } else if let s = e.content.tray {
+                // Every piece at its cut size from the tray's own parts, plus the rubber bumpers.
+                var b = BillOfMaterials()
+                b.parts = MeshPartsCutList.parts(of: TrayGenerator.mesh(s), source: e.name)
+                b.items.append(Item(name: "Gummiknott Ø\(Int(s.bumperDiameter)) selvklebende", unit: "stk", quantity: Double(s.bumpers.count), source: e.name))
+                bom.append(b)
             } else if let s = e.content.shelving {
                 var b = BillOfMaterials()
                 b.parts.append(Part(name: "Hyllestolpe", material: s.material, thickness: s.uprightDepth, width: s.uprightWidth, length: s.height,

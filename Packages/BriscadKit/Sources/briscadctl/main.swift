@@ -1034,6 +1034,59 @@ func houseModel() -> Model {
     return model
 }
 
+/// Rim top of the Bathlife Ideal 1530 along its length (u = 0 head … 1 foot), mm above the floor.
+func tubRimTop(_ u: Double) -> Double { smoothInterp(u, [(0, 760), (0.12, 745), (0.35, 690), (0.6, 680), (1, 700)]) }
+
+/// Piecewise cosine interpolation through (u, value) keys.
+func smoothInterp(_ u: Double, _ keys: [(Double, Double)]) -> Double {
+    guard let i = keys.lastIndex(where: { $0.0 <= u }), i + 1 < keys.count else { return u <= keys[0].0 ? keys[0].1 : keys.last!.1 }
+    let (u0, v0) = keys[i], (u1, v1) = keys[i + 1]
+    let t = (1 - cos(Double.pi * (u - u0) / (u1 - u0))) / 2
+    return v0 + (v1 - v0) * t
+}
+
+/// A slipper tub with a roll-top rim after Bathlife Ideal 1530's drawing, for previews: one
+/// lofted skin from the outside bottom, up and over the roll and down the inside. Head at x = 0,
+/// centred on y = 0. Slot 0 acrylic, slot 1 the feet.
+func rollTopTub() -> TriMesh {
+    let L = 1530.0, n = 120, R = 28.0
+    func halfWidth(_ u: Double) -> Double { smoothInterp(u, [(0, 335), (0.18, 335), (0.55, 300), (0.85, 310), (1, 310)]) }
+    // A ring: the plan outline inset by `o`, scaled about the centre by (sx, sy), its height from `z(u)`.
+    func ring(_ o: Double, sx: Double = 1, sy: Double = 1, _ z: (Double) -> Double) -> [Vec3] {
+        (0..<n).map { k in
+            let th = 2 * Double.pi * Double(k) / Double(n), c = cos(th), s = sin(th), p = 2.0 / 2.6
+            let ex = (c < 0 ? -1 : 1) * pow(abs(c), p), ey = (s < 0 ? -1 : 1) * pow(abs(s), p)
+            let u = 0.5 + ex / 2
+            let x = L / 2 + ex * (L / 2 - o) * sx, y = ey * (halfWidth(u) - o) * sy
+            return Vec3(x, y, z(u))
+        }
+    }
+    var rings: [[Vec3]] = [ring(0, sx: 0.68, sy: 0.68) { _ in 170 }, ring(0, sx: 0.85, sy: 0.88) { _ in 300 }]
+    for k in 0...12 {
+        let phi = -Double.pi / 2 + (Double.pi * 1.6) * Double(k) / 12
+        rings.append(ring(R - R * cos(phi)) { tubRimTop($0) - R + R * sin(phi) })
+    }
+    rings.append(ring(2 * R + 6, sx: 0.97, sy: 0.97) { tubRimTop($0) - 120 })
+    rings.append(ring(2 * R + 6, sx: 0.68, sy: 0.62) { _ in 205 })
+    var m = TriMesh()
+    for ringPts in rings { for v in ringPts { m.positions.append(v); m.normals.append(.unitZ) } }
+    for j in 0..<(rings.count - 1) {
+        for i in 0..<n {
+            let a = UInt32(j * n + i), b = UInt32(j * n + (i + 1) % n), c = UInt32((j + 1) * n + (i + 1) % n), d = UInt32((j + 1) * n + i)
+            m.indices += [a, b, c, a, c, d]
+        }
+    }
+    m.computeFlatNormals()
+    m.addFace(Polygon2(outer: rings[0].map(\.xy)).normalized(), on: Plane(origin: Vec3(0, 0, 170), normal: .unitZ), flip: true)
+    m.addFace(Polygon2(outer: rings.last!.map(\.xy)).normalized(), on: Plane(origin: Vec3(0, 0, 205), normal: .unitZ))
+    var feet = TriMesh()
+    for (x, y) in [(L / 2 - 400, -190.0), (L / 2 - 400, 190.0), (L / 2 + 380, -170.0), (L / 2 + 380, 170.0)] {
+        feet.append(TriMesh.box(origin: Vec3(x - 35, y - 35, 0), size: Vec3(70, 70, 180)))
+    }
+    m.append(feet, slot: 1)
+    return m
+}
+
 let path = args.dropFirst().first.map { URL(fileURLWithPath: $0) }
 switch command {
 case "house":
@@ -1069,6 +1122,79 @@ case "kitchen":
     let wrapper = try ModelFile.write(kb.model)
     try wrapper.write(to: out, options: .atomic, originalContentsURL: nil)
     print("wrote \(out.path) (\(layout.title), \(style.name))")
+case "tray":
+    // Bathtub tray resting across a tub, with drinks in its pockets: briscadctl tray <out.briscad>
+    guard let path else { print("usage: briscadctl tray <out.briscad>"); exit(2) }
+    var tb = TransactionBuilder.standalone(Model())
+    // Bathlife Ideal 1530 (owner's tub, from its dimension drawing): a freestanding slipper tub
+    // on feet with a roll-top rim, 670 wide at the head, 620 at the foot and about 600 at the
+    // waist, where the opening inside the roll is about 490.
+    var tubEntity = Entity(name: "Badekar Bathlife Ideal 1530", content: .mesh(rollTopTub()))
+    tubEntity.materials = [0: "ceramic-white", 1: "steel"]
+    tb.insert(tubEntity)
+    tb.insert(Entity(name: "Gulv", content: .parametric(.slab(SlabSpec(outline: [Vec2(-400, -1500), Vec2(2000, -1500), Vec2(2000, 700), Vec2(-400, 700)], thickness: 50, topZ: 0)))))
+    let spec = TraySpec(material: "Termoeik", showContents: true)
+    // Across the waist (x 840), its length spanning the tub, resting on the roll's crown, its
+    // front edge towards the bather at the head end.
+    let waistX = 0.55 * 1530.0
+    tb.insert(Entity(name: "Badebrett", transform: .translation(Vec3(waistX - spec.depth / 2, spec.length / 2, tubRimTop(0.55) + spec.bumperHeight)) * .rotation(angle: -.pi / 2, axis: .unitZ),
+                     content: .parametric(.tray(spec))))
+    // The same tray empty, upside down on the floor beside the tub (cleats and bumpers up), and
+    // one the right way up, to show the pockets.
+    var empty = spec; empty.showContents = false
+    tb.insert(Entity(name: "Badebrett (tomt)", transform: .translation(Vec3(1050, -1300, 0)), content: .parametric(.tray(empty))))
+    tb.insert(Entity(name: "Badebrett (underside)", transform: .translation(Vec3(200, -1300, spec.thickness)) * .rotation(angle: .pi, axis: .unitX) * .translation(Vec3(0, -spec.depth, 0)),
+                     content: .parametric(.tray(empty))))
+    tb.modifySettings { s in s.levels = [Level(name: "Bad", elevation: 0, height: 2400)] }
+    try ModelFile.write(tb.model).write(to: path, options: .atomic, originalContentsURL: nil)
+    print("wrote \(path.path)")
+case "tray-variants":
+    // Four tray designs on four copies of the owner's tub, each with its empty tray on the floor
+    // in front: briscadctl tray-variants <out.briscad>
+    guard let path else { print("usage: briscadctl tray-variants <out.briscad>"); exit(2) }
+    var tb = TransactionBuilder.standalone(Model())
+    // D: one row (beer, beer, pitcher, glass, beer, beer) on a slim 220 board.
+    let rowY = 100.0
+    let slim: [TraySpec.Pocket] = [
+        .init(.can, at: Vec2(57.5, rowY), diameter: 75), .init(.bottle, at: Vec2(146.5, rowY), diameter: 75),
+        .init(.pitcher, at: Vec2(260.5, rowY), diameter: 125, notchAngle: .pi / 2, notchWidth: 30, notchReach: 100),
+        .init(.glass, at: Vec2(379.5, rowY), diameter: 85),
+        .init(.can, at: Vec2(473.5, rowY), diameter: 75), .init(.can, at: Vec2(562.5, rowY), diameter: 75),
+    ]
+    // E: the end pieces hang outside the rim (outside 600 at the waist, 5 mm play each side).
+    // Everything from one 20 mm board: the pitcher at one end (handle slot towards the bather),
+    // four beers two by two at the other, and in the middle a slot along the back for a tablet
+    // leaning back over the rear rail, with nothing in front of its screen.
+    let framedPockets: [TraySpec.Pocket] = [
+        .init(.pitcher, at: Vec2(92.5, 130), diameter: 125, notchAngle: -.pi / 2, notchWidth: 30, notchReach: 100),
+        .init(.tablet, at: Vec2(300, 178), diameter: 12, slotLength: 270, slotLean: 15),
+        .init(.can, at: Vec2(482.5, 67.5), diameter: 75), .init(.bottle, at: Vec2(482.5, 152.5), diameter: 75),
+        .init(.can, at: Vec2(567.5, 67.5), diameter: 75), .init(.can, at: Vec2(567.5, 152.5), diameter: 75),
+    ]
+    let variants: [(String, TraySpec)] = [
+        ("A Frest brett", TraySpec(style: .routed, material: "Termoeik", showContents: true)),
+        ("B Lameller", TraySpec(style: .slatted, cleatLength: 260, material: "Termoeik", showContents: true)),
+        ("C Brett med kant", TraySpec(style: .gallery, thickness: 15, cornerRadius: 4, material: "Termoeik", showContents: true)),
+        ("D Smalt, limt i to lag", TraySpec(style: .laminated, depth: 220, thickness: 22, pocketDepth: 12, pockets: slim, cleatLength: 160, material: "Termoeik", showContents: true)),
+        ("E Rammebrett med endestykker", TraySpec(style: .framed, railHeight: 5, railThickness: 20, endDrop: 35, endThickness: 20, length: 650, depth: 220,
+                                                  thickness: 20, cornerRadius: 0, pocketDepth: 10, pockets: framedPockets, material: "Termoeik", showContents: true)),
+    ]
+    let waistX = 0.55 * 1530.0, spacing = 1500.0
+    for (i, (name, spec)) in variants.enumerated() {
+        let oy = Double(i) * spacing
+        var tubEntity = Entity(name: "Badekar \(name.prefix(1))", transform: .translation(Vec3(0, oy, 0)), content: .mesh(rollTopTub()))
+        tubEntity.materials = [0: "ceramic-white", 1: "steel"]
+        tb.insert(tubEntity)
+        tb.insert(Entity(name: name, transform: .translation(Vec3(waistX - spec.depth / 2, oy + spec.length / 2, tubRimTop(0.55) + spec.bumperHeight)) * .rotation(angle: -.pi / 2, axis: .unitZ),
+                         content: .parametric(.tray(spec))))
+        var empty = spec; empty.showContents = false
+        tb.insert(Entity(name: "\(name) (tomt)", transform: .translation(Vec3(1850 + spec.depth, oy - spec.length / 2, spec.style == .framed ? spec.endDrop : 0)) * .rotation(angle: .pi / 2, axis: .unitZ),
+                         content: .parametric(.tray(empty))))
+    }
+    tb.insert(Entity(name: "Gulv", content: .parametric(.slab(SlabSpec(outline: [Vec2(-400, -700), Vec2(2600, -700), Vec2(2600, 4 * spacing + 700), Vec2(-400, 4 * spacing + 700)], thickness: 50, topZ: 0)))))
+    tb.modifySettings { s in s.levels = [Level(name: "Bad", elevation: 0, height: 2400)] }
+    try ModelFile.write(tb.model).write(to: path, options: .atomic, originalContentsURL: nil)
+    print("wrote \(path.path)")
 case "sketch":
     guard let path else { print("missing path"); exit(2) }
     // Rough clicks (as a user would make them), then exact lengths typed for some sides.

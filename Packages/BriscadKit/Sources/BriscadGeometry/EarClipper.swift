@@ -37,8 +37,38 @@ enum EarClipper {
             return a.x < b.x || (a.x == b.x && a.y > b.y)
         }!
         let m = v[hole[mPos]]
+        let rotatedHole = Array(hole[mPos...] + hole[..<mPos])
+        func splice(_ pIdx: Int) -> [Int] {
+            // ring[0...P], M, hole..., M, P, ring[P+1...]
+            var merged: [Int] = []
+            merged.append(contentsOf: ring[...pIdx])
+            merged.append(contentsOf: rotatedHole)
+            merged.append(rotatedHole[0])
+            merged.append(ring[pIdx])
+            merged.append(contentsOf: ring[(pIdx + 1)...])
+            return merged
+        }
 
-        // Closest intersection of the ray from M towards +x with the ring's edges.
+        // Nearest ring vertex M can see: the bridge crosses no ring edge and leaves the vertex
+        // inside its corner. Robust where Eberly's ray grazes vertices that bridging has
+        // already doubled (holes in a grid, tangent to one another's extremes).
+        // Only vertices to the right of M: holes are merged right-most first, so no unmerged
+        // hole reaches past M's x and the bridge cannot cut through one.
+        let order = ring.indices.filter { v[ring[$0]].x >= m.x - Tolerance.length }
+            .sorted { v[ring[$0]].distance(to: m) < v[ring[$1]].distance(to: m) }
+        for i in order {
+            let q = v[ring[i]]
+            guard inCone(ring, i, m, v) else { continue }
+            var blocked = false
+            for k in ring.indices {
+                let a = v[ring[k]], b = v[ring[(k + 1) % ring.count]]
+                if a.isApproximately(q) || b.isApproximately(q) { continue }
+                if segmentsCross(m, q, a, b) { blocked = true; break }
+            }
+            if !blocked { return splice(i) }
+        }
+
+        // Fallback, Eberly: closest intersection of the ray from M towards +x with the ring's edges.
         var bestT = Double.infinity
         var bestEdge = -1
         var bestPoint = Vec2.zero
@@ -85,15 +115,33 @@ enum EarClipper {
                 }
             }
         }
-        // Splice: ring[0...P], M, hole..., M, P, ring[P+1...]
-        let rotatedHole = Array(hole[mPos...] + hole[..<mPos])
-        var merged: [Int] = []
-        merged.append(contentsOf: ring[...pIdx])
-        merged.append(contentsOf: rotatedHole)
-        merged.append(rotatedHole[0])
-        merged.append(ring[pIdx])
-        merged.append(contentsOf: ring[(pIdx + 1)...])
-        return merged
+        return splice(pIdx)
+    }
+
+    /// Whether the segment from ring vertex `i` towards `p` starts into the polygon's interior
+    /// (the ring runs counter-clockwise, interior on the left).
+    private static func inCone(_ ring: [Int], _ i: Int, _ p: Vec2, _ v: [Vec2]) -> Bool {
+        let a0 = v[ring[(i + ring.count - 1) % ring.count]], b = v[ring[i]], a1 = v[ring[(i + 1) % ring.count]]
+        func cross(_ o: Vec2, _ x: Vec2, _ y: Vec2) -> Double { (x - o).cross(y - o) }
+        if cross(a0, b, a1) >= 0 {
+            // Convex corner: p left of a0→b and left of b→a1.
+            return cross(a0, b, p) > 1e-9 && cross(b, a1, p) > 1e-9
+        }
+        // Reflex corner: anywhere but the outside wedge.
+        return !(cross(b, a1, p) <= 1e-9 && cross(a0, b, p) <= 1e-9)
+    }
+
+    /// Proper crossing of segments pq and ab (touching or collinear overlap counts as crossing
+    /// when an endpoint lies on the other segment's interior).
+    private static func segmentsCross(_ p: Vec2, _ q: Vec2, _ a: Vec2, _ b: Vec2) -> Bool {
+        let d1 = (q - p).cross(a - p), d2 = (q - p).cross(b - p)
+        let d3 = (b - a).cross(p - a), d4 = (b - a).cross(q - a)
+        let e = 1e-9
+        if ((d1 > e && d2 < -e) || (d1 < -e && d2 > e)) && ((d3 > e && d4 < -e) || (d3 < -e && d4 > e)) { return true }
+        func onSeg(_ x: Vec2, _ s0: Vec2, _ s1: Vec2, _ d: Double) -> Bool {
+            abs(d) <= e && x.x >= min(s0.x, s1.x) - e && x.x <= max(s0.x, s1.x) + e && x.y >= min(s0.y, s1.y) - e && x.y <= max(s0.y, s1.y) + e
+        }
+        return onSeg(a, p, q, d1) || onSeg(b, p, q, d2)
     }
 
     private static func strictlyInTriangle(_ p: Vec2, _ a: Vec2, _ b: Vec2, _ c: Vec2) -> Bool {

@@ -103,6 +103,9 @@ public enum EntityContent: Sendable, Equatable, Codable {
     public var electricalDevice: ElectricalDeviceSpec? {
         if case .parametric(.electrical(let s)) = self { s } else { nil }
     }
+    public var tray: TraySpec? {
+        if case .parametric(.tray(let s)) = self { s } else { nil }
+    }
     public var shelving: ShelvingSpec? {
         if case .parametric(.shelving(let s)) = self { s } else { nil }
     }
@@ -252,6 +255,7 @@ extension EntityContent {
             case .wallFinish: ["Overflate"]
             case .text: []
             case .shelving: ["Tre"]
+            case .tray: ["Tre", "Gummiknotter", "Innhold", "Glass"]
             case .sanitary: ["Porselen", "Armatur", "Glass", "Møbel"]
             case .equipment: ["Kappe", "Stål og tilkoblinger", "Front"]
             case .duct: ["Kanal"]
@@ -309,6 +313,7 @@ extension EntityContent {
             case .wallFinish: return "tiles-white"
             case .text: return "paint-anthracite"
             case .shelving: return "oak"
+            case .tray(let t): return slot == 1 ? "paint-black" : (slot == 2 ? "steel" : (slot == 3 ? "glass" : (t.material.lowercased().contains("termo") ? "thermo-oak" : "oak")))
             case .sanitary: return slot == 3 ? "front-oak" : (slot == 2 ? "glass" : (slot == 1 ? "steel" : "paint-white"))
             case .equipment(let e): return slot == 1 ? "steel" : (e.kind == .roofHood ? "paint-black" : (e.kind == .electricalPanel || slot == 2 ? "laminate-grey" : "paint-white"))
             case .duct(let d): return d.system.isInsulated ? "paint-black" : "steel"

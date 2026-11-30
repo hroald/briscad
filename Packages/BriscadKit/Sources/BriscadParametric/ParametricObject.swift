@@ -16,6 +16,7 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
     case wallFinish(WallFinishSpec)
     case text(TextLabelSpec)
     case shelving(ShelvingSpec)
+    case tray(TraySpec)
     case sanitary(SanitarySpec)
     case equipment(EquipmentSpec)
     case duct(DuctSpec)
@@ -40,6 +41,7 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .wallFinish: "Veggkledning"
         case .text: "Tekst"
         case .shelving: "Hylle"
+        case .tray: "Brett"
         case .sanitary(let s): s.kind.title
         case .equipment(let s): s.kind.title
         case .duct(let s): "Kanal \(s.system.title.lowercased()) Ø\(Int(s.diameter))"
@@ -71,6 +73,7 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .wallFinish(let spec): WallFinishGenerator.mesh(spec)
         case .text: TriMesh()
         case .shelving(let spec): ShelvingGenerator.mesh(spec)
+        case .tray(let spec): TrayGenerator.mesh(spec)
         case .sanitary(let spec): SanitaryGenerator.mesh(spec)
         case .equipment(let spec): EquipmentGenerator.mesh(spec)
         case .duct(let spec): DuctGenerator.mesh(spec)
@@ -98,6 +101,7 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .wallFinish: SIMD4(0.92, 0.92, 0.90, 1)
         case .text: SIMD4(0.1, 0.1, 0.1, 1)
         case .shelving: SIMD4(0.42, 0.30, 0.21, 1)
+        case .tray: SIMD4(0.55, 0.40, 0.25, 1)
         case .sanitary: SIMD4(0.96, 0.96, 0.95, 1)
         case .equipment: SIMD4(0.92, 0.92, 0.92, 1)
         case .duct: SIMD4(0.72, 0.73, 0.74, 1)
@@ -126,6 +130,7 @@ public enum ParametricObject: Codable, Sendable, Equatable, Hashable {
         case .wallFinish: []
         case .text(let spec): [spec.position]
         case .shelving(let spec): ShelvingGenerator.snapPoints(spec)
+        case .tray(let spec): TrayGenerator.snapPoints(spec)
         case .sanitary(let spec): SanitaryGenerator.snapPoints(spec)
         case .equipment(let spec): EquipmentGenerator.snapPoints(spec)
         case .duct(let spec): DuctGenerator.snapPoints(spec)
