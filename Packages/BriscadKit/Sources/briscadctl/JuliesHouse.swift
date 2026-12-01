@@ -192,9 +192,11 @@ func juliesHouseModel() -> Model {
     // ---- Stair (ANTATT: position from the plans, the rest assumed) ----
     // Straight, up from the entry westwards along the extension's north wall to the
     // trapperom: 15 risers of 188.9, going 200.
-    b.insert(Entity(name: "Trapp 1.–2. etg (antatt)", content: .parametric(.stair(StairSpec(
+    var stair = Entity(name: "Trapp 1.–2. etg (antatt)", content: .parametric(.stair(StairSpec(
         kind: .straight, origin: Vec2(W + 14 * 200, D - T2), direction: .pi, baseZ: L1, totalRise: L2 - L1,
-        width: 1150, riserCount: 15, going: 200, handrailLeft: true, handrailRight: true, balusters: true, wallRight: true)))))
+        width: 1150, riserCount: 15, going: 200, handrailLeft: true, handrailRight: true, balusters: true, wallRight: true))))
+    stair.materials = [0: "front-oak", 1: "front-oak", 2: "front-oak"]   // oak veneer: treads, risers and stringers, handrails (owner)
+    b.insert(stair)
 
     // ---- Ceilings on the 2nd floor: sloped from the knee, flat at 2414 ----
     let lining = 20.0
@@ -242,7 +244,7 @@ func juliesHouseModel() -> Model {
     var ridgeBeam = Entity(name: "Mønebjelke limtre GL30c 215×630 (ny, må prosjekteres)",
                            transform: .translation(Vec3(xRidge - beamW / 2, 0, roofUnderside(xRidge) - beamH)),
                            content: .box(size: Vec3(beamW, D, beamH)))
-    ridgeBeam.materials = [0: "pine"]
+    ridgeBeam.materials = [0: "front-oak"]           // oak veneer (owner)
     ridgeBeam.tag = nytt.id
     b.insert(ridgeBeam)
     // Infill above the existing walls round the stue (new), from the old ceiling up to the
@@ -322,6 +324,13 @@ func juliesHouseModel() -> Model {
             RoomAnnotation(anchor: Vec2(10600, 7408), z: L2, name: "Soverom tilbygg", usage: .soverom),
             RoomAnnotation(anchor: Vec2(9300, 9488), z: L2, name: "Trapp", usage: .gang),
         ]
+    }
+    // Floor finishes: oak parquet in the dry rooms, tiles in the bath and WC (not in 14 B).
+    let parquet = MaterialLibrary.builtIn.first { $0.id == "oak-floor" }!
+    let tiles = MaterialLibrary.builtIn.first { $0.id == "tiles-grey" }!
+    for room in b.model.settings.rooms where room.name != "14 B (inngår ikke)" && room.name != "Trapp" {
+        let wet = room.usage == .bad || room.usage == .wc
+        _ = FloorFinish.apply(wet ? tiles : parquet, at: room.anchor, z: room.z, into: &b)
     }
     return b.model
 }
