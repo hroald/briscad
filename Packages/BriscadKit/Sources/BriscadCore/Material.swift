@@ -80,6 +80,7 @@ public enum MaterialLibrary {
         Material(id: "cladding-black", name: "Kledning sort", color: SIMD4(0.13, 0.13, 0.13, 1), pattern: .cladding, scale: 1200),
         Material(id: "cladding-wood", name: "Kledning ubehandlet", color: SIMD4(0.62, 0.50, 0.36, 1), pattern: .cladding, scale: 1200),
         Material(id: "cladding-white", name: "Kledning hvit", color: SIMD4(0.92, 0.92, 0.90, 1), pattern: .cladding, scale: 1200),
+        Material(id: "cladding-yellow", name: "Kledning okergul", color: SIMD4(0.80, 0.60, 0.24, 1), pattern: .cladding, scale: 1200),
         // Stående dobbelfals rettkant 22 × 98 (Concise-type): 85 mm dekkbredde, skyggefuge, sagskåret.
         Material(id: "dobbelfals-gra", name: "Dobbelfals rettkant grå", color: SIMD4(0.50, 0.49, 0.46, 1), pattern: .shadowBoards, scale: 850),
         Material(id: "dobbelfals-brun", name: "Dobbelfals rettkant brun", color: SIMD4(0.40, 0.31, 0.23, 1), pattern: .shadowBoards, scale: 850),

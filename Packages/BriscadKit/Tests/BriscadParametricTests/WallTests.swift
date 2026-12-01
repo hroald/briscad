@@ -146,6 +146,31 @@ private func solid(_ m: TriMesh) -> TriMesh { m.filteringSlots { $0 < 3 } }
         #expect(abs(m.bounds.max.z - (5150 + roof.ridgeHeight + 300)) < 0.01)
     }
 
+    /// A cross roof running into a main roof's slope (equal pitches): its slopes stop at the
+    /// valleys, which meet its ridge on the main roof's surface.
+    @Test func roofAbutmentEndsAtTheValleys() {
+        let k = tan(25 * Double.pi / 180)
+        // Main roof: ridge along y, east eave at x = 8445 with its top at 4824.
+        let main = RoofSpec(origin: Vec2(0, 0), size: Vec2(8045, 10308), ridgeAlongX: false, eaveHeight: 4592 + 400 * k,
+                            pitch: 25, overhang: 400, thickness: 232)
+        func mainTop(_ x: Double) -> Double { main.height(at: Vec2(x, 5000))! + 232 }
+        let ext = RoofSpec(origin: Vec2(8045, 5837), size: Vec2(4637, 4471), ridgeAlongX: true, eaveHeight: 4471 + 400 * k,
+                           pitch: 25, overhang: 400, thickness: 232,
+                           abutment: .init(eaveAt: 400, eaveTopHeight: 4592 + 232, pitch: 25))
+        // Valley at the eave (x 8704.5) and at the ridge (x 6069): both on the main roof's top.
+        let atEave = 8045 + ext.start(atAcross: -400), atRidge = 8045 + ext.start(atAcross: ext.halfSpan)
+        #expect(abs(atEave - (8445 + 121 / k)) < 0.5)
+        #expect(abs(atRidge - 6069.5) < 1)
+        #expect(abs(mainTop(atRidge) - (ext.ridgeHeight + 232)) < 0.5)
+        // Nothing of the cross roof west of the valley, and no verge board there.
+        #expect(ext.height(at: Vec2(atRidge - 50, 5837 + ext.halfSpan)) == nil)
+        #expect(ext.height(at: Vec2(atRidge + 50, 5837 + ext.halfSpan)) != nil)
+        let m = RoofGenerator.mesh(RoofSpec(origin: ext.origin, size: ext.size, ridgeAlongX: true, eaveHeight: ext.eaveHeight,
+                                            pitch: 25, overhang: 400, thickness: 232, vergeBoardDepth: 150, abutment: ext.abutment))
+        #expect(abs(m.bounds.min.x - atRidge) < 1)
+        #expect(m.bounds.max.x > 13082 + 27 && m.bounds.max.x < 13082 + 40)   // the east verge board and its flashing
+    }
+
     @Test func locateFindsSegmentAndOffset() {
         let spec = WallSpec(points: [Vec2(0, 0), Vec2(3000, 0), Vec2(3000, 2000)], thickness: 100, height: 2400)
         let hit = WallGenerator.locate(Vec2(3020, 500), on: spec)!

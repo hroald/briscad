@@ -13,6 +13,7 @@ import Foundation
 ///
 ///   briscadctl sample <path.briscad>   write a sample document
 ///   briscadctl house <path.briscad>    write the three-storey reference house
+///   briscadctl julieshouse <path.briscad>  write Julie's house (existing state, from her Rhino model)
 ///   briscadctl info <path.briscad>     print entity tree
 ///   briscadctl rooms <path.briscad>    print rooms per level and rule results
 ///   briscadctl plan <path.briscad> <out.pdf>   export floor plans, one page per level
@@ -1093,6 +1094,10 @@ case "house":
     guard let path else { print("missing path"); exit(2) }
     let wrapper = try ModelFile.write(houseModel())
     try wrapper.write(to: path, options: .atomic, originalContentsURL: nil)
+    print("wrote \(path.path)")
+case "julieshouse":
+    guard let path else { print("missing path"); exit(2) }
+    try ModelFile.write(juliesHouseModel()).write(to: path, options: .atomic, originalContentsURL: nil)
     print("wrote \(path.path)")
 case "kitchen":
     // Demo room with a preset kitchen: briscadctl kitchen <layout> <style> <out.briscad>
