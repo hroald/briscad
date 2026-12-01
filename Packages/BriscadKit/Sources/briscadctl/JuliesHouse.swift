@@ -199,15 +199,74 @@ func juliesHouseModel() -> Model {
     // ---- Ceilings on the 2nd floor: sloped from the knee, flat at 2414 ----
     let lining = 20.0
     let xa = T + (ceil2 - 4900) / km, xb = W - T - (ceil2 - 4900) / km
-    var mainCeil = TriMesh()
-    for plan in [[Vec2(T, T), Vec2(xa, T), Vec2(xa, D - T), Vec2(T, D - T)],
-                 [Vec2(xa, T), Vec2(xb, T), Vec2(xb, D - T), Vec2(xa, D - T)],
-                 [Vec2(xb, T), Vec2(W - T, T), Vec2(W - T, D - T), Vec2(xb, D - T)]] {
-        mainCeil.append(slopedSlab(plan, top: { mainCeiling($0.x) + lining }, thickness: lining, topSlot: 1, otherSlot: 0))
+    // Change (owner, 2026-12-01): over the stue/kjøkken the flat ceiling and the attic floor
+    // above it are removed (tag Rives) and the ceiling follows the roof up to the ridge on a
+    // new ridge beam (tag Nytt). The other rooms keep their ceilings.
+    let rives = Tag(name: "Rives", visible: false), nytt = Tag(name: "Nytt")
+    // Stue/kjøkken: x 260–5340 (to the wall to the bedrooms), y 260–8324 (to the bath wall,
+    // VT1), and the kitchen's north end x 260–3958 up to the north wall.
+    let xLiving = 5340.0, yBath = 8324.0, xKitchen = 3958.0
+    func ceilingPiece(_ name: String, _ plans: [[Vec2]], top: @escaping (Vec2) -> Double, tag: Tag? = nil) {
+        var m = TriMesh()
+        for plan in plans { m.append(slopedSlab(plan, top: top, thickness: lining, topSlot: 1, otherSlot: 0)) }
+        var e = Entity(name: name, content: .mesh(m))
+        e.materials = [0: "plaster-white", 1: "plaster-white"]
+        e.tag = tag?.id
+        b.insert(e)
     }
-    var mainCeilEntity = Entity(name: "Himling 2. etg hovedvolum", content: .mesh(mainCeil))
-    mainCeilEntity.materials = [0: "plaster-white", 1: "plaster-white"]
-    b.insert(mainCeilEntity)
+    func rect(_ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double) -> [Vec2] { [Vec2(x0, y0), Vec2(x1, y0), Vec2(x1, y1), Vec2(x0, y1)] }
+    // Kept: the bedrooms', gang's, bath's and stair room's ceilings (flat, and the east slope).
+    ceilingPiece("Himling 2. etg hovedvolum (soverom, gang, bad)", [
+        rect(xLiving, T, xb, D - T), rect(xb, T, W - T, D - T), rect(xKitchen, yBath, xLiving, D - T),
+    ], top: { mainCeiling($0.x) + lining })
+    // Removed: the stue/kjøkken's sloped strip at the west wall and its flat ceiling…
+    ceilingPiece("Himling stue/kjøkken, skrå og flat (rives)", [
+        rect(T, T, xa, D - T), rect(xa, T, xLiving, yBath), rect(xa, yBath, xKitchen, D - T),
+    ], top: { mainCeiling($0.x) + lining }, tag: rives)
+    // …and the attic floor (ceiling joists 48 × 148) on top of it, as far as the roof allows.
+    var attic = Entity(name: "Loftsbjelkelag over stue/kjøkken (rives)", content: .parametric(.slab(SlabSpec(
+        outline: [Vec2(1400, T), Vec2(xLiving, T), Vec2(xLiving, yBath), Vec2(xKitchen, yBath), Vec2(xKitchen, D - T), Vec2(1400, D - T)],
+        thickness: 148, topZ: ceil2 + lining + 148, construction: .joists))))
+    attic.tag = rives.id
+    b.insert(attic)
+    // New: plasterboard on the rafters' underside, both slopes up to the ridge (x 4022.5).
+    let xRidge = W / 2
+    func roofUnderside(_ x: Double) -> Double { mainEaveUnder + min(x, W - x) * k }
+    ceilingPiece("Himling stue/kjøkken, skrå til møne (ny)", [
+        rect(T, T, xRidge, yBath), rect(xRidge, T, xLiving, yBath), rect(T, yBath, xKitchen, D - T),
+    ], top: { roofUnderside($0.x) }, tag: nytt)
+    // Ridge beam carrying the rafters now that the joists no longer tie them: glulam from
+    // gable to gable, its top at the roof's underside at the ridge. Size ANTATT from a rough
+    // check (snow load Oslo, span 10.3 m, L/300): to be designed by the structural engineer.
+    let beamW = 215.0, beamH = 630.0
+    var ridgeBeam = Entity(name: "Mønebjelke limtre GL30c 215×630 (ny, må prosjekteres)",
+                           transform: .translation(Vec3(xRidge - beamW / 2, 0, roofUnderside(xRidge) - beamH)),
+                           content: .box(size: Vec3(beamW, D, beamH)))
+    ridgeBeam.materials = [0: "pine"]
+    ridgeBeam.tag = nytt.id
+    b.insert(ridgeBeam)
+    // Infill above the existing walls round the stue (new), from the old ceiling up to the
+    // roof, so the vault stays closed to the attics over the other rooms; under the beam
+    // they stop at its underside.
+    let beamUnder = roofUnderside(xRidge) - beamH
+    func infill(_ name: String, _ a: Vec2, _ bb: Vec2, t: Double, ha: Double, hb: Double) {
+        let len = (bb - a).length
+        var spec = WallSpec(points: [a, bb], thickness: t, height: min(ha, hb), baseZ: ceil2)
+        if abs(ha - hb) > 1 { spec.gables = [0: .init(ridgeOffset: ha > hb ? 0 : len, ridgeHeight: max(ha, hb))] }
+        var e = Entity(name: name, content: .parametric(.wall(spec)))
+        e.tag = nytt.id
+        b.insert(e)
+    }
+    infill("Vegg stue/soverom og gang over gammel himling (ny)", Vec2(5400, T - o), Vec2(5400, 8404), t: 120,
+           ha: roofUnderside(xLiving) - ceil2, hb: roofUnderside(xLiving) - ceil2)
+    let xBeamE = xRidge + beamW / 2
+    infill("Vegg bad/stue over gammel himling, under bjelken (ny)", Vec2(xKitchen, 8404), Vec2(xBeamE, 8404), t: 160,
+           ha: beamUnder - ceil2, hb: beamUnder - ceil2)
+    infill("Vegg bad/stue over gammel himling (ny)", Vec2(xBeamE, 8404), Vec2(5400, 8404), t: 160,
+           ha: roofUnderside(xBeamE) - ceil2, hb: roofUnderside(5400) - ceil2)
+    infill("Vegg bad/kjøkken over gammel himling, under bjelken (ny)", Vec2(4008, 8404), Vec2(4008, D - T + o), t: 100,
+           ha: beamUnder - ceil2, hb: beamUnder - ceil2)
+
     let ya = yS + T2 + (ceil2 - extKnee) / k, yb = D - T2 - (ceil2 - extKnee) / k
     var extCeil = TriMesh()
     for plan in [[Vec2(W, yS + T2), Vec2(xE - T2, yS + T2), Vec2(xE - T2, ya), Vec2(W, ya)],
@@ -244,6 +303,7 @@ func juliesHouseModel() -> Model {
 
     b.modifySettings { s in
         s.northAngle = -15.2 * .pi / 180
+        s.tags = [rives, nytt]
         s.levels = [
             Level(name: "1. etasje", elevation: L1, height: L2 - L1),
             Level(name: "2. etasje", elevation: L2, height: 6887 - L2),
