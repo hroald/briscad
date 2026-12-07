@@ -123,6 +123,10 @@ struct BriscadApp: App {
                     .keyboardShortcut("i", modifiers: [.command, .shift])
                     .disabled(focusedEnvironment == nil)
                 Menu("Eksporter") {
+                    if let env = focusedEnvironment, !env.selection.entities.isEmpty {
+                        Text("Valgt: \(selectionName(env) ?? "\(env.selection.entities.count) objekter") – 3D, kappliste, mengder, etiketter og verkstedtegning tar bare det valgte")
+                        Divider()
+                    }
                     Button("Plantegninger (PDF)…") { exportPlans() }
                         .keyboardShortcut("e", modifiers: [.command, .shift])
                     Button("Plantegninger (DXF)…") { exportDXF() }
@@ -137,6 +141,7 @@ struct BriscadApp: App {
                     Button("Mengder og kostnad (Excel)…") { exportXLSX() }
                     Button("Kostnadsoverslag (PDF)…") { exportCost() }
                     Button("Etiketter for deler (PDF)…") { exportLabels() }
+                    Button("Verkstedtegning av badebrett (PDF)…") { exportTrayDrawings() }
                 }
                 .disabled(focusedDocument == nil)
             }
@@ -199,14 +204,40 @@ struct BriscadApp: App {
         }
     }
 
+    /// The selected objects, with everything inside them, when something is selected; the
+    /// whole model otherwise.
+    private func exportModel(_ model: Model) -> Model {
+        let ids = focusedEnvironment?.selection.entities ?? []
+        return ids.isEmpty ? model : model.subset(keeping: ids)
+    }
+
+    private func selectionName(_ env: ToolEnvironment) -> String? {
+        let ids = env.selection.entities
+        guard ids.count == 1, let id = ids.first else { return nil }
+        return env.model[id]?.name
+    }
+
+    private func exportTrayDrawings() {
+        guard let doc = focusedDocument else { return }
+        let model = exportModel(doc.document.model)
+        let base = focusedEnvironment.flatMap(selectionName) ?? "badebrett"
+        save(name: "verkstedtegning \(base).pdf", type: .pdf) { url, name in
+            var o = TrayDrawing.Options(); o.projectName = name
+            let pages = TrayDrawing.pages(for: model, options: o)
+            guard !pages.isEmpty else { NSSound.beep(); return }
+            try? PDFExporter.write(pages, to: url)
+        }
+    }
+
     private func exportMesh() {
         guard let doc = focusedDocument else { return }
+        let model = exportModel(doc.document.model)
         let panel = NSSavePanel()
         panel.allowedContentTypes = MeshExporter.supportedFormats.compactMap { UTType(filenameExtension: $0.fileExtension) }
         panel.nameFieldStringValue = "modell.usdz"
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            try? MeshExporter.export(doc.document.model, to: url)
+            try? MeshExporter.export(model, to: url)
         }
     }
 
@@ -264,8 +295,9 @@ struct BriscadApp: App {
 
     private func exportCutList() {
         guard let doc = focusedDocument else { return }
+        let model = exportModel(doc.document.model)
         save(name: "kappliste.pdf", type: .pdf) { url, name in
-            try? PDFExporter.write(Reports.cutListPages(model: doc.document.model, projectName: name), to: url)
+            try? PDFExporter.write(Reports.cutListPages(model: model, projectName: name), to: url)
         }
     }
 
@@ -278,22 +310,25 @@ struct BriscadApp: App {
 
     private func exportXLSX() {
         guard let doc = focusedDocument else { return }
+        let model = exportModel(doc.document.model)
         save(name: "mengder.xlsx", type: UTType(filenameExtension: "xlsx") ?? .data) { url, _ in
-            try? XLSXWriter.write(Reports.quantitiesWorkbook(model: doc.document.model), to: url)
+            try? XLSXWriter.write(Reports.quantitiesWorkbook(model: model), to: url)
         }
     }
 
     private func exportCost() {
         guard let doc = focusedDocument else { return }
+        let model = exportModel(doc.document.model)
         save(name: "kostnadsoverslag.pdf", type: .pdf) { url, name in
-            try? PDFExporter.write(Reports.costPages(model: doc.document.model, projectName: name), to: url)
+            try? PDFExporter.write(Reports.costPages(model: model, projectName: name), to: url)
         }
     }
 
     private func exportLabels() {
         guard let doc = focusedDocument else { return }
+        let model = exportModel(doc.document.model)
         save(name: "etiketter.pdf", type: .pdf) { url, name in
-            try? PDFExporter.write(Reports.labelPages(model: doc.document.model, projectName: name), to: url)
+            try? PDFExporter.write(Reports.labelPages(model: model, projectName: name), to: url)
         }
     }
 

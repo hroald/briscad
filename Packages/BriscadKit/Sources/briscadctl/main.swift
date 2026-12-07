@@ -1153,6 +1153,19 @@ case "tray":
     tb.modifySettings { s in s.levels = [Level(name: "Bad", elevation: 0, height: 2400)] }
     try ModelFile.write(tb.model).write(to: path, options: .atomic, originalContentsURL: nil)
     print("wrote \(path.path)")
+case "tray-drawing":
+    // Workshop drawing (PDF) of every tray in a model: briscadctl tray-drawing <in.briscad> <out.pdf>
+    guard let path, let out = args.dropFirst(2).first.map({ URL(fileURLWithPath: $0) }) else { print("usage: briscadctl tray-drawing <in.briscad> <out.pdf> [name-prefix]"); exit(2) }
+    // An optional third argument keeps only the objects whose name starts with it, as an export
+    // of the selection in the app does.
+    var model = try ModelFile.read(FileWrapper(url: path))
+    if let only = args.dropFirst(3).first {
+        model = model.subset(keeping: Set(model.allEntities.filter { $0.name.hasPrefix(only) }.map(\.id)))
+    }
+    var o = TrayDrawing.Options(); o.projectName = path.deletingPathExtension().lastPathComponent
+    let pages = TrayDrawing.pages(for: model, options: o)
+    try PDFExporter.write(pages, to: out)
+    print("wrote \(out.path) (\(pages.count) sider)")
 case "tray-variants":
     // Four tray designs on four copies of the owner's tub, each with its empty tray on the floor
     // in front: briscadctl tray-variants <out.briscad>

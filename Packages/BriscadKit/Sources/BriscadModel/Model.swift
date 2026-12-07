@@ -512,3 +512,29 @@ public struct Guide: Sendable, Equatable, Codable, Identifiable, Hashable {
         self.direction = direction.normalized
     }
 }
+
+extension Model {
+    /// A copy holding only `ids` with everything inside them, and the groups they sit in (so
+    /// their placement is kept): what an export of the selection works from. Settings, levels
+    /// and assets come along unchanged.
+    public func subset(keeping ids: Set<EntityID>) -> Model {
+        var keep = Set<EntityID>()
+        func down(_ id: EntityID) {
+            guard keep.insert(id).inserted else { return }
+            for c in entities[id]?.children ?? [] { down(c) }
+        }
+        for id in ids where entities[id] != nil {
+            down(id)
+            var p = entities[id]?.parent
+            while let a = p { keep.insert(a); p = entities[a]?.parent }
+        }
+        keep.insert(rootID)
+        var out = self
+        out.entities = entities.filter { keep.contains($0.key) }.mapValues { e in
+            var e = e
+            e.children = e.children.filter { keep.contains($0) }
+            return e
+        }
+        return out
+    }
+}
