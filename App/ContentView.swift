@@ -211,6 +211,9 @@ private struct SideToolbar: View {
     let editor: EditorState
 
     var body: some View {
+        // Scrolls when the window is shorter than the strip, so the strip never forces the
+        // window taller than the screen.
+        ScrollView(.vertical, showsIndicators: false) {
         VStack(spacing: 6) {
             ForEach(ToolID.sidebarTools) { tool in
                 sideButton(tool.title, icon: ContentView.icon(for: tool), help: tool.help, active: env.activeToolID == tool) { env.setTool(tool) }
@@ -245,9 +248,10 @@ private struct SideToolbar: View {
             sideButton("Vis alt", icon: "arrow.up.left.and.arrow.down.right", help: "Vis hele modellen.", active: false) { editor.frameAllRequest += 1 }
             sideButton("Plan", icon: "square.grid.3x3.topleft.filled", help: "Planvisning ovenfra av aktiv etasje.", active: false) { editor.planViewRequest += 1 }
             sideButton("Perspektiv", icon: "perspective", help: "Perspektiv eller parallellprojeksjon.", active: editor.isPerspective) { editor.isPerspective.toggle() }
-            Spacer()
         }
         .padding(.vertical, 8)
+        .frame(width: 44)
+        }
         .frame(width: 44)
         .background(.bar)
     }
