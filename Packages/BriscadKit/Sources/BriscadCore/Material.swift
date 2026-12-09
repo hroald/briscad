@@ -100,6 +100,7 @@ public enum MaterialLibrary {
         Material(id: "oak", name: "Eik", color: SIMD4(0.73, 0.57, 0.38, 1), pattern: .oak, scale: 600),
         // Heat-treated oak: dark brown right through, stable in damp rooms.
         Material(id: "thermo-oak", name: "Termoeik", color: SIMD4(0.40, 0.26, 0.16, 1), pattern: .oak, scale: 600),
+        Material(id: "birch", name: "Bjørk", color: SIMD4(0.86, 0.75, 0.58, 1), pattern: .oak, scale: 500),
         Material(id: "pine", name: "Furu", color: SIMD4(0.85, 0.70, 0.48, 1), pattern: .oak, scale: 600),
         Material(id: "tiles-white", name: "Fliser hvite", color: SIMD4(0.92, 0.92, 0.90, 1), pattern: .tiles, scale: 1200),
         Material(id: "tiles-grey", name: "Fliser grå", color: SIMD4(0.58, 0.58, 0.57, 1), pattern: .tiles, scale: 1200),

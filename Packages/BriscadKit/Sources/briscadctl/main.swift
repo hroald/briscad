@@ -1158,12 +1158,22 @@ case "breadboard":
     guard let path else { print("usage: briscadctl breadboard <out.briscad>"); exit(2) }
     try ModelFile.write(breadBoardModel()).write(to: path, options: .atomic, originalContentsURL: nil)
     print("wrote \(path.path)")
+case "campkit":
+    // A birch cutting board and a salt and spice box for trips: briscadctl campkit <out.briscad>
+    guard let path else { print("usage: briscadctl campkit <out.briscad>"); exit(2) }
+    try ModelFile.write(campKitModel()).write(to: path, options: .atomic, originalContentsURL: nil)
+    print("wrote \(path.path)")
 case "parts-drawing":
     // Workshop drawing (PDF) of an object built of named pieces: briscadctl parts-drawing <in.briscad> <out.pdf>
-    guard let path, let out = args.dropFirst(2).first.map({ URL(fileURLWithPath: $0) }) else { print("usage: briscadctl parts-drawing <in.briscad> <out.pdf>"); exit(2) }
-    let model = try ModelFile.read(FileWrapper(url: path))
+    guard let path, let out = args.dropFirst(2).first.map({ URL(fileURLWithPath: $0) }) else { print("usage: briscadctl parts-drawing <in.briscad> <out.pdf> [name-prefix]"); exit(2) }
+    // An optional third argument keeps only the objects whose name starts with it.
+    var model = try ModelFile.read(FileWrapper(url: path))
+    if let only = args.dropFirst(3).first {
+        model = model.subset(keeping: Set(model.allEntities.filter { $0.name.hasPrefix(only) }.map(\.id)))
+    }
     var o = PartsDrawing.Options(); o.projectName = path.deletingPathExtension().lastPathComponent
-    o.title = "Arbeidstegning " + (model.allEntities.first { $0.content.isGroup }?.name ?? o.projectName)
+    let named = model.allEntities.first { $0.content.isGroup } ?? model.allEntities.first { if case .mesh = $0.content { true } else { false } }
+    o.title = "Arbeidstegning " + (named?.name ?? o.projectName)
     guard let page = PartsDrawing.page(for: model, options: o) else { print("ingen deler i modellen"); exit(1) }
     try PDFExporter.write([page], to: out)
     print("wrote \(out.path)")
