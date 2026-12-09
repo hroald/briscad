@@ -115,6 +115,12 @@ public enum ModelQuantities {
                 b.items.append(Item(name: "Veggkledning \(finish.finishName ?? "")", unit: "m²", quantity: (finish.area * 1.1 * 10).rounded(.up) / 10,
                                     notes: String(format: "%.2f m² netto + 10 %% kapp, %.0f mm høyt", finish.area, finish.height), source: e.name))
                 bom.append(b)
+            } else if case .mesh(let mesh) = e.content, !mesh.parts.isEmpty {
+                // A modelled object built of named pieces (a bread board, a box): each piece at
+                // its cut size.
+                var b = BillOfMaterials()
+                b.parts = MeshPartsCutList.parts(of: mesh, source: e.name)
+                bom.append(b)
             }
         }
         return bom

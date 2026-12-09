@@ -1153,6 +1153,11 @@ case "tray":
     tb.modifySettings { s in s.levels = [Level(name: "Bad", elevation: 0, height: 2400)] }
     try ModelFile.write(tb.model).write(to: path, options: .atomic, originalContentsURL: nil)
     print("wrote \(path.path)")
+case "breadboard":
+    // A crumb-catching bread board on a worktop: briscadctl breadboard <out.briscad>
+    guard let path else { print("usage: briscadctl breadboard <out.briscad>"); exit(2) }
+    try ModelFile.write(breadBoardModel()).write(to: path, options: .atomic, originalContentsURL: nil)
+    print("wrote \(path.path)")
 case "tray-drawing":
     // Workshop drawing (PDF) of every tray in a model: briscadctl tray-drawing <in.briscad> <out.pdf>
     guard let path, let out = args.dropFirst(2).first.map({ URL(fileURLWithPath: $0) }) else { print("usage: briscadctl tray-drawing <in.briscad> <out.pdf> [name-prefix]"); exit(2) }
