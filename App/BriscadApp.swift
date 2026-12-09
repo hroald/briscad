@@ -124,7 +124,7 @@ struct BriscadApp: App {
                     .disabled(focusedEnvironment == nil)
                 Menu("Eksporter") {
                     if let env = focusedEnvironment, !env.selection.entities.isEmpty {
-                        Text("Valgt: \(selectionName(env) ?? "\(env.selection.entities.count) objekter") – 3D, kappliste, mengder, etiketter og verkstedtegning tar bare det valgte")
+                        Text("Valgt: \(selectionName(env) ?? "\(env.selection.entities.count) objekter") – 3D, kappliste, mengder, etiketter og tegninger av deler tar bare det valgte")
                         Divider()
                     }
                     Button("Plantegninger (PDF)…") { exportPlans() }
@@ -142,6 +142,7 @@ struct BriscadApp: App {
                     Button("Kostnadsoverslag (PDF)…") { exportCost() }
                     Button("Etiketter for deler (PDF)…") { exportLabels() }
                     Button("Verkstedtegning av badebrett (PDF)…") { exportTrayDrawings() }
+                    Button("Arbeidstegning av deler (PDF)…") { exportPartsDrawing() }
                 }
                 .disabled(focusedDocument == nil)
             }
@@ -226,6 +227,18 @@ struct BriscadApp: App {
             let pages = TrayDrawing.pages(for: model, options: o)
             guard !pages.isEmpty else { NSSound.beep(); return }
             try? PDFExporter.write(pages, to: url)
+        }
+    }
+
+    /// Top, front and a full-size section of an object built of named pieces, with its parts.
+    private func exportPartsDrawing() {
+        guard let doc = focusedDocument else { return }
+        let model = exportModel(doc.document.model)
+        let base = focusedEnvironment.flatMap(selectionName) ?? "deler"
+        save(name: "arbeidstegning \(base).pdf", type: .pdf) { url, name in
+            var o = PartsDrawing.Options(); o.projectName = name; o.title = "Arbeidstegning \(base)"
+            guard let page = PartsDrawing.page(for: model, options: o) else { NSSound.beep(); return }
+            try? PDFExporter.write([page], to: url)
         }
     }
 

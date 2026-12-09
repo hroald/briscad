@@ -47,9 +47,6 @@ func breadBoardModel() -> Model {
     }
 
     var b = TransactionBuilder.standalone(Model())
-    var top = Entity(name: "Benkeplate", content: .parametric(.slab(SlabSpec(outline: [Vec2(-150, -120), Vec2(L + 150, -120), Vec2(L + 150, W + 120), Vec2(-150, W + 120)], thickness: 30, topZ: 0))))
-    top.materials = [0: "laminate-grey", 1: "laminate-grey", 2: "laminate-grey"]
-    b.insert(top)
     let group = b.insert(Entity(name: "Smuldrebrett 430 × 230 × 35", content: .group))
     var e1 = Entity(name: "Smuldrebrett – kasse", content: .mesh(box)); e1.materials = [0: "oak"]
     var e2 = Entity(name: "Smuldrebrett – rist (løs)", content: .mesh(grid)); e2.materials = [0: "oak"]
