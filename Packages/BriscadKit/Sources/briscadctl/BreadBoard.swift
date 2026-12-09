@@ -22,17 +22,30 @@ func breadBoardModel() -> Model {
     let battenH = H - slatH - gridZ
     let gap = (gridW - Double(slatCount) * slatW) / Double(slatCount - 1)
 
+    // Finger-jointed corners, cut on a fixed-comb jig (UJK, template A: 12.5 mm straight cutter,
+    // 3/4" bush): fingers as wide as the cutter, laid out centred on the 35 mm height, so the
+    // end pieces get the outer fingers (11.25) and the long sides the middle one (12.5). The
+    // bottom's groove (z 4–10) then runs through the long sides hidden behind the end pieces'
+    // lower finger; in the end pieces it stops short of the ends.
+    let finger = 12.5
+    let mid0 = (H - finger) / 2, mid1 = mid0 + finger
+    let endZones = [(0.0, mid0), (mid1, H)], sideZones = [(mid0, mid1)]
+    func f(_ v: Double) -> String { v == v.rounded() ? "\(Int(v))" : String(format: "%.2f", v).replacingOccurrences(of: ".", with: ",") }
     var box = TriMesh()
     for y in [0, W - wall] {
-        box.appendPart(TriMesh.box(origin: Vec3(0, y, 0), size: Vec3(L, wall, H)), name: "Langside", length: L, width: H, thickness: wall,
-                       material: "Eik", note: "spor \(Int(groove)) for bunnen, \(Int(bottomZ)) over underkant")
+        var side = TriMesh.box(origin: Vec3(wall, y, 0), size: Vec3(L - 2 * wall, wall, H))
+        for x in [0, L - wall] { for (z0, z1) in sideZones { side.append(TriMesh.box(origin: Vec3(x, y, z0), size: Vec3(wall, wall, z1 - z0))) } }
+        box.appendPart(side, name: "Langside", length: L, width: H, thickness: wall, material: "Eik",
+                       note: "fingerskjøt: tapp \(f(finger)) midt på, utsparing \(f(mid0)) oppe og nede; spor 6 for bunnen \(Int(bottomZ)) over underkant, gjennomgående")
     }
     for x in [0, L - wall] {
-        box.appendPart(TriMesh.box(origin: Vec3(x, wall, 0), size: Vec3(wall, innerW, H)), name: "Ende", length: innerW, width: H, thickness: wall,
-                       material: "Eik", note: "limes mellom langsidene, spor for bunnen")
+        var end = TriMesh.box(origin: Vec3(x, wall, 0), size: Vec3(wall, innerW, H))
+        for y in [0, W - wall] { for (z0, z1) in endZones { end.append(TriMesh.box(origin: Vec3(x, y, z0), size: Vec3(wall, wall, z1 - z0))) } }
+        box.appendPart(end, name: "Ende", length: W, width: H, thickness: wall, material: "Eik",
+                       note: "fingerskjøt: tapper \(f(mid0)) oppe og nede, utsparing \(f(finger)) midt; spor for bunnen stoppes \(Int(wall)) fra endene")
     }
     box.appendPart(TriMesh.box(origin: Vec3(wall - groove + 0.5, wall - groove + 0.5, bottomZ), size: Vec3(innerL + 2 * groove - 1, innerW + 2 * groove - 1, bottomT)),
-                   name: "Bunn", length: innerL + 2 * groove - 1, width: innerW + 2 * groove - 1, thickness: bottomT, material: "Eik", note: "flyter i sporet")
+                   name: "Bunn", length: innerL + 2 * groove - 1, width: innerW + 2 * groove - 1, thickness: bottomT, material: "Eik", note: "flyter i sporet, hjørnene kappes 6 × 6 der endenes spor stopper")
 
     var grid = TriMesh()
     let gx = wall + play, gy = wall + play

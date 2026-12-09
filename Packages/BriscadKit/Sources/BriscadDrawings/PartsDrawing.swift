@@ -27,20 +27,24 @@ public enum PartsDrawing {
 
         /// The edges of its upward-facing faces that bound them (outline, grooves, holes),
         /// as seen from above.
-        var topEdges: [(Vec2, Vec2)] {
+        var topEdges: [(Vec2, Vec2)] { faceEdges(facing: Vec3(0, 0, 1)) { Vec2($0.x, $0.y) } }
+        /// The same for the faces towards the front (-y), as (x, z): fingers, rebates.
+        var frontEdges: [(Vec2, Vec2)] { faceEdges(facing: Vec3(0, -1, 0)) { Vec2($0.x, $0.z) } }
+
+        func faceEdges(facing dir: Vec3, project: (Vec3) -> Vec2) -> [(Vec2, Vec2)] {
             struct Key: Hashable { var a, b: SIMD3<Int> }
-            // Per face level: the same outline at two heights (a ledge) is two boundaries.
+            // Per face level: the same outline at two depths (a ledge) is two boundaries.
             func q(_ v: Vec3) -> SIMD3<Int> { SIMD3(Int((v.x * 100).rounded()), Int((v.y * 100).rounded()), Int((v.z * 100).rounded())) }
             var count: [Key: Int] = [:]
             var seg: [Key: (Vec2, Vec2)] = [:]
             for (a, b, c) in triangles {
                 let n = (b - a).cross(c - a)
-                guard n.length > 1e-9, n.z / n.length > 0.9 else { continue }
+                guard n.length > 1e-9, n.dot(dir) / n.length > 0.9 else { continue }
                 for (u, v) in [(a, b), (b, c), (c, a)] {
                     let (ku, kv) = (q(u), q(v))
                     let k = ku.x < kv.x || (ku.x == kv.x && (ku.y < kv.y || (ku.y == kv.y && ku.z <= kv.z))) ? Key(a: ku, b: kv) : Key(a: kv, b: ku)
                     count[k, default: 0] += 1
-                    seg[k] = (Vec2(u.x, u.y), Vec2(v.x, v.y))
+                    seg[k] = (project(u), project(v))
                 }
             }
             return count.filter { $0.value == 1 }.compactMap { seg[$0.key] }
@@ -111,7 +115,12 @@ public enum PartsDrawing {
         return out
     }
 
+    /// Whole millimetres where they are, else to the tenth, or the hundredth (11,25 for a
+    /// finger joint's outer fingers).
     static func mm(_ v: Double) -> String {
+        let quarter = (v * 4).rounded() / 4
+        let exactQuarter = abs(v - quarter) < 0.005 && abs(quarter * 2 - (quarter * 2).rounded()) > 1e-9
+        if exactQuarter { return String(format: "%.2f", quarter).replacingOccurrences(of: ".", with: ",") }
         let r = (v * 10).rounded() / 10
         return r == r.rounded() ? "\(Int(r))" : String(format: "%.1f", r).replacingOccurrences(of: ".", with: ",")
     }
@@ -199,7 +208,13 @@ public enum PartsDrawing {
         func F(_ x: Double, _ z: Double) -> Vec2 { f0 + Vec2(x - x0, z - z0) / k }
         items.append(.text("SETT FORFRA  1:\(mm(k))", at: Vec2(f0.x, frontTop), size: 3.2, angle: 0, align: .left))
         for p in ps.sorted(by: { $0.box.min.y > $1.box.min.y }) {
-            rect(F(p.box.min.x, p.box.min.z), F(p.box.max.x, p.box.max.z), fill: 1, stroke: 0.35)
+            rect(F(p.box.min.x, p.box.min.z), F(p.box.max.x, p.box.max.z), fill: 1, stroke: 0)
+            for (a, b) in p.frontEdges { items.append(.line(F(a.x, a.y), F(b.x, b.y), width: 0.35, dashed: false)) }
+        }
+        // Heights of what shows on the front (fingers, a rebate) at the left.
+        let frontZ = ps.filter { $0.box.min.y < y0 + 0.5 }.flatMap { $0.frontEdges.flatMap { [$0.0.y, $0.1.y] } }
+        if merged(frontZ).count > 2 {
+            chain(&items, frontZ, paper: { Vec2(F(x0, z0).x - 6, F(x0, $0).y) }, minLabelGap: 7)
         }
         let hx = F(x0 + X, z0).x + 7
         dim(&items, Vec2(hx, F(x0, z0).y), Vec2(hx, F(x0, z0 + Z).y), mm(Z))
@@ -318,8 +333,13 @@ public enum PartsDrawing {
 
         // A 200 mm scale bar for the top and front views, to check the print.
         // Under the parts list: 200 mm, or 100 where that would not fit the column.
-        let barLen = [200.0, 100, 50].first { $0 / k <= o.pageWidth - m - 8 - cx - 40 } ?? 50
-        let bar = Vec2(cx, min(y - 12, titleTop + 30))
+        // Just above the title block, right of the drawings.
+        let drawnRight = items.compactMap { item -> Double? in
+            if case .polygon(let poly, _, _) = item { return poly.outer.map(\.x).max() } else { return nil }
+        }.max() ?? cx
+        let barX = max(cx, drawnRight + 25)
+        let barLen = [200.0, 100, 50].first { $0 / k <= o.pageWidth - m - 50 - barX } ?? 50
+        let bar = Vec2(barX, titleTop + 8)
         for i in 0..<4 {
             let a = barLen / 4 * Double(i), b = barLen / 4 * Double(i + 1)
             items.append(.polygon(Polygon2(outer: [bar + Vec2(a / k, 0), bar + Vec2(b / k, 0), bar + Vec2(b / k, 2), bar + Vec2(a / k, 2)]), fill: i % 2 == 0 ? 0 : 1, stroke: 0.2))
