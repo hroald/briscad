@@ -374,15 +374,19 @@ func chickenCoopModel(house: Model? = nil) -> Model {
     for x in [330.0, 680] { stick(&inner, "Vagle 48×48", x, lin, 1168, x + s, D - lin, 1216, "Furu", "overkant avrundes r10, løs i knekter") }
     stick(&inner, "Gjødselbrett", c + post + 10, lin, 1000, 870, D - lin, 1000 + ply, "Kryssfiner 18 mm filmbelagt", "på knekter, tas ut gjennom døren")
 
-    // The hens' ramps, 34°, with cleats, and a dust bath under the lean-to.
+    // One ramp for the hens, 34°, as wide as both hatches: seven boards on two bearers, with
+    // cleats across; and a dust bath under the lean-to.
     let rx1 = xr + 900, rz0 = 600.0, slope = rz0 / (rx1 - xr), rl = (Vec2(rx1 - xr, rz0)).length
-    for pop in pops {
-        let ry = (pop.0 + pop.1) / 2 - 125
-        inner.appendPart(sheet(.y, at: ry, 250, [Vec2(xr, rz0 - 27), Vec2(rx1 - 40, 0), Vec2(rx1, 0), Vec2(xr, rz0)]), name: "Rampe", length: rl.rounded(), width: 250, thickness: 21, material: "Terrassebord 21 mm")
-        for i in 1...6 {
-            let x = xr + Double(i) * 130, z = rz0 - (x - xr) * slope
-            stick(&inner, "Trinnlist", x, ry, z - 5, x + 20, ry + 250, z + 15, "Terrassebord 21 mm", "20 × 20")
-        }
+    let rw = 7 * 120.0 + 6 * 5, ry = (pops[0].0 + pops[1].1 - rw) / 2
+    for i in 0..<7 {
+        inner.appendPart(sheet(.y, at: ry + Double(i) * 125, 120, [Vec2(xr, rz0 - 26), Vec2(rx1 - 39, 0), Vec2(rx1, 0), Vec2(xr, rz0)]), name: "Rampebord", length: rl.rounded(), width: 120, thickness: 21, material: "Terrassebord 21 mm", note: "5 mellom bordene")
+    }
+    for y in [ry + 100, ry + rw - 148] {
+        inner.appendPart(sheet(.y, at: y, 48, [Vec2(xr, rz0 - 84), Vec2(rx1 - 126, 0), Vec2(rx1 - 39, 0), Vec2(xr, rz0 - 26)]), name: "Rampevange", length: 1010, width: 48, thickness: 48, material: timber(black, 48, 48), note: "skråkapp i begge ender")
+    }
+    for i in 1...6 {
+        let x = xr + Double(i) * 130, z = rz0 - (x - xr) * slope
+        stick(&inner, "Trinnlist", x, ry, z - 5, x + 20, ry + rw, z + 15, "Terrassebord 21 mm", "20 × 20")
     }
     let bx0 = 4300.0, bx1 = 5500.0, by0 = -840.0, by1 = -40.0
     for y in [by0, by1 - 21] { stick(&inner, "Støvbad side", bx0, y, 15, bx1, y + 21, 215, "Terrassebord 21 mm") }
