@@ -17,7 +17,8 @@ import Foundation
 ///
 /// Climate (forskrift om hold av høns og kalkun § 10: dry, no draughts, air fit for the birds,
 /// emergency ventilation; Mattilsynet's advice for hobby hens: insulated in winter): walls of
-/// cladding on 23 mm battens, wind barrier, 48 mm wool between the studs and 9 mm plywood; 48 mm
+/// cladding on lying battens on standing ones (so water behind it can run down), 12 mm asphalt
+/// board carried down over the floor's joists, 48 mm wool between the studs and 9 mm plywood; 48 mm
 /// wool under a ventilated gap in the roof; 98 mm in the floor. Air goes out through the vents
 /// to the run and in through a vent with a flap in the north wall, clear of the perches.
 func chickenCoopModel(house: Model? = nil) -> Model {
@@ -27,7 +28,8 @@ func chickenCoopModel(house: Model? = nil) -> Model {
     let eave = 2100.0, mid = D / 2, overhang = 300.0, roofT = 60.0
     let c = 20.0                                              // cladding
     let post = 98.0, s = 48.0
-    let e = 23.0, lining = 9.0                                // battens behind the cladding; plywood inside
+    let wb = 12.0, cavity = 46.0, lining = 9.0                // asphalt board; standing + lying battens; plywood inside
+    let e = wb + cavity                                       // how far the cladding stands out from the frame
     let lin = c + s + lining                                  // the lining's inner face
     let rafterV = 98 / cosP                                   // rafter depth measured vertically
     let base = 100.0                                          // plinth top
@@ -61,7 +63,7 @@ func chickenCoopModel(house: Model? = nil) -> Model {
 
     /// Welded mesh filling a convex outline in (u, z). Drawn with 50 mm between the wires; the
     /// real mesh is 13 × 13 (keeps out mink, stoat and rats).
-    func netting(_ m: inout TriMesh, _ axis: Axis, at a: Double, _ poly: [Vec2], _ name: String = "Volierenetting") {
+    func netting(_ m: inout TriMesh, _ axis: Axis, at a: Double, _ poly: [Vec2], _ name: String = "Volierenetting", _ material: String = "Sveiset netting 13 × 13 × 1,05 sort, rull 1 m") {
         var net = TriMesh()
         let w = 2.5, step = 50.0
         let us = poly.map(\.x), zs = poly.map(\.y)
@@ -86,7 +88,7 @@ func chickenCoopModel(house: Model? = nil) -> Model {
         var z = z0 + step
         while z < z1 - 5 { if let (lo, hi) = span(z, vertical: false) { wire(lo, hi, z, z + w) }; z += step }
         m.appendPart(net, name: name, length: max(u1 - u0, z1 - z0), width: min(u1 - u0, z1 - z0), thickness: 1,
-                     material: "Sveiset netting 13 × 13 × 1,05 sort, rull 1 m", note: "festes på innsiden med kramper og klemlist")
+                     material: material, note: "festes på innsiden med kramper og klemlist")
     }
 
     let black = "Konstruksjonsvirke C24 imp., sort"
@@ -100,7 +102,7 @@ func chickenCoopModel(house: Model? = nil) -> Model {
     var plinth = TriMesh()
 
     // Plinth: 120 wide, from 300 below the ground to 100 above, round the whole run.
-    let pw = 120.0, xl = xH - c - post                        // xl: the lean-to's west side (1682)
+    let pw = 120.0, xl = xH - c - post                        // xl: the lean-to's west side (2282)
     let ring = [Vec2(0, 0), Vec2(xl, 0), Vec2(xl, -lean), Vec2(L, -lean), Vec2(L, D), Vec2(0, D)]
     let ringIn = [Vec2(pw, pw), Vec2(xl + pw, pw), Vec2(xl + pw, -lean + pw), Vec2(L - pw, -lean + pw), Vec2(L - pw, D - pw), Vec2(pw, D - pw)]
     plinth.append(TriMesh.extrude(Polygon2(outer: ring, holes: [ringIn]).normalized(), on: Plane(origin: Vec3(0, 0, -300), normal: .unitZ), height: 300 + base))
@@ -189,7 +191,7 @@ func chickenCoopModel(house: Model? = nil) -> Model {
         let lo = min(x, x + inward * s), u0 = -lean + post, u1 = c
         for z in [base, rail] { stick(&frame, "Losholt 48×48", lo, u0, z, lo + s, u1, z + s, black) }
         netting(&net, .x, at: x + inward * n, rect(u0, u1, base + s, rail))
-        netting(&net, .x, at: x + inward * n, [Vec2(u0, rail + s), Vec2(u1, rail + s), Vec2(u1, under(u1)), Vec2(u0, under(u0))])
+        netting(&net, .x, at: x + inward * n, [Vec2(u0, rail + s), Vec2(-e, rail + s), Vec2(-e, under(-e)), Vec2(u0, under(u0))])
     }
     // East gable: a door in the south bay, netting that follows the roof in both, as the house's gable glass.
     let e0 = c + post, e1 = mid - post / 2, w0 = mid + post / 2, w1 = D - c - post
@@ -241,11 +243,45 @@ func chickenCoopModel(house: Model? = nil) -> Model {
         }
     }
     let eastHoles = pops.map(r4) + [r4(door)] + gv
-    cladding(.y, at: -e, -e, xH + e, "Kledningsbord sør", top: { _ in under(-e) }, holes: [r4(nestHole)])
-    cladding(.y, at: D - c + e, -e, xH + e, "Kledningsbord nord", top: { _ in under(-e) }, holes: [r4(nestHole), r4(vent)])
-    cladding(.x, at: -e, c - e, D - c + e, "Kledningsbord gavl vest", top: under, peak: mid, holes: [r4(win)])
+    // Outside the nest boxes the cladding stops at the box; round the window it leaves room for
+    // the flashings; on the long sides it stops 20 under the roof, so the cavity and the roof breathe.
+    let nestOut = rect(nest0 - 64, nest1 + 64, 626, 1182), clearTop = under(-e) - 20
+    cladding(.y, at: -e, -e, xH + e, "Kledningsbord sør", top: { _ in clearTop }, holes: [nestOut])
+    cladding(.y, at: D - c + e, -e, xH + e, "Kledningsbord nord", top: { _ in clearTop }, holes: [nestOut, r4(vent)])
+    cladding(.x, at: -e, c - e, D - c + e, "Kledningsbord gavl vest", top: under, peak: mid, holes: [rect(win.0, win.1, win.2 - 28, win.3 + 18)])
     cladding(.x, at: xH - c + e, c - e, D - c + e, "Kledningsbord mot luftegård", top: under, peak: mid, holes: eastHoles)
-    for _ in 0..<16 { clad.appendPart(TriMesh(), name: "Lekt", length: 2400, width: 48, thickness: 23, material: "Lekt 23×48 imp.", note: "liggende c/c 600 utenpå vindsperre, kappes ved åpninger, musebånd nederst") }
+
+    // Asphalt board from under the floor's joists up to the roof's air gap (55 under the roofing).
+    var barrier = TriMesh()
+    func board(_ mesh: TriMesh, _ name: String) {
+        for i in 0..<2 { barrier.appendPart(i == 0 ? mesh : TriMesh(), name: name, length: 2740, width: 1200, thickness: wb, material: "Asfaltplate vindtett 12 mm", note: "ned over gulvbjelkene, skjøt på stender, tapes rundt åpninger") }
+    }
+    let wbZ = bearerZ - 12, wbTop = under(c) - 55
+    let wbGable = [Vec2(c, wbZ), Vec2(D - c, wbZ), Vec2(D - c, under(c)), Vec2(mid, under(mid)), Vec2(c, under(c))]
+    board(sheet(.y, at: c - wb, wb, rect(c - wb, xH - c + wb, wbZ, wbTop), holes: [r4(nestHole)]), "Vindsperre sør")
+    board(sheet(.y, at: D - c, wb, rect(c - wb, xH - c + wb, wbZ, wbTop), holes: [r4(nestHole), r4(vent)]), "Vindsperre nord")
+    board(sheet(.x, at: c - wb, wb, wbGable, holes: [r4(win)]), "Vindsperre vest")
+    board(sheet(.x, at: xH - c, wb, wbGable, holes: eastHoles), "Vindsperre øst")
+
+    // Battens: standing on the studs, lying over them; listed, and drawn where they close the
+    // cavity round the openings.
+    let batten = "Lekt 23×48 imp."
+    for _ in 0..<10 { clad.appendPart(TriMesh(), name: "Sløyfe", length: 1650, width: 48, thickness: 23, material: batten, note: "stående på hver stender; stopper 20 over og under vindu og verpekasse") }
+    for _ in 0..<10 { clad.appendPart(TriMesh(), name: "Sløyfe", length: 2200, width: 48, thickness: 23, material: batten, note: "stående, gavler") }
+    for _ in 0..<16 { clad.appendPart(TriMesh(), name: "Lekt", length: 2400, width: 48, thickness: 23, material: batten, note: "liggende c/c 600 på sløyfene, kappes ved åpninger") }
+    for _ in 0..<12 { clad.appendPart(TriMesh(), name: "Lekt rundt åpninger", length: 2400, width: 48, thickness: 23, material: batten, note: "to lag, tetter hulrommet rundt luker, dør og ventiler") }
+    func around(_ h: [Vec2]) -> [Vec2] { [Vec2(h[0].x - 44, h[0].y - 44), Vec2(h[1].x + 44, h[1].y - 44), Vec2(h[2].x + 44, h[2].y + 44), Vec2(h[3].x - 44, h[3].y + 44)] }
+    for h in eastHoles { clad.append(sheet(.x, at: xH - c + wb, cavity, around(h), holes: [h])) }
+    clad.append(sheet(.y, at: D - c + wb, cavity, around(r4(vent)), holes: [r4(vent)]))
+
+    // Against mice: a perforated strip closing the cavity at the bottom, 6 mm mesh at the eaves
+    // and under the whole floor.
+    var guardMesh = TriMesh()
+    let strip = "Musebånd stål 50 mm", fine = "Musenett 6 × 6 galv., rull 1 m"
+    for y in [c - e + c, D - c + wb] { stick(&guardMesh, "Musebånd", c - e + c, y, cladZ + 4, xH + e - c, y + cavity - c, cladZ + 6, strip, "under nederste lekt") }
+    for x in [c - e + c, xH - c + wb] { stick(&guardMesh, "Musebånd", x, c - wb, cladZ + 4, x + cavity - c, D - c + wb, cladZ + 6, strip, "under nederste lekt") }
+    for y in [c - 6, D - c + 4] { netting(&guardMesh, .y, at: y, rect(c, xH - c, wbTop - 60, under(c) - 2), "Musenett raft", fine) }
+    for _ in 0..<3 { guardMesh.appendPart(TriMesh(), name: "Musenett under gulv", length: 2560, width: 1000, thickness: 1, material: fine, note: "mellom gulvbjelkene og bunnplaten, brettes 100 opp bak vindsperren") }
 
     // Lining: 9 mm plywood inside the studs and under the rafters; listed as plates 1200 wide.
     var walls = TriMesh()
@@ -287,6 +323,7 @@ func chickenCoopModel(house: Model? = nil) -> Model {
         stick(&studs, "Losholt 48×48", c + post, c, z, 600, c + s, z + s, wood)
         stick(&studs, "Losholt 48×48", 600 + s, c, z, nestHole.0 - s, c + s, z + s, wood)
     }
+    for y in [c, D - c - s] { stick(&studs, "Losholt 48×48", nestHole.0, y, nestHole.2 - s, nestHole.1, y + s, nestHole.2, wood, "under verpekassen") }
     stick(&studs, "Losholt 48×48", nestHole.0, c, nestHole.3, nestHole.1, c + s, nestHole.3 + s, wood)
     for x in [330.0, 770, nestHole.0 - s, nestHole.1] { stick(&studs, "Stender 48×48", x, D - c - s, f0, x + s, D - c, northBeamZ, wood) }
     stick(&studs, "Losholt 48×48", nestHole.0, D - c - s, nestHole.3, nestHole.1, D - c, nestHole.3 + s, wood)
@@ -304,13 +341,19 @@ func chickenCoopModel(house: Model? = nil) -> Model {
     trim.appendPart(sheet(.x, at: -e - 10, lin + e + 10, r4(win), holes: [rect(win.0 + 45, win.1 - 45, win.2 + 45, win.3 - 45)]), name: "Vindu 6×6 m/ karm", length: 600, width: 600, thickness: 110,
                     material: "Standardvindu 6×6, isolerglass, sort", note: "kjøpes ferdig, foring til 9 mm plate")
     glass.append(sheet(.x, at: 5, 24, rect(win.0 + 45, win.1 - 45, win.2 + 45, win.3 - 45)))
+    // Flashings under (1:5) and over the window, from the asphalt board out past the cladding.
+    var steel = TriMesh()
+    let flash = "Stålbeslag 0,6 mm, sort"
+    func across(_ pts: [(Double, Double)]) -> TriMesh { sheet(.y, at: win.0, win.1 - win.0, pts.map { Vec2($0.0, $0.1) }) }
+    steel.appendPart(across([(c - wb, win.2 - 2), (-e - 30, win.2 - 21.2), (-e - 30, win.2 - 38), (-e - 28, win.2 - 38), (-e - 28, win.2 - 23), (c - wb, win.2 - 4)]), name: "Vannbrettbeslag", length: 600, width: 160, thickness: 1, material: flash, note: "fall 1:5, oppkant bak karmen, 12 klaring til kledningen under")
+    steel.appendPart(across([(c - wb, win.3 + 60), (c - wb - 2, win.3 + 60), (c - wb - 2, win.3 + 14), (-e - 20, win.3 + 3), (-e - 20, win.3 + 1), (c - wb, win.3 + 12)]), name: "Beslag over vindu", length: 600, width: 170, thickness: 1, material: flash, note: "oppkant bak vindsperren")
     // The cleaning door (black, as the house's front door), and the hens' hatch, drawn open.
     stick(&trim, "Dør hønsehus", xH + e - 44, door.0 + 4, door.2 + 4, xH + e + 10, door.1 - 4, door.3 - 4, "Isolert dørblad: 12 finer + 30 XPS + 12 finer, sort", "tettelist rundt, hengsles mot nord, slår ut i luftegården, to skåter")
     trim.append(TriMesh.box(origin: Vec3(xH + e + 10, door.0 + 50, 1150), size: Vec3(30, 16, 140)))
     // A step in the run, half way up to the floor.
     let stepZ = 325.0
-    stick(&inner, "Trappetrinn", xH + 40, door.0, stepZ - 28, xH + 320, door.1, stepZ, "Terrassebord 28 mm", "to bord i bredden")
-    for y in [door.0 + 20, door.1 - 48] { stick(&inner, "Trappetrinn vange", xH + 30, y, 15, xH + 310, y + 28, stepZ - 28, "Terrassebord 28 mm") }
+    stick(&inner, "Trappetrinn", xH + e + 15, door.0, stepZ - 28, xH + e + 295, door.1, stepZ, "Terrassebord 28 mm", "to bord i bredden")
+    for y in [door.0 + 20, door.1 - 48] { stick(&inner, "Trappetrinn vange", xH + e + 15, y, 15, xH + e + 295, y + 28, stepZ - 28, "Terrassebord 28 mm") }
     let xr = xH + e                                                                       // the cladding's face
     for pop in pops {
         stick(&trim, "Luke", xr + 2, pop.0 - 15, pop.3 + 12, xr + 14, pop.1 + 15, pop.3 + 432, "Kryssfiner 12 mm, sort", "heves i spor, tegnet åpen; plass til automatisk lukeåpner")
@@ -318,6 +361,13 @@ func chickenCoopModel(house: Model? = nil) -> Model {
     }
     // The north vent's flap, hinged under it on the inside, drawn open.
     stick(&inner, "Luftespjeld", vent.0 - 10, D - lin - 12, vent.2 - 125, vent.1 + 10, D - lin, vent.2 - 5, "Kryssfiner 12 mm", "hengsles i underkant, stilles med kjetting; lukkes når det blåser")
+
+    // The vents to the run: the southern has a flap inside, drawn open, that always leaves the
+    // top 80 free; the northern, over the door, is closed with a loose plate in winter.
+    let flapH = gv[0].map { $0.y - 1950 }
+    inner.appendPart(sheet(.x, at: xH - lin - 12, 12, [Vec2(gv[0][0].x, 1945), Vec2(gv[0][1].x, 1945), Vec2(gv[0][1].x, 1945 - flapH[2] + 80), Vec2(gv[0][0].x, 1945 - flapH[3] + 80)]), name: "Spjeld mot luftegård", length: gv[0][1].x - gv[0][0].x, width: flapH[2] - 80, thickness: 12,
+                     material: "Kryssfiner 12 mm", note: "hengsles i underkant, stilles med kjetting; de øverste 80 er alltid åpne")
+    inner.appendPart(TriMesh(), name: "Vinterplate over dør", length: gv[1][1].x - gv[1][0].x + 40, width: gv[1][3].y - gv[1][0].y + 20, thickness: 12, material: "Kryssfiner 12 mm", note: "løs, vridere; brukes i kulde, ikke tegnet")
 
     // Netting in the vents.
     netting(&net, .y, at: D - c + e - 3, r4(vent), "Netting i lufteåpning")
@@ -332,8 +382,13 @@ func chickenCoopModel(house: Model? = nil) -> Model {
     /// The floor's top and the roof's underside, `d` out from the wall's outer face.
     func nestFloor(_ d: Double) -> Double { 704 - d * fall }
     func nestRoof(_ d: Double) -> Double { 1090 - d * 0.314 }
-    let nestFront = nestRoof(nd), din = -(lin + e)                                        // din: the lining's inner face
-    var mats = TriMesh()
+    // Insulated all round: 50 mm XPS outside the inner box, under the floor, in front, in the
+    // roof and in the lid. The box is fixed to the asphalt board and the studs, not the cladding.
+    let xpsT = 50.0, thin = 9.0, d0 = -(cavity + c), din = -(lin + e)           // d0: the asphalt board's face; din: the lining's
+    let df = nd + thin + xpsT, out0 = nest0 - xpsT - thin, out1 = nest1 + xpsT + thin
+    let under0 = ply + xpsT, lidT = thin + xpsT + ply
+    let thinPly = "Kryssfiner 9 mm", thinBlack = "Kryssfiner 9 mm, sort"
+    var mats = TriMesh(), xps = TriMesh()
     for north in [true, false] {
         /// y at `d` out from the wall's outer face.
         func out(_ d: Double) -> Double { north ? D + e + d : -e - d }
@@ -341,34 +396,65 @@ func chickenCoopModel(house: Model? = nil) -> Model {
         func box(_ m: inout TriMesh, _ name: String, _ x0: Double, _ d0: Double, _ z0: Double, _ x1: Double, _ d1: Double, _ z1: Double, _ material: String, _ note: String = "") {
             stick(&m, name, x0, min(out(d0), out(d1)), z0, x1, max(out(d0), out(d1)), z1, material, note)
         }
-        for x in [nest0, nest1 - ply] {
-            trim.appendPart(profile(x, ply, [(0, 470), (60, 470), (nd, 612), (nd, nestFront), (0, nestRoof(0))]), name: "Verpekasse side", length: 620, width: nd, thickness: ply,
-                            material: blackPly, note: "går ned som knekt, skrus i stenderne")
+        /// A layer following the floor (or the roof), between two heights over it.
+        func layer(_ x0: Double, _ x1: Double, _ a: Double, _ b: Double, _ lo: Double, _ hi: Double, _ f: (Double) -> Double) -> TriMesh {
+            profile(x0, x1 - x0, [(a, f(a) + lo), (b, f(b) + lo), (b, f(b) + hi), (a, f(a) + hi)])
         }
-        inner.appendPart(profile(nestHole.0, wide, [(din, nestFloor(din)), (nd, nestFloor(nd)), (nd, nestFloor(nd) - 18.2), (din, nestFloor(din) - 18.2)]), name: "Verpekasse bunn",
-                         length: wide, width: 586, thickness: ply, material: finer, note: "fall 8° utover, glatt overside")
+        let side = [(d0, 627.0), (0.0, 627.0), (0.0, 470.0), (60.0, 470.0), (df, 548.0), (df, nestRoof(df)), (d0, nestRoof(d0))]
+        for x in [nest0, nest1 - ply] {
+            inner.appendPart(profile(x, ply, side), name: "Verpekasse side", length: 640, width: df - d0, thickness: ply, material: finer, note: "går ned som knekt, skrus i stenderne")
+        }
+        for (x, o) in [(nest0 - xpsT, out0), (nest1, out1 - thin)] {
+            xps.append(profile(x, xpsT, side))
+            trim.appendPart(profile(o, thin, side), name: "Verpekasse ytterside", length: 640, width: df - d0, thickness: thin, material: thinBlack, note: "utenpå 50 XPS")
+        }
+        inner.appendPart(layer(nestHole.0, nestHole.1, din, nd, -ply, 0, nestFloor), name: "Verpekasse bunn",
+                         length: wide, width: ((nd - din) / cos(8 * .pi / 180)).rounded(.up), thickness: ply, material: finer, note: "fall 8° utover, glatt overside")
+        xps.append(layer(nestHole.0, nestHole.1, d0, nd, -under0, -ply, nestFloor))
+        trim.appendPart(layer(nestHole.0, nestHole.1, d0, df, -under0 - thin, -under0, nestFloor), name: "Verpekasse underplate", length: wide, width: 612, thickness: thin, material: thinBlack, note: "under 50 XPS")
         for i in 1...2 {
-            inner.appendPart(profile(nest0 + Double(i) * (cell + ply), ply, [(din, nestFloor(din)), (nestD, nestFloor(nestD)), (nestD, nestRoof(nestD)), (0, nestRoof(0)), (0, 1060), (din, 1060)]), name: "Verpekasse skille",
-                             length: nestD - din, width: 386, thickness: ply, material: finer, note: "skrå under- og overkant")
+            inner.appendPart(profile(nest0 + Double(i) * (cell + ply), ply, [(din, nestFloor(din)), (nestD, nestFloor(nestD)), (nestD, nestRoof(nestD)), (d0, nestRoof(d0)), (d0, 1060), (din, 1060)]), name: "Verpekasse skille",
+                             length: nestD - din, width: 400, thickness: ply, material: finer, note: "skrå under- og overkant")
         }
         for i in 0..<3 {
             let x = nest0 + ply + Double(i) * (cell + ply)
-            mats.appendPart(profile(x + 3, cell - 6, [(din, nestFloor(din)), (nestD - 10, nestFloor(nestD - 10)), (nestD - 10, nestFloor(nestD - 10) + 12), (din, nestFloor(din) + 12)]), name: "Rullematte",
-                            length: 434, width: cell - 6, thickness: 12, material: "Verpematte / kunstgress 12 mm", note: "løs, tas ut og spyles")
+            mats.appendPart(layer(x + 3, x + cell - 3, din, nestD - 10, 0, 12, nestFloor), name: "Rullematte",
+                            length: (nestD - 10 - din + 5).rounded(), width: cell - 6, thickness: 12, material: "Verpematte / kunstgress 12 mm", note: "løs, tas ut og spyles")
         }
         box(&inner, "Verpekasse bakplate", nestHole.0, nestD, nestFloor(nestD) + gap, nestHole.1, nestD + ply, nestRoof(nestD + ply), finer, "65 åpning under for eggene")
         box(&inner, "Verpekasse terskel", nestHole.0 - 30, din - 18, nestHole.2 - 20, nestHole.1 + 30, din, nestFloor(din) + 60, finer, "overkant avrundes")
         box(&mats, "Skumlist", nestHole.0, nd - 12, nestFloor(nd) + 2, nestHole.1, nd, nestFloor(nd) + 42, "Skumgummi 12 mm", "tar imot eggene")
-        for i in 0..<8 {
-            let front = i == 0 ? TriMesh.box(origin: Vec3(nest0, min(out(nd), out(nd + c)), 612), size: Vec3(nest1 - nest0, c, nestFront - 612)) : TriMesh()
-            clad.appendPart(front, name: "Kledningsbord verpekasse", length: nestFront - 612, width: 148, thickness: 19, material: boards, note: "stående, dekker 128")
+        let frontZ = nestFloor(nd) - under0
+        box(&inner, "Verpekasse front", nestHole.0, nd, frontZ, nestHole.1, nd + thin, nestRoof(nd + thin), thinPly, "innenfor 50 XPS")
+        xps.append(TriMesh.box(origin: Vec3(nestHole.0, min(out(nd + thin), out(df)), frontZ), size: Vec3(wide, xpsT, nestRoof(df) - frontZ)))
+        let cz0 = 540.0, cz1 = nestRoof(df + c) - 2
+        for i in 0..<9 {
+            let front = i == 0 ? TriMesh.box(origin: Vec3(out0, min(out(df), out(df + c)), cz0), size: Vec3(out1 - out0, c, cz1 - cz0)) : TriMesh()
+            clad.appendPart(front, name: "Kledningsbord verpekasse", length: (cz1 - cz0).rounded(.up), width: 148, thickness: 19, material: boards, note: "stående, dekker 128")
         }
-        func roofPiece(_ d0: Double, _ d1: Double) -> TriMesh {
-            sheet(.x, at: nest0 - 20, nest1 - nest0 + 40, [Vec2(out(d0), nestRoof(d0)), Vec2(out(d1), nestRoof(d1)), Vec2(out(d1), nestRoof(d1) + ply), Vec2(out(d0), nestRoof(d0) + ply)])
+        // Roof and lid: 9 plywood, 50 XPS inside a frame, 18 plywood carried out past the box.
+        func roofPanel(_ name: String, _ a: Double, _ b: Double, _ lap: Double, _ note: String) {
+            var top = layer(out0 - 20, out1 + 20, max(a, 0), b + lap, lidT - ply, lidT, nestRoof)
+            if a < 0 { top.append(layer(out0, out1, a, 0, lidT - ply, lidT, nestRoof)) }
+            let w = (b + lap - a) / cos(atan(0.314))
+            trim.appendPart(top, name: name, length: out1 - out0 + 40, width: w.rounded(.up), thickness: ply, material: blackPly, note: note)
+            inner.appendPart(layer(out0 + 21, out1 - 21, a, b, 0, thin, nestRoof), name: name + ", underplate", length: out1 - out0 - 42, width: ((b - a) / cos(atan(0.314))).rounded(.up), thickness: thin, material: thinPly)
+            xps.append(layer(out0 + 21, out1 - 21, a, b, thin, thin + xpsT, nestRoof))
+            for x in [out0, out1 - 21] {
+                trim.appendPart(layer(x, x + 21, a, b, 0, thin + xpsT, nestRoof), name: name + ", kantlist", length: ((b - a) / cos(atan(0.314))).rounded(.up), width: 59, thickness: 21, material: "Furu 21 mm, sort")
+            }
         }
-        trim.appendPart(roofPiece(0, nestD + 6), name: "Verpekasse tak", length: nest1 - nest0 + 40, width: 363, thickness: ply, material: blackPly, note: "skrus fast, beslag mot veggen")
-        trim.appendPart(roofPiece(nestD + 10, nd + 50), name: "Egglokk", length: nest1 - nest0 + 40, width: 189, thickness: ply, material: blackPly, note: "hengsles mot taket med gummiduk over skjøten, haspe med karabin")
+        roofPanel("Verpekasse tak", d0, nestD + 6, 0, "skrus fast")
+        roofPanel("Egglokk", nestD + 10, df, 45, "hengsles i overkant mot taket med gummiduk over skjøten, tettelist rundt, haspe med karabin")
+        trim.appendPart(layer(out0, out1, df, df + 21, 0, thin + xpsT, nestRoof), name: "Egglokk, kantlist", length: out1 - out0, width: 59, thickness: 21, material: "Furu 21 mm, sort")
+        // The Z flashing: up behind the asphalt board, out through the cavity, down on the fixed roof.
+        func rt(_ d: Double) -> Double { nestRoof(d) + lidT }
+        let back = d0 - wb
+        steel.appendPart(profile(out0, out1 - out0, [(back, rt(back)), (90, rt(90)), (90, rt(90) + 2), (back + 2, rt(back + 2) + 2), (back + 2, rt(back) + 120), (back, rt(back) + 120)]), name: "Z-beslag over verpekasse", length: out1 - out0, width: 300, thickness: 1,
+                         material: flash, note: "oppkant bak vindsperren, 10 klaring til kledningen, endene brettes opp")
     }
+    let xpsArea = 2 * (2 * 0.62 * 0.45 + 0.94 * 0.55 + 0.94 * 0.37 + 1.05 * 0.66)
+    for _ in 0..<Int((xpsArea * 1.15 / (0.585 * 1.185)).rounded(.up)) { xps.appendPart(TriMesh(), name: "Isolasjon verpekasser", length: 1185, width: 585, thickness: xpsT, material: "XPS 50 mm", note: "helt dekket av finer, hønene hakker i den") }
 
     // Perches, both at the same height, over a droppings board; above the nests.
     for x in [330.0, 680] { stick(&inner, "Vagle 48×48", x, lin, 1168, x + s, D - lin, 1216, "Furu", "overkant avrundes r10, løs i knekter") }
@@ -419,6 +505,10 @@ func chickenCoopModel(house: Model? = nil) -> Model {
     var tak = Entity(name: "Tak hønsehus", content: .parametric(.roof(roof))); tak.materials = [1: "paint-black", 3: "trim-brown"]
     b.insert(tak, parent: g)
     add("Kledning", clad, [0: "dobbelfals-brun"])
+    add("Vindsperre", barrier, [0: "soil"])
+    add("Musesikring", guardMesh, [0: "steel-black"])
+    add("Beslag", steel, [0: "steel-black"])
+    add("Isolasjon verpekasser", xps, [0: "concrete"])
     add("Bæring", frame, [0: "paint-black"])
     add("Stendere hønsehus", studs, [0: "pine"])
     add("Dører, luke og karmer", trim, [0: "paint-black"])

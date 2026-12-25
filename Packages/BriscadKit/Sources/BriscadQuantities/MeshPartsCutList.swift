@@ -11,8 +11,8 @@ public enum MeshPartsCutList {
         return String(name[..<r.lowerBound])
     }
 
-    /// Insulation boards are bought and counted whole.
-    static func insulation(_ material: String) -> Bool { material.hasPrefix("Mineralull") || material.hasPrefix("XPS") }
+    /// Insulation and wind barrier boards are bought and counted whole.
+    static func insulation(_ material: String) -> Bool { material.hasPrefix("Mineralull") || material.hasPrefix("XPS") || material.hasPrefix("Asfaltplate") }
 
     public static func parts(of mesh: TriMesh, source: String) -> [Part] {
         struct Key: Hashable { var name, material, note: String; var l, w, t: Int; var chamfer: Double }
