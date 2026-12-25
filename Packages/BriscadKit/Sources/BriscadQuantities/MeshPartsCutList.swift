@@ -23,7 +23,7 @@ public enum MeshPartsCutList {
         }
         return order.map { k in
             Part(name: k.name, material: k.material.isEmpty ? k.name : k.material, thickness: Double(k.t), width: Double(k.w), length: Double(k.l),
-                 quantity: counts[k] ?? 1, notes: [k.chamfer > 0 ? "fas \(String(format: "%g", k.chamfer)) mm på langkanter" : "", k.note].filter { !$0.isEmpty }.joined(separator: "; "), source: source)
+                 quantity: counts[k] ?? 1, isSheet: k.material.hasPrefix("Kryssfiner"), notes: [k.chamfer > 0 ? "fas \(String(format: "%g", k.chamfer)) mm på langkanter" : "", k.note].filter { !$0.isEmpty }.joined(separator: "; "), source: source)
         }
     }
 }
